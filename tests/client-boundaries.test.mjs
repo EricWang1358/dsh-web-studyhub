@@ -87,6 +87,10 @@ test('generated native modules resolve through classic chunk factories and share
   };
   await entry.apply(ctx);
   assert.equal(arrivals.length, 0, 'host activation registers slots without fetching optional UI chunks (#630)');
+  const purifierChunk = Object.entries(result.metafile.outputs).find(([, record]) =>
+    Object.keys(record.inputs).some(path => /[/\\]dompurify[/\\]/.test(path)));
+  assert.ok(purifierChunk, 'the existing sanitizer is available to lazy features');
+  assert.ok(!materialized.includes(`${packageId}/${basename(purifierChunk[0])}`), 'DOMPurify stays off native activation');
   for (const id of ['study-workspace', 'study-selection-learning'])
     assert.ok(slots.some(slot => slot.descriptor.id === id), `missing native slot ${id}`);
   assert.ok(slots.some(slot => slot.descriptor.key === 'study-html'), 'native selection preview must remain registered');
@@ -175,12 +179,13 @@ test('generated native modules resolve through classic chunk factories and share
   assert.match(reaction, /<math[\s>]/);
   assert.match(reaction, /<msub>/, 'native chemistry must use the registered mhchem engine');
   // StudyDiagram mirrors StudyMath: dynamic import inside its effect keeps the diagram renderer out of boot and workspace closures.
-  const diagramEntry = Object.entries(result.metafile.outputs).find(([, record]) => record.entryPoint === 'ui/study-diagram-render.js');
+  const diagramEntry = Object.entries(result.metafile.outputs).find(([, record]) => record.entryPoint === 'ui/study-diagram-view.js');
   assert.ok(diagramEntry, 'inline diagrams must keep their own optional renderer boundary');
   const diagramName = basename(diagramEntry[0]);
   assert.ok(!loadedAtBoot.includes(`${packageId}/${diagramName}`), 'the diagram renderer must stay optional at host activation');
   const diagramMod = await asyncModule(`./${diagramName}`);
-  assert.match(diagramMod.renderStudyDiagram('flowchart LR\n  A[Start] --> B[End]').svg, /<svg[\s>]/);
+  assert.equal(diagramMod.renderStudyDiagramView('flowchart LR\n  A[Start] --> B[End]'), null,
+    'a partial browser DOM shows the code fallback when sanitization is unavailable');
   for (const [input, verify] of [
     ['lib/chemistry-balance.js', module => assert.equal(module.balanceEquation('H2 + O2 -> H2O').equation, '2 H2 + O2 -> 2 H2O')],
     ['lib/symbolic-proof.js', module => assert.equal(module.proveIdentity('(x+1)^2', 'x^2+2*x+1').status, 'proved')],

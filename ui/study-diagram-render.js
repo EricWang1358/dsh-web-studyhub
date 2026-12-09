@@ -861,8 +861,9 @@ export function renderStudyDiagram(source) {
 }
 
 /** Static HTML wrapper for note preview and exported HTML book pages. Returns `null` on fallback. */
-export function renderStudyDiagramHtml(source) {
+export function renderStudyDiagramHtml(source, transform) {
   const rendered = renderStudyDiagram(source);
   if (!rendered) return null;
-  return `<figure class="md-diagram-static" data-diagram-kind="${escXml(rendered.kind)}">${rendered.svg}</figure>\n`;
+  const svg = transform ? transform(rendered.svg) : rendered.svg;
+  return svg ? `<figure class="md-diagram-static" data-diagram-kind="${escXml(rendered.kind)}">${svg}</figure>\n` : null;
 }

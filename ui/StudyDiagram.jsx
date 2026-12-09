@@ -8,8 +8,8 @@ let cachedRenderer = null;
 const svgCache = new Map();
 const MAX_SVG_CACHE = 200;
 
-const loadRenderer = () => (loading ||= import('./study-diagram-render.js').then((module) => {
-  cachedRenderer = module.renderStudyDiagram;
+const loadRenderer = () => (loading ||= import('./study-diagram-view.js').then((module) => {
+  cachedRenderer = module.renderStudyDiagramView;
   return cachedRenderer;
 }));
 
