@@ -1,4 +1,5 @@
 import { createElement, memo, useMemo } from 'react';
+import { parse } from 'parse5';
 
 /* The one place an HTML diagram or interactive companion that StudyHub did not write is put on screen (docs/companions.md, "Threat note").
 
@@ -158,9 +159,10 @@ function safeBootJson(value) {
  * - With `companion` (`{ channelToken, theme, initialAnchor, memory, language }`), injects the strict offline CSP meta tag,
  *   click guard, read-only boot payload and bridge shim, and strips unresolvable external relative `study-notes.js` script tags.
  */
-export function framedDocument(html, companion) {
+export function framedDocument(html, companion, scriptNonce) {
   let text = String(html ?? '');
   let headInsert = metaCspTag(FRAME_CSP) + GUARD;
+  const nonce = /^[\w+/=-]+$/.test(scriptNonce || '') ? scriptNonce : '';
   if (companion && typeof companion === 'object' && companion.channelToken) {
     text = text.replace(/<script\b[^>]*\bsrc=["'][^"']*study-notes\.js["'][^>]*>\s*<\/script>/gi, '');
     const slideNum = Math.floor(Number(companion.initialSlide) || 0);
@@ -181,14 +183,47 @@ export function framedDocument(html, companion) {
   }
   for (const opening of [/<head(?:\s[^>]*)?>/i, /<html(?:\s[^>]*)?>/i, /^\s*(?:﻿)?<!doctype[^>]*>/i]) {
     const found = opening.exec(text);
-    if (found) return text.slice(0, found.index + found[0].length) + headInsert + text.slice(found.index + found[0].length);
+    if (!found) continue;
+    const end = found.index + found[0].length;
+    const framed = text.slice(0, end) + headInsert + text.slice(end);
+    return nonce ? nonceInlineScripts(framed, nonce) : framed;
   }
-  return headInsert + text;
+  const framed = headInsert + text;
+  return nonce ? nonceInlineScripts(framed, nonce) : framed;
+}
+
+function nonceInlineScripts(html, nonce) {
+  // Use the parser's offsets to preserve the imported document, including deeply
+  // nested markup and script-like strings in comments or JSON.
+  const pending = [parse(html, { sourceCodeLocationInfo: true })];
+  const edits = [];
+  while (pending.length) {
+    const node = pending.pop();
+    for (const child of node.childNodes || []) pending.push(child);
+    if (node.tagName !== 'script' || node.attrs.some(attr => attr.name === 'src' || attr.name === 'href')) continue;
+    const { startTag, attrs } = node.sourceCodeLocation;
+    const prior = attrs?.nonce;
+    const insertAt = startTag.startOffset + '<script'.length;
+    edits.push({
+      start: prior?.startOffset ?? insertAt,
+      end: prior?.endOffset ?? insertAt,
+      text: `${prior ? '' : ' '}nonce="${nonce}"`,
+    });
+  }
+  let result = '', cursor = 0;
+  for (const edit of edits.sort((a, b) => a.start - b.start)) {
+    result += html.slice(cursor, edit.start) + edit.text;
+    cursor = edit.end;
+  }
+  return result + html.slice(cursor);
 }
 
 /** The isolated frame. `title` names it for assistive technology; `className` is for the layout only. */
 export const DiagramFrame = memo(function DiagramFrame({ html, title, className = 'sk-diagram-frame', companion, frameRef, onLoad }) {
-  const srcDoc = useMemo(() => framedDocument(html, companion), [html, companion]);
+  const srcDoc = useMemo(() => {
+    const nonce = globalThis.document?.getElementById?.('studyhub-desktop-entry')?.nonce;
+    return framedDocument(html, companion, nonce);
+  }, [html, companion]);
   return createElement('iframe', {
     ...(frameRef ? { ref: frameRef } : {}),
     ...(onLoad ? { onLoad } : {}),
