@@ -160,6 +160,8 @@ Exam Prep reads saved point lists and evidence roles through that contract. The 
 
 The note, document and Review Book readers use [lib/contracts/markdown-contract.js](../lib/contracts/markdown-contract.js) for fences and citation marks. The document and math readers use [lib/contracts/page-footnotes-contract.js](../lib/contracts/page-footnotes-contract.js) for converted page footnotes. The document reader uses the typed slices to draw the footnote while retaining the stored text for passage selection. Host callers keep using the same parser implementations for quote matching and evidence extraction. The two browser entry points preserve the page-footnote parser's lazy loading.
 
+The Markdown contract supplies formula scanning, model text decoding and the local raster image rules used by the browser renderer. Draft generation reads its image-to-alt-text projection at its own entry. That projection handles text sent for a new question and loads with the drafting interface.
+
 The document reader also uses [lib/contracts/reader-passage-contract.js](../lib/contracts/reader-passage-contract.js) to locate quotes, match ongoing passage jobs and identify paragraphs for bilingual view. Existing host callers retain their own entry points. The reader contract stays off the workspace and Desktop first-load graphs.
 
 ## Browser Study scheduling contract
