@@ -24,7 +24,7 @@ test('the live tour spotlight follows moving and replaced content and disappears
     await t.test(`${view.width}px · ${view.lang} · ${view.scale}%`, async (sub) => {
       const { page, context, errors } = await openPage(browser, running, { ...view, height: 900 });
       sub.after(() => context.close());
-      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.emulateMedia({ reducedMotion: view.width <= 420 ? 'reduce' : 'no-preference' });
       await page.addInitScript(({ key, saved, scale }) => {
         localStorage.setItem(key, JSON.stringify(saved));
         localStorage.setItem('study-interface', JSON.stringify({ scale }));
