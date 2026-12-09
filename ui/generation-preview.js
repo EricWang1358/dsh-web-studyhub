@@ -5,8 +5,7 @@ import { ui, uiFormat } from './i18n.js';
 import { kinds as kindNames } from './shared.js';
 import { customCountOf, DIFFICULTIES, languageLabel, learnerLevelLabel, NOTATION_CHOICES, kindsOfForm } from './generate-form.js';
 import { normalizeModuleOverrides, splitCount } from '../lib/contracts/generation-contract.js';
-import { groupSourcesByDocument } from '../lib/contracts/materials/document-groups.js';
-import { displayTitle } from '../lib/document-title.js';
+import { groupSourcesByDocument, displayTitle } from '../lib/contracts/materials/document-groups.js';
 
 /** The three extra requirements a learner may write, by the key of `gen.moduleOverrides`, with the label the form and the preview share. */
 export const EXTRA_REQUIREMENTS = Object.freeze([

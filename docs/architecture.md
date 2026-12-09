@@ -75,6 +75,8 @@ Release packaging stamps the DSH search bundle with the main release version. De
 
 The first #2516 Stage 2 batch uses [`lib/contracts/job-contract.js`](../lib/contracts/job-contract.js) for job status and type vocabulary, legacy status predicates, and stage codes and arguments. The generation UI uses the checked `ui/job-stage-code.js` reader to resolve a missing API stage code through this entry. [`lib/job-status.js`](../lib/job-status.js) owns the status predicates and input shape, and [`lib/contexts/jobs/contracts.js`](../lib/contexts/jobs/contracts.js) owns the stage input, output, and interpretation. Both source paths remain available to their existing host callers. The browser contract re-exports their named functions and types.
 
+The same browser contract exposes recorded token and cache usage and the breakdown by job stage. `lib/token-usage.js` owns the counters and formatting, and `lib/stage-usage.js` groups saved steps using those counters. Their host and Node callers keep the original paths. The task console loads its separate timing calculation with the call details.
+
 The Jobs batch retains these browser imports in the generated allow-list:
 
 | Direct import | Current reason |
@@ -136,13 +138,17 @@ The checked form request builder in `ui/generate-form.js` prepares the payload f
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
 
+## Browser document contracts
+
+The [document groups contract](../lib/contracts/materials/document-groups.js) exposes title and source provenance rules for material rows, citations and readers. The [file contract](../lib/contracts/materials/document-file.js) supplies the size advice and import rejection codes used by uploads, settings and generation. The upload dialog reads the converted-document classifier when the learner opens the import flow.
+
 ## Browser failure diagnostics
 
 [lib/contracts/failure-contract.js](../lib/contracts/failure-contract.js) exposes the read-only helpers used by generation failure summaries, model action reports and copied diagnostics. Generation failure codes, model error metadata and redaction still come from their original modules. The retry loop stays behind its host entry. The legacy snapshot adapter keeps its own entry to preserve the six-wave workspace load. Task timing also retains its separate import so it loads with TaskConsole.
 
 ## Browser audio setup contract
 
-[lib/contracts/audio-setup-contract.js](../lib/contracts/audio-setup-contract.js) exposes the shared audio file rules, provider registry, text preflight messages and concurrency limits, and local Live Class model choices. Audio Settings, Import and Live Class use those values before starting a job. The original modules still own the values and the host reads them directly. Capture selection, language handling and installation stages keep their own entries.
+[lib/contracts/audio-setup-contract.js](../lib/contracts/audio-setup-contract.js) exposes the shared audio file rules, provider registry, text preflight messages and concurrency limits, and local Live Class model choices. Audio Settings, Import and Live Class use those values before starting a job. The original modules still own the values and the host reads them directly. Capture selection and language handling keep their own entries. The local transcription, loopback and PDF converter cards read their stage names through [lib/contracts/local-tool-progress.js](../lib/contracts/local-tool-progress.js), and the installers report the same names.
 
 ## Browser Exam Prep contract
 

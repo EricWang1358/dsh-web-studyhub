@@ -12,7 +12,7 @@ import { draftCourseRulesChanged } from "../lib/courses.js";
 import { cardIssueDetail, readableQualityIssue } from "./quality.js";
 import { JevCardBadge, JevCardSignals, JevDecidedBadge, JevDecidedNote } from "./JevBadge.jsx";
 import { experimentalShown } from "./experimental-flag.js";
-import { aiDraftedCitedCardCount, selfCitedCardCount } from "../lib/source-provenance.js";
+import { aiDraftedCitedCardCount, selfCitedCardCount } from "../lib/contracts/materials/document-groups.js";
 import { repairSourcesForCard } from "../lib/repair-evidence.js";
 import { CaseDraftHeader, CriteriaEditor } from "./CaseWorkspace.jsx";
 import { renderRubric } from "../lib/case-study.js";

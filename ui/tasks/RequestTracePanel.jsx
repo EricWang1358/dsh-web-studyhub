@@ -4,7 +4,7 @@ import { Button, ErrorState, InlineMessage, LoadingState } from '../components/i
 import { useApp } from '../app/app-context.js';
 import { useInjectCss } from '../shared.js';
 import { joinMeta } from '../format.js';
-import { formatExactTokens, totalTokens } from '../../lib/token-usage.js';
+import { formatExactTokens, totalTokens } from '../../lib/contracts/job-contract.js';
 import { compactCacheSummary } from '../token-usage.js';
 import { friendlyErrorMessage, useLiveEffect } from '../use-async.js';
 import { copyTextToClipboard } from '../clipboard.js';

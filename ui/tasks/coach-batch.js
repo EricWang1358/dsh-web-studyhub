@@ -1,6 +1,6 @@
 import { uiFormat } from '../i18n.js';
 import { joinMeta } from '../format.js';
-import { formatCompactTokens } from '../../lib/token-usage.js';
+import { formatCompactTokens } from '../../lib/contracts/job-contract.js';
 import { batchReason } from './call-model.js';
 
 /** One batch of a day of 为你定制 in one line: what it wrote and kept (or what it is writing, or why it wrote nothing), and the tokens it used. 批次 and 实时输出 both read it. */

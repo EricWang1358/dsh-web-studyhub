@@ -2,7 +2,7 @@ import React from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { InlineMessage } from '../components/index.js';
 import { pageListText } from '../unread-visuals.js';
-import { displayTitle } from '../../lib/document-title.js';
+import { displayTitle } from '../../lib/contracts/materials/document-groups.js';
 
 /* 备考补习, said before a build starts: the pages the build can read next to nothing from (the estimate's `unread`, from
    lib/contexts/generation/blueprint/unread-pages.js), by material. Nothing is blocked: it names the way to read those pages (PDF 解析 in 添加资料). */

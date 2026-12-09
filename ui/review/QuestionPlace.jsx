@@ -5,7 +5,7 @@ import { useStudy } from '../study-context.jsx';
 import { reviewEntryKey } from '../async.js';
 import { createFlightSet } from './session-logic.js';
 import { pageAvailable } from '../capabilities.js';
-import { displayTitle } from '../../lib/document-title.js';
+import { displayTitle } from '../../lib/contracts/materials/document-groups.js';
 import { sourcePageLabel } from './QuestionSourcePage.jsx';
 
 const MAX_ROUND_CACHE = 200;

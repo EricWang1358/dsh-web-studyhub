@@ -12,7 +12,7 @@ import CorrectionCard from "../review/CorrectionCard.jsx";
 import { Badge, Button, Icon, InlineMessage, LoadingState, Spinner, Tooltip, highlightParts } from '../components/index.js';
 import { HandOff } from '../hand-off/HandOff.jsx';
 import { hasChatHost } from '../hand-off/use-hand-off.js';
-import { isJsonCardSource } from '../../lib/source-provenance.js';
+import { isJsonCardSource } from '../../lib/contracts/materials/document-groups.js';
 import { firstCitation, usableCitations } from '../document-preview/practice/citations.js';
 import { similarWinLine } from '../review/similar-words.js';
 import { leechRetellNote, leechTriageView, leechWords, reasonText, sameVariantState, rescueExperimentStatusText, rescueGate, statusLabel, statusOf, variantFailureText } from '../wrongbook-model.js';
