@@ -16,11 +16,35 @@ concurrency:
 jobs:
   scope:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
     outputs:
+      main_base: ${{ steps.main-base.outputs.base }}
       route: ${{ steps.changes.outputs.route }}
       desktop_native: ${{ steps.changes.outputs.desktop_native }}
     steps:
+      - name: Wait for consecutive main pushes and find the last verified commit
+        id: main-base
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Give a newer push time to cancel this run before any matrix jobs start.
+          sleep 90
+          base=
+          if candidate=$(timeout 15s gh api "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty') && [[ "$candidate" =~ ^[a-f0-9]{40}$ ]] &&
+              comparison=$(timeout 15s gh api "repos/$GITHUB_REPOSITORY/compare/$candidate...$GITHUB_SHA?per_page=1" --jq '.status'); then
+            case "$comparison" in
+              ahead|identical) base=$candidate ;;
+            esac
+          fi
+          if [[ -z "$base" ]]; then
+            echo "::warning title=Main verification base::No verified main ancestor available. Run all replacement controls and require Spring."
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: github.event_name == 'pull_request'
         with:
@@ -48,6 +72,13 @@ jobs:
                   changes/unreleased/*/*) owner=full ;;
                   # Changelog fragments are validated in lint (and desktop-smoke on route=desktop) without escalating fast routes.
                   changes/unreleased/*.md) has_changelog=true; continue ;;
+                  # Only these audited Markdown files have their direct checks in the docs route.
+                  README.md|README.zh-CN.md|docs/engineering-highlights.md|docs/engineering-hardening-evidence.md)
+                    owner=full
+                    if [[ "$(git ls-tree --format='%(objectmode)' HEAD -- "$path")" == 100644 ]]; then
+                      owner=docs
+                    fi
+                    ;;
                   packages/studyhub-tui/*) owner=tui ;;
                   packages/studyhub-desktop/src-tauri/*) owner=desktop; desktop_native=true ;;
                   # Changing Spring's ESLint ignore boundary affects root npm run lint.
@@ -89,6 +120,8 @@ jobs:
     needs: scope
     if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'spring'
     uses: ./.github/workflows/spring-platform.yml
+    with:
+      main_base: ${{ needs.scope.outputs.main_base }}
 
   # Platform-independent lint and bundles run once. Native-only PR checks stay in desktop-smoke on Windows.
   lint:
@@ -109,7 +142,7 @@ jobs:
         continue-on-error: true
         run: node scripts/test-audit.mjs --compare-baseline=docs/test-audit-baseline.json --annotations
       - name: Report documentation path and command drift (advisory)
-        if: needs.scope.outputs.route == 'full'
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'docs'
         continue-on-error: true
         run: node scripts/doc-drift.mjs --annotations
       - name: Reject newly introduced low-signal assertions
@@ -143,7 +176,7 @@ jobs:
         run: node experiments/core/check-isolated.mjs
       - name: Prove changed regression tests catch their registered defects
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || needs.scope.outputs.main_base }}
         run: |
           if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
             node scripts/qa/replacement-controls.mjs --all
@@ -177,6 +210,21 @@ jobs:
           tests/doc-drift.test.mjs
           tests/docs-paths-and-commands-audit.test.mjs
           tests/lint-guard.test.mjs
+      - name: Run README link, showcase, and behavior checks
+        if: needs.scope.outputs.route == 'docs'
+        run: >-
+          node scripts/test.mjs --test-concurrency=4
+          tests/docs-links.test.mjs
+          tests/first-run-words.test.mjs
+          tests/model-setup-works.test.mjs
+          tests/readme-showcase.test.mjs
+          tests/settings-categories.test.mjs
+          tests/wp29-tour-refresh.test.mjs
+      - run: npm --prefix packages/studyhub-tui ci --no-audit --no-fund
+        if: needs.scope.outputs.route == 'docs'
+      - name: Check README claims against TUI behavior
+        if: needs.scope.outputs.route == 'docs'
+        run: node packages/studyhub-tui/scripts/run-tests.mjs tests/docs-sync-parity.test.mjs
       - name: Run shared UI stylesheet guardrails
         if: needs.scope.outputs.route == 'ui-css' || needs.scope.outputs.route == 'dsh'
         run: >-
@@ -283,6 +331,7 @@ jobs:
           retention-days: 14
 
   test-windows:
+    needs: scope
     name: test (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
     if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
@@ -495,7 +544,7 @@ jobs:
           test "$SCOPE" = success
           case "$ROUTE" in
             full) ;;
-            tui|desktop|dsh|ui-css|spring|changelog) test "$EVENT" = pull_request ;;
+            tui|desktop|dsh|ui-css|spring|changelog|docs) test "$EVENT" = pull_request ;;
             *) exit 1 ;;
           esac
           if [ "$ROUTE" = desktop ]; then

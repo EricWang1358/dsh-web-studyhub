@@ -78,6 +78,7 @@ test('scoped verification requires the selected host checks and accepts only the
   const uiCss = { ...dsh, ROUTE: 'ui-css' };
   const springOnly = { ...scoped, ROUTE: 'spring', TUI_TEST: 'skipped', TUI_WIN_SMOKE: 'skipped', SPRING: 'success', SPRING_REQUIRED: 'true' };
   const changelogOnly = { ...scoped, ROUTE: 'changelog', TUI_TEST: 'skipped', TUI_WIN_SMOKE: 'skipped' };
+  const docsOnly = { ...changelogOnly, ROUTE: 'docs' };
   const desktop = { ...dsh, ROUTE: 'desktop', LINT: 'skipped', BROWSER: 'skipped', DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
   const mixed = { ...passingPullRequest, DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
   for (const [selected, jobs] of [
@@ -85,6 +86,7 @@ test('scoped verification requires the selected host checks and accepts only the
     [uiCss, ['LINT', 'BROWSER']],
     [springOnly, ['LINT', 'SPRING']],
     [changelogOnly, ['LINT']],
+    [docsOnly, ['LINT']],
     [desktop, ['DESKTOP_SMOKE']],
     [mixed, ['DESKTOP_SMOKE']],
   ]) {
@@ -103,6 +105,10 @@ test('scoped verification requires the selected host checks and accepts only the
     assert.notEqual(runStep(gateStep.run, { ...changelogOnly, [skippedJob]: 'failure' }).code, 0, `changelog: ${skippedJob}`);
   }
   assert.notEqual(runStep(gateStep.run, { ...changelogOnly, SPRING: 'failure' }).code, 0, 'changelog: SPRING');
+  assert.notEqual(runStep(gateStep.run, { ...docsOnly, EVENT: 'push' }).code, 0, 'pushes cannot use the docs route');
+  for (const job of ['TEST', 'TEST_WIN', 'WIN_SMOKE', 'TUI_TEST', 'TUI_WIN_SMOKE', 'BROWSER', 'SPRING', 'DESKTOP_SMOKE']) {
+    assert.notEqual(runStep(gateStep.run, { ...docsOnly, [job]: 'failure' }).code, 0, `docs: ${job}`);
+  }
   assert.notEqual(runStep(gateStep.run, { ...uiCss, EVENT: 'push' }).code, 0, 'main still requires full verification');
   assert.notEqual(runStep(gateStep.run, { ...uiCss, TUI_TEST: 'failure' }).code, 0, 'a failed job cannot count as a skip');
   assert.notEqual(runStep(gateStep.run, { ...desktop, LINT: 'success' }).code, 0, 'the Linux lint job must be skipped on native-only PRs');
@@ -125,10 +131,54 @@ test('GitHub schedules only the expected jobs for scoped PRs and keeps the full 
   assert.deepEqual(activeJobs('tui', false), ['lint', 'tui-test', 'tui-windows-smoke']);
   assert.deepEqual(activeJobs('spring', false), ['lint', 'spring']);
   assert.deepEqual(activeJobs('changelog', false), ['lint']);
+  assert.deepEqual(activeJobs('docs', false), ['lint']);
   assert.deepEqual(activeJobs('full', true), [
     'browser', 'desktop-smoke', 'lint', 'spring', 'test', 'tui-test', 'tui-windows-smoke', 'windows-smoke',
   ]);
   assert.deepEqual(activeJobs('full', false, 'push'), ['browser', 'lint', 'spring', 'test', 'test-windows', 'tui-test']);
+});
+
+test('the main push wait holds the matrices and exposes only a verified ancestor', { skip: noBash }, t => {
+  const step = verify.jobs.scope.steps.find(candidate => candidate.id === 'main-base');
+  assert.equal(evalWorkflowIf(step.if, { route: 'full', event: 'push' }), true);
+  assert.equal(evalWorkflowIf(step.if, { route: 'full' }), false);
+  assert.equal(verify.concurrency['cancel-in-progress'], true);
+  for (const [name, job] of Object.entries(verify.jobs)) {
+    if (name !== 'scope') assert.ok([job.needs].flat().includes('scope'), `${name} waits for scope`);
+  }
+  assert.equal(verify.jobs.spring.with.main_base, '${{ needs.scope.outputs.main_base }}');
+  assert.equal(verify.jobs.scope.outputs.main_base, '${{ steps.main-base.outputs.base }}');
+  const controlsStep = verify.jobs.lint.steps.find(item => item.name?.startsWith('Prove changed regression tests'));
+  assert.equal(controlsStep.env.BASE_SHA, '${{ github.event.pull_request.base.sha || needs.scope.outputs.main_base }}');
+
+  const { runChanges } = changeRepo(t);
+  const previous = 'a'.repeat(40);
+  const current = 'b'.repeat(40);
+  const mock = `
+sleep() { test "$1" = 90 && echo window-ended; }
+timeout() { test "$1" = 15s; shift; "$@"; }
+gh() {
+  case "$2" in
+    'repos/owner/repo/actions/workflows/verify.yml/runs?branch=main&event=push&status=success&per_page=1')
+      printf '%s\\n' "$PREVIOUS" ;;
+    'repos/owner/repo/compare/${previous}...${current}?per_page=1')
+      test "$COMPARISON" != unavailable || return 1
+      printf '%s\\n' "$COMPARISON" ;;
+    *) return 2 ;;
+  esac
+}
+`;
+  const stepWithMocks = { run: mock + step.run };
+  const env = { GITHUB_REPOSITORY: 'owner/repo', GITHUB_SHA: current, PREVIOUS: previous };
+  assert.deepEqual(runChanges(stepWithMocks, { ...env, COMPARISON: 'ahead' }), { base: previous });
+  assert.deepEqual(runChanges(stepWithMocks, { ...env, COMPARISON: 'identical' }), { base: previous });
+  for (const comparison of ['behind', 'diverged', 'unavailable']) {
+    assert.deepEqual(runChanges(stepWithMocks, { ...env, COMPARISON: comparison }), { base: '' });
+  }
+  assert.deepEqual(runChanges(stepWithMocks, { ...env, PREVIOUS: '', COMPARISON: 'ahead' }), { base: '' });
+  const stopped = runStep(mock + '\nsleep() { return 130; }\n' + step.run, env);
+  assert.equal(stopped.code, 130);
+  assert.equal(stopped.out, '', 'a cancelled wait must not reach the API or publish a base');
 });
 
 test('the workflow wall time, queueing included, is reported and never fails verify', { skip: noBash }, t => {
@@ -200,11 +250,12 @@ test('the tested merge tree must stay within one fast route to skip the full che
   const springEslint = 'packages/studyhub-spring/eslint.config.js';
   const springSimilar = 'packages/studyhub-spring-other/readme.md';
   const libFile = 'lib/service.js';
+  const docs = ['README.md', 'README.zh-CN.md', 'docs/engineering-highlights.md', 'docs/engineering-hardening-evidence.md'];
   const changelogEn = 'changes/unreleased/demo-change.en.md';
   const changelogZh = 'changes/unreleased/demo-change.zh-CN.md';
   for (const file of [
     tui, shared, workflowFile, similarPath, desktop, dsh, 'cordis.patch.yml', sharedUi,
-    ...styles, ...sharedUiInputs, springFile, springEslint, springSimilar, libFile, changelogEn, changelogZh, 'changes/README.md',
+    ...styles, ...sharedUiInputs, springFile, springEslint, springSimilar, libFile, ...docs, changelogEn, changelogZh, 'changes/README.md',
   ]) put(file, 'v1\n');
   git('add', '-A');
   git('commit', '-qm', 'base');
@@ -303,6 +354,22 @@ test('the tested merge tree must stay within one fast route to skip the full che
     assert.deepEqual(detect(), expected, label);
   }
 
+  const docsOnly = { route: 'docs', desktop_native: 'false' };
+  merge(() => {
+    for (const file of [...docs, changelogEn]) put(file, 'v2\n');
+  });
+  assert.deepEqual(detect(), docsOnly, 'the documented paths and companion fragment take the docs route');
+  assert.deepEqual(detect('push'), full, 'main verifies the complete tree');
+  for (const file of [libFile, 'docs/install.md', 'docs/engineering-highlights-copy.md', 'docs/test-audit-baseline.json']) {
+    merge(() => {
+      put(docs[0], 'v2\n');
+      put(file, 'v2\n');
+    });
+    assert.deepEqual(detect(), full, file);
+  }
+  merge(() => git('rm', docs[0]));
+  assert.deepEqual(detect(), full, 'removing a checked document needs full verification');
+
   // Spring-only PRs take route=spring; boundary files, subdirectories, non-md fragments, and mixed PRs escalate to full.
   merge(() => put(springFile, 'v2\n'));
   assert.deepEqual(detect(), springOnly);
@@ -356,6 +423,17 @@ test('the Spring change detector says build for anything Spring ships with, and 
   assert.deepEqual(detect('lib/service.js'), { build: 'true', required: 'false' }, 'a shared-code change still exercises Spring, without blocking');
   assert.deepEqual(detect('docs/notes.md'), { build: 'false', required: 'false' });
   assert.deepEqual(detect(null, ''), { build: 'true', required: 'false' }, 'a release or manual run has no base and builds');
+
+  git('checkout', '-q', '--detach', base);
+  put('packages/studyhub-spring/pom.xml', 'from the cancelled run\n');
+  git('commit', '-qam', 'Spring change');
+  const superseded = git('rev-parse', 'HEAD');
+  put('docs/notes.md', 'from the latest push\n');
+  git('commit', '-qam', 'later docs-only change');
+  assert.deepEqual(runChanges(step, { BASE: superseded, EVENT: 'push' }), { build: 'false', required: 'false' });
+  assert.deepEqual(runChanges(step, { BASE: base, EVENT: 'push' }), { build: 'true', required: 'true' });
+  assert.deepEqual(runChanges(step, { BASE: '', EVENT: 'push' }), { build: 'true', required: 'true' });
+  assert.deepEqual(runChanges(step, { BASE: 'f'.repeat(40), EVENT: 'push' }), { build: 'true', required: 'true' });
 });
 
 /** GitHub's tag filter: `*` is any run of characters but `/`, `[0-9]` a class. */
@@ -455,6 +533,15 @@ const FAST_ROUTE_COMMON_GUARDRAILS = [
   'tests/lint-guard.test.mjs',
 ];
 
+const README_GUARDRAILS = [
+  'tests/docs-links.test.mjs',
+  'tests/first-run-words.test.mjs',
+  'tests/model-setup-works.test.mjs',
+  'tests/readme-showcase.test.mjs',
+  'tests/settings-categories.test.mjs',
+  'tests/wp29-tour-refresh.test.mjs',
+];
+
 const SHARED_CSS_GUARDRAILS = [
   'tests/css-layers.test.mjs',
   'tests/css-ownership.test.mjs',
@@ -537,6 +624,7 @@ test('fast routes run every repo-wide CSS, boundary, closure, and locale guardra
     ['tui', FAST_ROUTE_COMMON_GUARDRAILS],
     ['spring', FAST_ROUTE_COMMON_GUARDRAILS],
     ['changelog', FAST_ROUTE_COMMON_GUARDRAILS],
+    ['docs', [...FAST_ROUTE_COMMON_GUARDRAILS, ...README_GUARDRAILS]],
   ]) {
     const active = activeLintTestSteps(route);
     assert.ok(active.length > 0, `route=${route} must run guardrail test steps in lint`);
@@ -552,6 +640,13 @@ test('fast routes run every repo-wide CSS, boundary, closure, and locale guardra
     const missing = expected.filter(file => !unique.has(file));
     assert.deepEqual(missing, [], `route=${route} is missing required repo-wide guardrails`);
   }
+
+  const docsSteps = lintSteps.filter(step => evalWorkflowIf(step.if, { route: 'docs' }));
+  const tuiInstall = docsSteps.findIndex(step => step.run === 'npm --prefix packages/studyhub-tui ci --no-audit --no-fund');
+  const tuiDocs = docsSteps.findIndex(step => step.run === 'node packages/studyhub-tui/scripts/run-tests.mjs tests/docs-sync-parity.test.mjs');
+  assert.ok(tuiInstall >= 0 && tuiDocs > tuiInstall, 'docs runs the README/TUI checks with TUI dependencies installed');
+  assert.ok(docsSteps.some(step => step.run === 'node scripts/doc-drift.mjs --annotations'), 'docs reports documentation drift');
+  assert.equal(docsSteps.some(step => step.run === 'npm run build'), false, 'docs avoids the full bundle build');
 
   // Fast-route lint guardrail steps stay out of full (12 test shards cover them) and desktop (lint job is skipped).
   for (const route of ['full', 'desktop']) {
