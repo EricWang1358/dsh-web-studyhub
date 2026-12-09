@@ -83,7 +83,7 @@ The Jobs batch retains these browser imports in the generated allow-list:
 | `lib/job-model.js` | Generation settings and the task panel read the model and effort choices using the host's model key and follow-settings formats. |
 | `lib/job-timing.js` | The console derives token and timing metrics from call records. |
 
-The import guard checks every browser-to-library target against the generated list. Reintroducing either removed implementation path fails the guard. This batch replaced two paths with one, bringing the list from 123 to 122. The migration target remains at most 40 allow-listed paths, each with a reason.
+The import guard checks every browser-to-library target against the allow-list. Each tracked path has a handwritten reason. The graph generator preserves reasons, drops dead paths and refuses to approve an unlisted path on its own. The guard limits the current number of distinct runtime targets while the migration moves toward the issue’s 40-path ceiling. Reintroducing either removed implementation path fails the guard. This batch replaced two paths with one, bringing the list from 123 to 122. The migration target remains at most 40 allow-listed paths, each with a reason.
 
 ## Type checking, file by file
 
