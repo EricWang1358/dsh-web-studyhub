@@ -74,7 +74,9 @@ test('一次性出题 is one ordinary run: the passages\' sources only, a focus 
   assert.match(request.focus, /1\. 「latency and availability」/); assert.match(request.focus, /3\. 「write model」/);
   assert.ok(!('customCount' in request), 'the typed count goes out as count, as the 出题 page sends it');
   assert.equal(batchRequest({ queue: queue.slice(0, 1) }).count, 1, 'one question per passage by default');
-  assert.ok(!('course' in batchRequest({ queue })), 'no course: the backend files the run under the material’s own course, never 未分类');
+  assert.ok(!Object.hasOwn(batchRequest({ queue }), 'course'), 'an absent course lets the backend use the material’s own course');
+  assert.ok(!Object.hasOwn(batchRequest({ queue, course: undefined }), 'course'), 'an undefined course is also omitted from the RPC payload');
+  assert.equal(batchRequest({ queue, course: '' }).course, '', 'an explicitly empty course still asks for 未分类');
   assert.match(batchFocus([mark('queue', 'x'.repeat(900), 0)]), /…」/, 'a long passage is clipped in the focus');
 });
 

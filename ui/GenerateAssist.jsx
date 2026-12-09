@@ -3,7 +3,7 @@ import { ui, uiFormat } from './i18n.js';
 import { Button, Chip } from './components/index.js';
 import AiHelperNote from './AiHelperNote.jsx';
 import { DIFFICULTIES, focusIncludes, hasSettings, kindsLabel, levelLabel } from './generate-form.js';
-import { kindsOfLegacyKind } from '../lib/generation-settings.js';
+import { kindsOfLegacyKind } from '../lib/contracts/generation-contract.js';
 
 /* The 帮我想想 assist under 这次想练什么 (WP23). It only presents: Generate.jsx
    asks `generate.suggest` and keeps the result. With a model the button says

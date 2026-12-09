@@ -1,4 +1,4 @@
-import { registerHostConcurrencyCap } from '../../lib/generation-settings.js';
+import { registerHostConcurrencyCap } from '../../lib/contracts/generation-contract.js';
 import { createPayloadTooLargeError } from '../transport-error.js';
 export { createDesktopEventSubscription, parseSseFrames } from './events.js';
 

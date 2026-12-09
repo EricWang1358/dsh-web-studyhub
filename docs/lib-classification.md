@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 105 |
-| Used by several contexts | 76 |
+| Used by ui | 104 |
+| Used by several contexts | 77 |
 | Used by exactly one context | 131 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 110 |
 
-## Used by ui (105)
+## Used by ui (104)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -68,7 +68,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/generation-failure.js`: 2 ui files; context generation; 7 other lib files
 - `lib/generation-modules.js`: 2 ui files; contexts authoring, generation; 8 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
-- `lib/generation-settings.js`: 11 ui files; contexts audio, generation, materials, system; 16 other lib files
 - `lib/import-errors.js`: 1 ui file; context materials; 2 other lib files
 - `lib/inbox-kinds.js`: 2 ui files; context library; 3 other lib files
 - `lib/jev-messages.js`: 1 ui file; 7 other lib files
@@ -122,7 +121,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 14 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (76)
+## Used by several contexts (77)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 39 other lib files
@@ -158,6 +157,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/focus-progress.js`: contexts generation, library; 4 other lib files
 - `lib/focus.js`: contexts audio, authoring, bank, courses, generation, library, materials, recording, study; 33 other lib files
 - `lib/followup.js`: contexts bank, coach, materials, notes, study; 5 other lib files
+- `lib/generation-settings.js`: contexts audio, generation, materials, system; 17 other lib files
 - `lib/generation.js`: contexts authoring, bank, generation, library, study; 27 other lib files
 - `lib/guided-question-prep.js`: contexts jobs, study
 - `lib/inbox.js`: contexts audio, bank, coach, generation, library, notes, notifications, recording, study; 4 other lib files

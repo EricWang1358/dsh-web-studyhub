@@ -31,6 +31,7 @@ lib/contexts/notes/markdown-fences.js
 lib/contexts/notes/note-links.js
 lib/contexts/study/fsrs-read.js
 lib/contexts/system/board-study-targets.js
+lib/contracts/generation-contract.js
 lib/contracts/job-contract.js
 lib/contracts/store-contract.js
 lib/converted-document.js
@@ -70,7 +71,6 @@ lib/footnote-syntax.js
 lib/generation-failure.js
 lib/generation-modules.js
 lib/generation-path.js
-lib/generation-settings.js
 lib/import-errors.js
 lib/inbox-kinds.js
 lib/jev-messages.js
@@ -97,7 +97,6 @@ lib/model-retry.js
 lib/model-text.js
 lib/notation.js
 lib/office/limits.js
-lib/one-pass/route.js
 lib/passage-translation.js
 lib/plain-reason.js
 lib/plan-weekly.js

@@ -4,9 +4,8 @@ import { Button, Checkbox, Disclosure, Field, Hint, NumberInput, Select, Setting
 import KindPicker from './KindPicker.jsx';
 import { COVERAGE_LEVELS, difficultyNote, kindNote, kindsPatch, levelNote, notationNote } from './generate-form.js';
 import { GENERATION_SETTINGS_DEFAULTS, GENERATION_SETTINGS_LIMITS, GENERATION_LANGUAGES,
-  GENERATION_DIFFICULTIES, GENERATION_NOTATIONS, UNLIMITED_TIMEOUT_KEYS, clampConcurrency, effectiveConcurrencyLimit, normalizeGenerationSettings, validateGenerationPatch } from '../lib/generation-settings.js';
+  GENERATION_DIFFICULTIES, GENERATION_NOTATIONS, UNLIMITED_TIMEOUT_KEYS, clampConcurrency, effectiveConcurrencyLimit, normalizeGenerationSettings, validateGenerationPatch, writesInOnePass } from '../lib/contracts/generation-contract.js';
 import { lightModelOf, modelKey } from '../lib/job-model.js';
-import { writesInOnePass } from '../lib/one-pass/route.js';
 import { DEPTHS, depthOf, performanceOfDepth } from '../lib/contexts/generation/presets.js';
 import { depthHint, depthOption, depthTip } from './presets/depth-copy.js';
 import { EFFORT_STAGES, effortKey } from '../lib/stage-effort.js';
