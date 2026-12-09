@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 99 |
+| Used by ui | 97 |
 | Used by several contexts | 78 |
 | Used by exactly one context | 134 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 109 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 111 |
 
-## Used by ui (99)
+## Used by ui (97)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -62,8 +62,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-timing.js`: 3 ui files; context study; 3 other lib files
 - `lib/fix-phrases.js`: 2 ui files; 1 other lib file
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 20 other lib files
-- `lib/footnote-html.js`: 3 ui files; 3 other lib files
-- `lib/footnote-syntax.js`: 6 ui files; 5 other lib files
 - `lib/generation-failure.js`: 2 ui files; context generation; 7 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
 - `lib/import-errors.js`: 1 ui file; context materials; 2 other lib files
@@ -334,7 +332,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (109)
+## Used by none of these (other lib files, entry points, scripts and tests only) (111)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -373,6 +371,8 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/effort-rejection.js`: 1 other lib file
 - `lib/exam-day-band.js`: 1 other lib file
 - `lib/focus-image-stage.js`: 1 other lib file
+- `lib/footnote-html.js`: 4 other lib files
+- `lib/footnote-syntax.js`: 6 other lib files
 - `lib/generation-agent.js`: 1 other lib file
 - `lib/generation-continuable.js`: 1 other lib file
 - `lib/generation-yield.js`: 4 other lib files

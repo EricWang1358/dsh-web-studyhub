@@ -1,7 +1,6 @@
 import { ui, uiFormat } from "./i18n.js";
 import { TERM_SOURCE } from "./term-marker.js";
-import { citeKey, MARK } from "../lib/footnote-syntax.js";
-import { closesFence, fenceMask, fenceOpening } from "../lib/contexts/notes/markdown-fences.js";
+import { MARK, citeKey, closesFence, fenceMask, fenceOpening } from "../lib/contracts/markdown-contract.js";
 import { Button } from "./components/Button.jsx";
 import Tooltip from "./components/Tooltip.jsx";
 import { createEdgeTracker } from "./components/scroll-edges.js";
