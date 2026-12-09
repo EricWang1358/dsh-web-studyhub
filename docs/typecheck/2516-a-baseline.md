@@ -385,4 +385,25 @@ Strict core grows from 37 to 38 repository JavaScript files with zero diagnostic
 
 Mutations in the actual reader, protection and write paths reject non-UTF-8 input, a numeric shard key, a shard map instead of a manifest, and a non-boolean newline option. Existing Store tests exercise fail-closed collection, corrupt manifest and shard quarantine, legacy sidecar restore, and real process crashes. A restore with a historical BOM and malformed summary matches the parent and preserves the point's bytes. Changing the scanner to coerce string figures fails that regression. The uncached host emits byte-identical browser assets and retains six workspace dependency waves.
 
+### Generation round execution and deadlines
+
+From `589beed7e`, strict core checks the real round execution boundary in `generate/round-clock.js`. The executor passes its existing `stepOfRound` implementation. The checked code owns the sequence of arming the coverage deadline, awaiting the step and assigning its result, interpreting expiry and cancellation, then disarming before the next round or failure settlement. The clock pauses work-time accumulation while the queue or learner holds the run. A plain run still uses the executor's whole-job deadline.
+
+| Standalone root | Repository JS files | Diagnostics before / after |
+| --- | ---: | ---: |
+| `generate/round-clock.js` | 1 | 15 / 0 |
+| `generate/execute.js` | 393 | 14,182 / 14,164 |
+| `generate/operation.js` | 400 | 14,396 / 14,378 |
+| `generate/preview.js` | 401 | 14,443 / 14,425 |
+
+Strict core grows from 38 to 39 repository JavaScript files with zero diagnostics. The executor entry falls from 41 to 38. Its full run state, settlement and queued-start preparation still need typing.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/contexts/generation/generate/execute.js
+    node --test tests/coverage-run-exec.test.mjs tests/point-round1-allocation.test.mjs tests/generation-transparency-851-852.test.mjs tests/unified-runtime-supplement-publish.test.mjs
+
+Mutations in the actual round implementation reject a string deadline, an abort controller passed as a timer handle, a substituted preparation argument, and a string stored as a round result. The fake production executor runs completed and stalled rounds, confirms pause time is excluded, and retains approved questions on learner cancellation both before and after the change. The preview tests still assert zero calls. The uncached host emits byte-identical browser assets with six workspace dependency waves.
+
 B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.
