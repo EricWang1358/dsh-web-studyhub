@@ -41,7 +41,8 @@ test('the write, review and repair of one point share an identical prefix throug
   assert.ok(pagesEnd > page('a', 60).length);
   for (const other of [review, repair]) assert.ok(common(write, other) >= pagesEnd, 'the pages are inside the shared prefix');
   assert.ok(review.indexOf(draft.text) > review.indexOf(page('a', 60)), 'the draft follows the pages');
-  assert.ok(repair.indexOf('"issues"') > repair.indexOf(page('a', 60)), 'the review follows the pages');
+  // The shared schema may name "issues"; the actual review belongs after this point's pages.
+  assert.ok(repair.indexOf(JSON.stringify(verdict.issues)) > repair.indexOf(page('a', 60)), 'the review follows the pages');
 });
 
 test('the approved sample: sent in every write with its length band; the review may flag a drift from it; without one nothing is said of it', () => {
