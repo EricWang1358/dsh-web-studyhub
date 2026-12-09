@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stageSystem } from '../lib/prompt-order.js';
-import { qualityBlueprint, qualityPlan, authored, qualityReview } from './helpers/assessment.mjs';
+import { qualityBlueprint, qualityPlan, qualityReview } from './helpers/assessment.mjs';
 import { requestData } from './helpers/request-data.mjs';
 import { ARMS, compare, loadInputs } from '../evals/quality/compare.mjs';
 import { createGoClient } from '../evals/quality/go-client.mjs';
+import { resumeFrom } from '../evals/quality/resume.mjs';
 
 const budget = {
   apiKey: 'fixture-key', budgetUsd: 1, inputRate: 1, outputRate: 1,
@@ -139,14 +140,18 @@ test('staged writer and two paired one-pass arms replay a common positive target
     }
     if (stage.startsWith('Plan a source-grounded assessment')) return JSON.stringify(qualityPlan({ ...data, kind: 'quiz' }));
     if (stage.startsWith('Prepare supported answers')) return JSON.stringify(qualityBlueprint({ ...data, kind: 'quiz' }, data.assessmentPlan, { cards: [card] }));
-    if (stage.startsWith('You author')) return JSON.stringify(authored({ title: 'Limits', cards: [card] }, [], data.assessmentPlan));
+    if (stage.startsWith('You author')) {
+      const { id, topic, prompt, hint, explanation, misconception } = card;
+      const { targetId } = data.assessmentPlan.targets[0];
+      return '\x60\x60\x60json\n' + JSON.stringify({ deck: { title: 'Limits', cards: [{ id, targetId, topic, prompt, hint, explanation, misconception }] } }) + '\n\x60\x60\x60';
+    }
     if (stage.startsWith('Act as a strict assessment editor')) return JSON.stringify(qualityReview(data.candidate));
     assert.fail('Unexpected staged request.');
   }
   const result = await compare({ samples: [sample], sources }, { arms: ARMS, call, signal: abort.signal });
   assert.equal(result.matchedSamples, 1);
   assert.equal(result.arms.batch.rows[0].cards.length, 1);
-  assert.deepEqual(result.arms.batch.rows[0].calls, [{ schemaOriginalValid: true, schemaRepairedValid: true }]);
+  assert.deepEqual(result.arms.batch.rows[0].calls, [{ schemaOriginalValid: false, schemaRepairedValid: true }]);
   assert.equal(calls.filter(([arm]) => arm === 'batch').length, 4);
   assert.equal(calls.filter(([arm]) => arm === 'one-pass').length, 1);
   assert.ok(calls.every(([, id]) => id === sample.target.id));
@@ -183,4 +188,85 @@ test('a locally filtered hallucination on a negative probe is not counted as a r
   assert.equal(result.arms['one-pass'].metrics.negativeRefusalRate, 0);
   assert.equal(result.arms['one-pass-hard'].metrics.negativeRefusalRate, 0);
   assert.equal(result.arms['one-pass-hard'].rows[0].outcome, 'filtered');
+});
+
+test('resume preserves a partially paired length stop, rebuilds hard dedup and carries all receipts', async () => {
+  const inputs = await loadInputs('smoke');
+  inputs.samples = inputs.samples.slice(0, 3);
+  const planned = inputs.samples.map(item => item.target.id);
+  const manifest = { subset: 'smoke', arms: ARMS, planned, sources: [], model: 'hy4-flash', reasoningEffort: 'high', temperature: null, seed: null };
+  const { apiKey, ...limits } = { ...budget, requestCap: 6 };
+  const [first, stopped, remaining] = inputs.samples;
+  const accepted = { ...card, section: 'S1', objective: 'Shared objective', quote: first.source.text };
+  const savedCheck = { schemaOriginalValid: true, schemaRepairedValid: true };
+  const makeRow = (id, cards = []) => ({ id, cards, outcome: cards.length ? 'generated' : 'unresolved', wallMs: 20, calls: [savedCheck] });
+  const makeReceipt = (arm, id, length = false) => ({
+    arm, id, inputTokens: 1400, outputTokens: length ? limits.maxOutputTokens : 400,
+    reasoningTokens: length ? limits.maxOutputTokens : 80,
+    billingSource: 'go', reportedCostUsd: 0, allowanceUsd: 0.0006, listCostUsd: 0.001,
+    shadowUsd: (1400 + (length ? limits.maxOutputTokens : 400)) / 1e6, wallMs: 70, finish: length ? 'length' : 'stop',
+  });
+  const records = [makeReceipt('one-pass', planned[0]), makeReceipt('batch', planned[0]),
+    makeReceipt('batch', planned[1]), makeReceipt('one-pass', planned[1], true)];
+  const report = {
+    ...manifest, revision: 'a'.repeat(40), limits, status: 'stopped', matchedSamples: 1, stopped: { code: 'go-no-text', id: planned[1] },
+    usage: { records, attempts: 4, shadowUsd: 0.010896, reservedPerCallUsd: 0.036864, unknownLiabilityUsd: 0 },
+    arms: {
+      batch: { rows: [makeRow(planned[0]), makeRow(planned[1])] },
+      'one-pass': { rows: [makeRow(planned[0], [accepted])] },
+      'one-pass-hard': { rows: [makeRow(planned[0], [accepted])] },
+    },
+  };
+  const { resume, runs, nextSample, batchAuthorChecksExcluded, onePassOriginalChecksExcluded } = resumeFrom(report, manifest, inputs.samples, limits);
+  assert.equal(nextSample, 2);
+  assert.equal(batchAuthorChecksExcluded, 2);
+  assert.equal(onePassOriginalChecksExcluded, 1);
+  assert.deepEqual(runs.batch[1], { ...report.arms.batch.rows[1], calls: [] });
+  assert.deepEqual(runs['one-pass'][0].calls, [{ schemaRepairedValid: true }]);
+  assert.deepEqual(runs['one-pass'][1], {
+    id: stopped.target.id, cards: [], calls: [{ schemaOriginalValid: false, schemaRepairedValid: false }], wallMs: 70, outcome: 'unresolved',
+  });
+
+  const posts = [];
+  const client = createGoClient({ apiKey, ...limits, resume, fetchImpl: async (_url, init) => {
+    if (!init.method) return reply(providerUsage());
+    posts.push(JSON.parse(init.body).messages[1].content);
+    return reply(goAnswer(posts.length === 1 ? JSON.stringify({ cards: [{ ...accepted, quote: remaining.source.text }] })
+      : '{"error":"insufficient evidence"}'));
+  } });
+  const result = await compare(inputs, { ...client, arms: ARMS, initialRuns: runs });
+  assert.equal(result.matchedSamples, 3);
+  assert.equal(result.stopped, null);
+  assert.equal(posts.length, 2);
+  assert.deepEqual(client.receipts().records.slice(0, 4), records);
+  assert.deepEqual(client.receipts().records.slice(4).map(r => r.id), [remaining.target.id, remaining.target.id]);
+  assert.equal(client.receipts().shadowUsd, 0.014496);
+  assert.equal(result.arms['one-pass-hard'].rows[2].outcome, 'filtered');
+  assert.deepEqual(result.arms['one-pass-hard'].rows[2].dropped, ['duplicate']);
+  await assert.rejects(client.call('s', 'p', spec), { code: 'budget-stop' });
+  assert.equal(posts.length, 2);
+
+  assert.throws(() => resumeFrom(report, manifest, inputs.samples, { ...limits, requestCap: 7 }), /same frozen smoke/);
+  assert.throws(() => resumeFrom({ ...report, usage: { ...report.usage, unknownLiabilityUsd: 0.01 } }, manifest, inputs.samples, limits),
+    /does not account/);
+  assert.throws(() => resumeFrom({ ...report, usage: { ...report.usage, records: [{ ...records[0], reportedCostUsd: null }, ...records.slice(1)] } },
+    manifest, inputs.samples, limits), /unverified Go usage/);
+});
+
+test('a resumed client scores a verified length receipt with no answer and stops when new charge data is missing', async () => {
+  let posts = 0;
+  const client = createGoClient({ ...budget, resume: { records: [], spentMicros: 0 }, fetchImpl: async (_url, init) => {
+    if (!init.method) return reply(providerUsage());
+    const result = goAnswer('');
+    result.choices[0].finish_reason = 'length';
+    result.usage.completion_tokens = budget.maxOutputTokens;
+    if (++posts > 1) delete result.usage.cost;
+    return reply(result);
+  } });
+  const one = { ...spec, arm: 'one-pass' };
+  assert.equal(await client.call('system', 'prompt', one), '');
+  await assert.rejects(client.call('system', 'next prompt', one), { code: 'go-reported-charge-unavailable' });
+  await assert.rejects(client.call('system', 'another prompt', one), { code: 'go-reported-charge-unavailable' });
+  assert.equal(posts, 2);
+  assert.deepEqual(client.receipts().records.map(r => r.reportedCostUsd), [0, null]);
 });

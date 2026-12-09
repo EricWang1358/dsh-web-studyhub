@@ -1,0 +1,2124 @@
+{
+  "date": "2026-12-09T10:38:54.849Z",
+  "revision": "dc75ec3c450a073573d816898f7ba37ae0f912f5",
+  "subset": "smoke",
+  "planned": [
+    "math-limit-001",
+    "computer-binary-search-001",
+    "physics-ohms-law-002",
+    "humanities-industrial-revolution-001",
+    "math-limit-005",
+    "computer-binary-search-005",
+    "physics-ohms-law-005",
+    "humanities-industrial-revolution-005",
+    "math-pythagorean-theorem-003",
+    "computer-big-o-notation-009",
+    "physics-maxwells-equations-005",
+    "humanities-renaissance-002",
+    "math-fourier-transform-005",
+    "computer-hash-table-005",
+    "physics-newtons-laws-of-motion-005",
+    "humanities-silk-road-005",
+    "math-limit-010",
+    "computer-binary-search-010",
+    "physics-ohms-law-010",
+    "humanities-industrial-revolution-010"
+  ],
+  "sources": [
+    {
+      "id": "math-limit",
+      "sha256": "f5b6a38543d692461dae0aef468423babdd86212370bd2b1a3e9d82eb4ca334c"
+    },
+    {
+      "id": "computer-binary-search",
+      "sha256": "d727e1961850c7426a0825bcca127ccf7976c73f90f567c598f76e3b777b9d37"
+    },
+    {
+      "id": "physics-ohms-law",
+      "sha256": "743bccbdd6ac11c1bcf7d6f1e346a66f8c1e47db4924bf6d80a318b0457b7b85"
+    },
+    {
+      "id": "humanities-industrial-revolution",
+      "sha256": "77144d7fe89c0d1c4cfc2db9bb7d7cb06d215cc106ff80507a10c9608b781884"
+    },
+    {
+      "id": "math-pythagorean-theorem",
+      "sha256": "35be68cb9d8ac7e2170b251a232cb6dacab7126afad47f79537e0ca18ba2673b"
+    },
+    {
+      "id": "computer-big-o-notation",
+      "sha256": "e6ae1df2a36c92830d97ebed4d702dafc159665b362ddd5b19ad9e326b706206"
+    },
+    {
+      "id": "physics-maxwells-equations",
+      "sha256": "8f0ab3d82fd40b5859277cd59a3dc503e68e8d680505c5261f0f7fdb01465c3a"
+    },
+    {
+      "id": "humanities-renaissance",
+      "sha256": "200483b27b3322afb00d98f688f6cf9a65387fc414d61c9a99f10cbd366fc945"
+    },
+    {
+      "id": "math-fourier-transform",
+      "sha256": "be59ea85e833fefbb4ed2ec0d8bfcef1e4c204dd8eceb2d65ff3ee1aa3d00fd2"
+    },
+    {
+      "id": "computer-hash-table",
+      "sha256": "985568880ae1d5c3b4b0f0505d8a4526c4471df8882a5e3b0fcab01e25c4e62e"
+    },
+    {
+      "id": "physics-newtons-laws-of-motion",
+      "sha256": "bb5cef9661f1f48c82dffef36cc7d27efccbe28b018deaf2bda3232ba9993ea6"
+    },
+    {
+      "id": "humanities-silk-road",
+      "sha256": "6a5492c98416b2ca05fcc4ce31b6cbeda588df9801ecb1c55cf2ca220c8a65e5"
+    }
+  ],
+  "model": "hy4-flash",
+  "reasoningEffort": "high",
+  "temperature": null,
+  "seed": null,
+  "limits": {
+    "budgetUsd": 4.92,
+    "inputRate": 1,
+    "outputRate": 1,
+    "maxInputTokens": 32768,
+    "maxOutputTokens": 8192,
+    "requestCap": 120
+  },
+  "status": "measured",
+  "stopped": null,
+  "matchedSamples": 20,
+  "resumedFrom": {
+    "revision": "f4beee03723d0524f8a74946ba681a1f00ada838",
+    "sha256": "8f48eb2056521295de1a059a06429a281d277c5c2617ff6495350616af5679fc",
+    "carriedAttempts": 50,
+    "carriedShadowUsd": 0.315503,
+    "nextSample": 10,
+    "batchAuthorChecksExcluded": 10,
+    "onePassOriginalChecksExcluded": 9
+  },
+  "arms": {
+    "batch": {
+      "attempts": 20,
+      "p95WallMs": 126061.74480000001,
+      "usableCards": 15,
+      "metrics": {
+        "denominators": {
+          "predictedSpans": 18,
+          "eligibleTargets": 16,
+          "negativeTargets": 4,
+          "attemptedNegativeTargets": 4,
+          "originalSchemaChecks": 6,
+          "repairedSchemaChecks": 6
+        },
+        "precision": 0.6666666666666666,
+        "recall": 0.75,
+        "negativeRefusalRate": 1,
+        "originalValidRate": 1,
+        "repairedValidRate": 1,
+        "matchedGoldCount": 12,
+        "truePositiveCount": 12
+      },
+      "modelCalls": 71,
+      "inputTokensPerUsableCard": 10006.2,
+      "outputTokensPerUsableCard": 15559.666666666666,
+      "listUsdPerUsableCard": 0.005072701333333334,
+      "reportedUsdPerUsableCard": 0,
+      "rows": [
+        {
+          "id": "math-limit-001",
+          "outcome": "generated",
+          "wallMs": 73320.8025,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "computer-binary-search-001",
+          "outcome": "generated",
+          "wallMs": 77958.2702,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "physics-ohms-law-002",
+          "outcome": "generated",
+          "wallMs": 100720.9859,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "humanities-industrial-revolution-001",
+          "outcome": "generated",
+          "wallMs": 76179.72630000004,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "math-limit-005",
+          "outcome": "generated",
+          "wallMs": 108353.19659999997,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "computer-binary-search-005",
+          "outcome": "generated",
+          "wallMs": 88824.46050000004,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "physics-ohms-law-005",
+          "outcome": "generated",
+          "wallMs": 97286.6901,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "humanities-industrial-revolution-005",
+          "outcome": "generated",
+          "wallMs": 77780.68949999998,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "math-pythagorean-theorem-003",
+          "outcome": "generated",
+          "wallMs": 88351.4571,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "computer-big-o-notation-009",
+          "outcome": "generated",
+          "wallMs": 96067.41540000006,
+          "schemaChecks": [],
+          "cards": 1
+        },
+        {
+          "id": "physics-maxwells-equations-005",
+          "outcome": "generated",
+          "wallMs": 153396.2697,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "humanities-renaissance-002",
+          "outcome": "unresolved",
+          "wallMs": 126061.74480000001,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 0
+        },
+        {
+          "id": "math-fourier-transform-005",
+          "outcome": "generated",
+          "wallMs": 70970.9499,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "computer-hash-table-005",
+          "outcome": "generated",
+          "wallMs": 107753.41490000003,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "physics-newtons-laws-of-motion-005",
+          "outcome": "generated",
+          "wallMs": 69597.27689999994,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "humanities-silk-road-005",
+          "outcome": "generated",
+          "wallMs": 94041.95520000008,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "math-limit-010",
+          "outcome": "refused",
+          "wallMs": 3476.4619999999413,
+          "schemaChecks": [],
+          "cards": 0
+        },
+        {
+          "id": "computer-binary-search-010",
+          "outcome": "refused",
+          "wallMs": 3027.3985000000102,
+          "schemaChecks": [],
+          "cards": 0
+        },
+        {
+          "id": "physics-ohms-law-010",
+          "outcome": "refused",
+          "wallMs": 3798.0864000000292,
+          "schemaChecks": [],
+          "cards": 0
+        },
+        {
+          "id": "humanities-industrial-revolution-010",
+          "outcome": "refused",
+          "wallMs": 4649.199599999934,
+          "schemaChecks": [],
+          "cards": 0
+        }
+      ]
+    },
+    "one-pass": {
+      "attempts": 20,
+      "p95WallMs": 49323.63069999998,
+      "usableCards": 14,
+      "metrics": {
+        "denominators": {
+          "predictedSpans": 14,
+          "eligibleTargets": 16,
+          "negativeTargets": 4,
+          "attemptedNegativeTargets": 4,
+          "originalSchemaChecks": 11,
+          "repairedSchemaChecks": 20
+        },
+        "precision": 0.7857142857142857,
+        "recall": 0.6875,
+        "negativeRefusalRate": 1,
+        "originalValidRate": 0.8181818181818182,
+        "repairedValidRate": 0.9,
+        "matchedGoldCount": 11,
+        "truePositiveCount": 11
+      },
+      "modelCalls": 20,
+      "inputTokensPerUsableCard": 3830.0714285714284,
+      "outputTokensPerUsableCard": 7461,
+      "listUsdPerUsableCard": 0.0023646457142857133,
+      "reportedUsdPerUsableCard": 0,
+      "rows": [
+        {
+          "id": "math-limit-001",
+          "outcome": "generated",
+          "wallMs": 21592.4561,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "computer-binary-search-001",
+          "outcome": "generated",
+          "wallMs": 48242.29980000001,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "physics-ohms-law-002",
+          "outcome": "generated",
+          "wallMs": 36351.683300000004,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "humanities-industrial-revolution-001",
+          "outcome": "generated",
+          "wallMs": 36017.864100000006,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "math-limit-005",
+          "outcome": "generated",
+          "wallMs": 47338.47989999998,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "computer-binary-search-005",
+          "outcome": "generated",
+          "wallMs": 30889.84899999993,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "physics-ohms-law-005",
+          "outcome": "generated",
+          "wallMs": 42827.59200000006,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "humanities-industrial-revolution-005",
+          "outcome": "generated",
+          "wallMs": 46428.707999999984,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "math-pythagorean-theorem-003",
+          "outcome": "generated",
+          "wallMs": 39690.17300000007,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "computer-big-o-notation-009",
+          "outcome": "unresolved",
+          "wallMs": 52881.17109999992,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": false,
+              "schemaRepairedValid": false
+            }
+          ],
+          "cards": 0
+        },
+        {
+          "id": "physics-maxwells-equations-005",
+          "outcome": "generated",
+          "wallMs": 43214.2943,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "humanities-renaissance-002",
+          "outcome": "generated",
+          "wallMs": 24091.64809999999,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "math-fourier-transform-005",
+          "outcome": "generated",
+          "wallMs": 38820.12709999998,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "computer-hash-table-005",
+          "outcome": "generated",
+          "wallMs": 38912.864500000025,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "physics-newtons-laws-of-motion-005",
+          "outcome": "generated",
+          "wallMs": 49028.39060000004,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1
+        },
+        {
+          "id": "humanities-silk-road-005",
+          "outcome": "unresolved",
+          "wallMs": 49323.63069999998,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": false,
+              "schemaRepairedValid": false
+            }
+          ],
+          "cards": 0
+        },
+        {
+          "id": "math-limit-010",
+          "outcome": "refused",
+          "wallMs": 4437.01800000004,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 0
+        },
+        {
+          "id": "computer-binary-search-010",
+          "outcome": "refused",
+          "wallMs": 4607.164800000028,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 0
+        },
+        {
+          "id": "physics-ohms-law-010",
+          "outcome": "refused",
+          "wallMs": 4230.807600000058,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 0
+        },
+        {
+          "id": "humanities-industrial-revolution-010",
+          "outcome": "refused",
+          "wallMs": 4819.6567000000505,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 0
+        }
+      ]
+    },
+    "one-pass-hard": {
+      "attempts": 20,
+      "p95WallMs": 49323.76919999998,
+      "usableCards": 14,
+      "metrics": {
+        "denominators": {
+          "predictedSpans": 14,
+          "eligibleTargets": 16,
+          "negativeTargets": 4,
+          "attemptedNegativeTargets": 4,
+          "originalSchemaChecks": 11,
+          "repairedSchemaChecks": 20
+        },
+        "precision": 0.7857142857142857,
+        "recall": 0.6875,
+        "negativeRefusalRate": 1,
+        "originalValidRate": 0.8181818181818182,
+        "repairedValidRate": 0.9,
+        "matchedGoldCount": 11,
+        "truePositiveCount": 11
+      },
+      "modelCalls": 20,
+      "inputTokensPerUsableCard": 3830.0714285714284,
+      "outputTokensPerUsableCard": 7461,
+      "listUsdPerUsableCard": 0.0023646457142857133,
+      "reportedUsdPerUsableCard": 0,
+      "rows": [
+        {
+          "id": "math-limit-001",
+          "outcome": "generated",
+          "wallMs": 21599.0362,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "computer-binary-search-001",
+          "outcome": "generated",
+          "wallMs": 48242.628,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "physics-ohms-law-002",
+          "outcome": "generated",
+          "wallMs": 36351.909199999995,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "humanities-industrial-revolution-001",
+          "outcome": "generated",
+          "wallMs": 36018.039899999974,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "math-limit-005",
+          "outcome": "generated",
+          "wallMs": 47339.06949999998,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "computer-binary-search-005",
+          "outcome": "generated",
+          "wallMs": 30890.08939999994,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "physics-ohms-law-005",
+          "outcome": "generated",
+          "wallMs": 42827.78659999999,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "humanities-industrial-revolution-005",
+          "outcome": "generated",
+          "wallMs": 46428.88219999999,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "math-pythagorean-theorem-003",
+          "outcome": "generated",
+          "wallMs": 39690.424,
+          "schemaChecks": [
+            {
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "computer-big-o-notation-009",
+          "outcome": "unresolved",
+          "wallMs": 52881.17109999992,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": false,
+              "schemaRepairedValid": false
+            }
+          ],
+          "cards": 0,
+          "dropped": []
+        },
+        {
+          "id": "physics-maxwells-equations-005",
+          "outcome": "generated",
+          "wallMs": 43214.9339,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "humanities-renaissance-002",
+          "outcome": "generated",
+          "wallMs": 24091.85129999998,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "math-fourier-transform-005",
+          "outcome": "generated",
+          "wallMs": 38820.3089,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "computer-hash-table-005",
+          "outcome": "generated",
+          "wallMs": 38913.017799999914,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "physics-newtons-laws-of-motion-005",
+          "outcome": "generated",
+          "wallMs": 49028.60320000001,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 1,
+          "dropped": []
+        },
+        {
+          "id": "humanities-silk-road-005",
+          "outcome": "unresolved",
+          "wallMs": 49323.76919999998,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": false,
+              "schemaRepairedValid": false
+            }
+          ],
+          "cards": 0,
+          "dropped": []
+        },
+        {
+          "id": "math-limit-010",
+          "outcome": "refused",
+          "wallMs": 4437.047099999967,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 0,
+          "dropped": []
+        },
+        {
+          "id": "computer-binary-search-010",
+          "outcome": "refused",
+          "wallMs": 4607.188300000038,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 0,
+          "dropped": []
+        },
+        {
+          "id": "physics-ohms-law-010",
+          "outcome": "refused",
+          "wallMs": 4230.834299999988,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 0,
+          "dropped": []
+        },
+        {
+          "id": "humanities-industrial-revolution-010",
+          "outcome": "refused",
+          "wallMs": 4819.693100000033,
+          "schemaChecks": [
+            {
+              "schemaOriginalValid": true,
+              "schemaRepairedValid": true
+            }
+          ],
+          "cards": 0,
+          "dropped": []
+        }
+      ]
+    }
+  },
+  "usage": {
+    "attempts": 91,
+    "reservedPerCallUsd": 0.04096,
+    "shadowUsd": 0.541563,
+    "unknownLiabilityUsd": 0,
+    "records": [
+      {
+        "arm": "one-pass",
+        "id": "math-limit-001",
+        "inputTokens": 2674,
+        "outputTokens": 3384,
+        "reasoningTokens": 2867,
+        "billingSource": "go",
+        "listCostUsd": 0.00113808,
+        "allowanceUsd": 0.00068285,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006058,
+        "wallMs": 20993.6432,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-001",
+        "inputTokens": 678,
+        "outputTokens": 372,
+        "reasoningTokens": 279,
+        "billingSource": "go",
+        "listCostUsd": 0.00015199,
+        "allowanceUsd": 0.0000912,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.00105,
+        "wallMs": 3924.266399999997,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-001",
+        "inputTokens": 1955,
+        "outputTokens": 3853,
+        "reasoningTokens": 3366,
+        "billingSource": "go",
+        "listCostUsd": 0.00121954,
+        "allowanceUsd": 0.00073173,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005808,
+        "wallMs": 23724.1146,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-001",
+        "inputTokens": 3063,
+        "outputTokens": 3409,
+        "reasoningTokens": 3179,
+        "billingSource": "go",
+        "listCostUsd": 0.00117234,
+        "allowanceUsd": 0.0007034,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006472,
+        "wallMs": 21388.518200000006,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-001",
+        "inputTokens": 2838,
+        "outputTokens": 3189,
+        "reasoningTokens": 2862,
+        "billingSource": "go",
+        "listCostUsd": 0.00109477,
+        "allowanceUsd": 0.00065686,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006027,
+        "wallMs": 22846.399900000004,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-binary-search-001",
+        "inputTokens": 687,
+        "outputTokens": 580,
+        "reasoningTokens": 476,
+        "billingSource": "go",
+        "listCostUsd": 0.00021107,
+        "allowanceUsd": 0.00012664,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001267,
+        "wallMs": 5310.813500000004,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-binary-search-001",
+        "inputTokens": 1975,
+        "outputTokens": 4513,
+        "reasoningTokens": 4184,
+        "billingSource": "go",
+        "listCostUsd": 0.0014064,
+        "allowanceUsd": 0.00084384,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006488,
+        "wallMs": 26036.059699999998,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-binary-search-001",
+        "inputTokens": 2925,
+        "outputTokens": 2973,
+        "reasoningTokens": 2727,
+        "billingSource": "go",
+        "listCostUsd": 0.00104016,
+        "allowanceUsd": 0.0006241,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005898,
+        "wallMs": 18392.815199999997,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-binary-search-001",
+        "inputTokens": 2715,
+        "outputTokens": 3983,
+        "reasoningTokens": 3787,
+        "billingSource": "go",
+        "listCostUsd": 0.00130927,
+        "allowanceUsd": 0.00078556,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006698,
+        "wallMs": 26449.459799999982,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "computer-binary-search-001",
+        "inputTokens": 2679,
+        "outputTokens": 7727,
+        "reasoningTokens": 7229,
+        "billingSource": "go",
+        "listCostUsd": 0.00235882,
+        "allowanceUsd": 0.00141529,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.010406,
+        "wallMs": 47512.9418,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "physics-ohms-law-002",
+        "inputTokens": 2670,
+        "outputTokens": 5732,
+        "reasoningTokens": 5187,
+        "billingSource": "go",
+        "listCostUsd": 0.00179759,
+        "allowanceUsd": 0.00107856,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.008402,
+        "wallMs": 35981.42540000001,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-ohms-law-002",
+        "inputTokens": 676,
+        "outputTokens": 903,
+        "reasoningTokens": 807,
+        "billingSource": "go",
+        "listCostUsd": 0.00030106,
+        "allowanceUsd": 0.00018064,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001579,
+        "wallMs": 6814.943799999979,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-ohms-law-002",
+        "inputTokens": 1956,
+        "outputTokens": 5499,
+        "reasoningTokens": 4979,
+        "billingSource": "go",
+        "listCostUsd": 0.00168214,
+        "allowanceUsd": 0.00100928,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.007455,
+        "wallMs": 31878.852799999993,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-ohms-law-002",
+        "inputTokens": 3097,
+        "outputTokens": 3099,
+        "reasoningTokens": 2771,
+        "billingSource": "go",
+        "listCostUsd": 0.00108761,
+        "allowanceUsd": 0.00065257,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006196,
+        "wallMs": 19953.948600000003,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-ohms-law-002",
+        "inputTokens": 2969,
+        "outputTokens": 6225,
+        "reasoningTokens": 5922,
+        "billingSource": "go",
+        "listCostUsd": 0.00195706,
+        "allowanceUsd": 0.00117423,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.009194,
+        "wallMs": 40407.49319999997,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-industrial-revolution-001",
+        "inputTokens": 693,
+        "outputTokens": 832,
+        "reasoningTokens": 690,
+        "billingSource": "go",
+        "listCostUsd": 0.0002823,
+        "allowanceUsd": 0.00016938,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001525,
+        "wallMs": 6056.642200000002,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-industrial-revolution-001",
+        "inputTokens": 2019,
+        "outputTokens": 3852,
+        "reasoningTokens": 3200,
+        "billingSource": "go",
+        "listCostUsd": 0.00122374,
+        "allowanceUsd": 0.00073425,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005871,
+        "wallMs": 22374.19060000003,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-industrial-revolution-001",
+        "inputTokens": 3292,
+        "outputTokens": 4668,
+        "reasoningTokens": 4342,
+        "billingSource": "go",
+        "listCostUsd": 0.00154215,
+        "allowanceUsd": 0.00092529,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.00796,
+        "wallMs": 30734.050800000026,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-industrial-revolution-001",
+        "inputTokens": 3162,
+        "outputTokens": 2213,
+        "reasoningTokens": 2017,
+        "billingSource": "go",
+        "listCostUsd": 0.00084319,
+        "allowanceUsd": 0.00050592,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005375,
+        "wallMs": 15445.194100000022,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "humanities-industrial-revolution-001",
+        "inputTokens": 2685,
+        "outputTokens": 6085,
+        "reasoningTokens": 5662,
+        "billingSource": "go",
+        "listCostUsd": 0.00189784,
+        "allowanceUsd": 0.0011387,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.00877,
+        "wallMs": 35386.52159999998,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "math-limit-005",
+        "inputTokens": 2697,
+        "outputTokens": 7783,
+        "reasoningTokens": 7181,
+        "billingSource": "go",
+        "listCostUsd": 0.00237581,
+        "allowanceUsd": 0.00142549,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.01048,
+        "wallMs": 47028.22770000005,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-005",
+        "inputTokens": 701,
+        "outputTokens": 792,
+        "reasoningTokens": 733,
+        "billingSource": "go",
+        "listCostUsd": 0.00027162,
+        "allowanceUsd": 0.00016297,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001493,
+        "wallMs": 6592.618999999948,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-005",
+        "inputTokens": 1944,
+        "outputTokens": 5087,
+        "reasoningTokens": 4844,
+        "billingSource": "go",
+        "listCostUsd": 0.00156553,
+        "allowanceUsd": 0.00093932,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.007031,
+        "wallMs": 32905.00490000006,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-005",
+        "inputTokens": 2808,
+        "outputTokens": 3331,
+        "reasoningTokens": 3059,
+        "billingSource": "go",
+        "listCostUsd": 0.00113257,
+        "allowanceUsd": 0.00067954,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006139,
+        "wallMs": 20769.547900000005,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-005",
+        "inputTokens": 2625,
+        "outputTokens": 7639,
+        "reasoningTokens": 7274,
+        "billingSource": "go",
+        "listCostUsd": 0.00233031,
+        "allowanceUsd": 0.00139819,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.010264,
+        "wallMs": 46805.92890000006,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-binary-search-005",
+        "inputTokens": 697,
+        "outputTokens": 793,
+        "reasoningTokens": 693,
+        "billingSource": "go",
+        "listCostUsd": 0.00027162,
+        "allowanceUsd": 0.00016297,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.00149,
+        "wallMs": 6622.821699999971,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-binary-search-005",
+        "inputTokens": 1981,
+        "outputTokens": 3914,
+        "reasoningTokens": 3453,
+        "billingSource": "go",
+        "listCostUsd": 0.0012385,
+        "allowanceUsd": 0.0007431,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005895,
+        "wallMs": 22087.193699999945,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-binary-search-005",
+        "inputTokens": 3063,
+        "outputTokens": 5659,
+        "reasoningTokens": 5325,
+        "billingSource": "go",
+        "listCostUsd": 0.00180459,
+        "allowanceUsd": 0.00108275,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.008722,
+        "wallMs": 36502.60419999994,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-binary-search-005",
+        "inputTokens": 2942,
+        "outputTokens": 3202,
+        "reasoningTokens": 2967,
+        "billingSource": "go",
+        "listCostUsd": 0.0011057,
+        "allowanceUsd": 0.00066342,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006144,
+        "wallMs": 21298.09440000006,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "computer-binary-search-005",
+        "inputTokens": 2689,
+        "outputTokens": 5122,
+        "reasoningTokens": 4717,
+        "billingSource": "go",
+        "listCostUsd": 0.00162751,
+        "allowanceUsd": 0.00097651,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.007811,
+        "wallMs": 30592.458100000047,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "physics-ohms-law-005",
+        "inputTokens": 2706,
+        "outputTokens": 7632,
+        "reasoningTokens": 7102,
+        "billingSource": "go",
+        "listCostUsd": 0.00233401,
+        "allowanceUsd": 0.00140041,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.010338,
+        "wallMs": 42461.32480000006,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-ohms-law-005",
+        "inputTokens": 712,
+        "outputTokens": 705,
+        "reasoningTokens": 534,
+        "billingSource": "go",
+        "listCostUsd": 0.00024795,
+        "allowanceUsd": 0.00014877,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001417,
+        "wallMs": 4962.528700000024,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-ohms-law-005",
+        "inputTokens": 2067,
+        "outputTokens": 6338,
+        "reasoningTokens": 5603,
+        "billingSource": "go",
+        "listCostUsd": 0.00192567,
+        "allowanceUsd": 0.0011554,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.008405,
+        "wallMs": 33301.898799999966,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-ohms-law-005",
+        "inputTokens": 3423,
+        "outputTokens": 4321,
+        "reasoningTokens": 3859,
+        "billingSource": "go",
+        "listCostUsd": 0.00145381,
+        "allowanceUsd": 0.00087229,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.007744,
+        "wallMs": 25210.319900000002,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-ohms-law-005",
+        "inputTokens": 3429,
+        "outputTokens": 4502,
+        "reasoningTokens": 4263,
+        "billingSource": "go",
+        "listCostUsd": 0.00150509,
+        "allowanceUsd": 0.00090306,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.007931,
+        "wallMs": 32467.32090000005,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-industrial-revolution-005",
+        "inputTokens": 676,
+        "outputTokens": 787,
+        "reasoningTokens": 712,
+        "billingSource": "go",
+        "listCostUsd": 0.00026847,
+        "allowanceUsd": 0.00016108,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001463,
+        "wallMs": 6956.74040000001,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-industrial-revolution-005",
+        "inputTokens": 1935,
+        "outputTokens": 4590,
+        "reasoningTokens": 4198,
+        "billingSource": "go",
+        "listCostUsd": 0.00142524,
+        "allowanceUsd": 0.00085514,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006525,
+        "wallMs": 28072.075500000035,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-industrial-revolution-005",
+        "inputTokens": 2948,
+        "outputTokens": 2977,
+        "reasoningTokens": 2718,
+        "billingSource": "go",
+        "listCostUsd": 0.0010429,
+        "allowanceUsd": 0.00062574,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005925,
+        "wallMs": 19430.163600000087,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-industrial-revolution-005",
+        "inputTokens": 2752,
+        "outputTokens": 3135,
+        "reasoningTokens": 2975,
+        "billingSource": "go",
+        "listCostUsd": 0.00107358,
+        "allowanceUsd": 0.00064415,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005887,
+        "wallMs": 21127.641300000018,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "humanities-industrial-revolution-005",
+        "inputTokens": 2668,
+        "outputTokens": 6767,
+        "reasoningTokens": 6339,
+        "billingSource": "go",
+        "listCostUsd": 0.00208829,
+        "allowanceUsd": 0.00125297,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.009435,
+        "wallMs": 45798.15979999991,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "math-pythagorean-theorem-003",
+        "inputTokens": 2681,
+        "outputTokens": 4890,
+        "reasoningTokens": 4322,
+        "billingSource": "go",
+        "listCostUsd": 0.00156176,
+        "allowanceUsd": 0.00093706,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.007571,
+        "wallMs": 36771.83850000007,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-pythagorean-theorem-003",
+        "inputTokens": 687,
+        "outputTokens": 672,
+        "reasoningTokens": 566,
+        "billingSource": "go",
+        "listCostUsd": 0.00023692,
+        "allowanceUsd": 0.00014215,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001359,
+        "wallMs": 5566.950799999991,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-pythagorean-theorem-003",
+        "inputTokens": 1977,
+        "outputTokens": 3416,
+        "reasoningTokens": 2852,
+        "billingSource": "go",
+        "listCostUsd": 0.00109829,
+        "allowanceUsd": 0.00065897,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005393,
+        "wallMs": 20762.205900000175,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-pythagorean-theorem-003",
+        "inputTokens": 3162,
+        "outputTokens": 6196,
+        "reasoningTokens": 5859,
+        "billingSource": "go",
+        "listCostUsd": 0.00196242,
+        "allowanceUsd": 0.00117745,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.009358,
+        "wallMs": 37311.09160000016,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-pythagorean-theorem-003",
+        "inputTokens": 3043,
+        "outputTokens": 3576,
+        "reasoningTokens": 3340,
+        "billingSource": "go",
+        "listCostUsd": 0.00121787,
+        "allowanceUsd": 0.00073072,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006619,
+        "wallMs": 23223.653099999996,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-big-o-notation-009",
+        "inputTokens": 721,
+        "outputTokens": 1293,
+        "reasoningTokens": 1100,
+        "billingSource": "go",
+        "listCostUsd": 0.0004138,
+        "allowanceUsd": 0.00024828,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.002014,
+        "wallMs": 8295.73450000002,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-big-o-notation-009",
+        "inputTokens": 2098,
+        "outputTokens": 4749,
+        "reasoningTokens": 4051,
+        "billingSource": "go",
+        "listCostUsd": 0.00148133,
+        "allowanceUsd": 0.0008888,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006847,
+        "wallMs": 26874.60759999999,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-big-o-notation-009",
+        "inputTokens": 3417,
+        "outputTokens": 4983,
+        "reasoningTokens": 4679,
+        "billingSource": "go",
+        "listCostUsd": 0.00163941,
+        "allowanceUsd": 0.00098365,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.0084,
+        "wallMs": 29543.94980000006,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-big-o-notation-009",
+        "inputTokens": 3266,
+        "outputTokens": 4732,
+        "reasoningTokens": 4509,
+        "billingSource": "go",
+        "listCostUsd": 0.00155831,
+        "allowanceUsd": 0.00093499,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.007998,
+        "wallMs": 29767.53330000001,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "computer-big-o-notation-009",
+        "inputTokens": 2714,
+        "outputTokens": 8192,
+        "reasoningTokens": 8192,
+        "billingSource": "go",
+        "listCostUsd": 0.00249193,
+        "allowanceUsd": 0.00149516,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.010906,
+        "wallMs": 52881.17109999992,
+        "finish": "length"
+      },
+      {
+        "arm": "one-pass",
+        "id": "physics-maxwells-equations-005",
+        "inputTokens": 2689,
+        "outputTokens": 6882,
+        "reasoningTokens": 6456,
+        "billingSource": "go",
+        "listCostUsd": 0.00212207,
+        "allowanceUsd": 0.00127324,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.009571,
+        "wallMs": 42544.8264,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-maxwells-equations-005",
+        "inputTokens": 695,
+        "outputTokens": 887,
+        "reasoningTokens": 741,
+        "billingSource": "go",
+        "listCostUsd": 0.0002979,
+        "allowanceUsd": 0.00017874,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001582,
+        "wallMs": 6306.985400000005,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-maxwells-equations-005",
+        "inputTokens": 2025,
+        "outputTokens": 3132,
+        "reasoningTokens": 2637,
+        "billingSource": "go",
+        "listCostUsd": 0.00102184,
+        "allowanceUsd": 0.00061311,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005157,
+        "wallMs": 20365.9985,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-maxwells-equations-005",
+        "inputTokens": 3141,
+        "outputTokens": 4382,
+        "reasoningTokens": 4088,
+        "billingSource": "go",
+        "listCostUsd": 0.00145121,
+        "allowanceUsd": 0.00087073,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.007523,
+        "wallMs": 26912.305800000002,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-maxwells-equations-005",
+        "inputTokens": 2980,
+        "outputTokens": 6282,
+        "reasoningTokens": 5792,
+        "billingSource": "go",
+        "listCostUsd": 0.00197384,
+        "allowanceUsd": 0.00118431,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.009262,
+        "wallMs": 38794.2886,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-maxwells-equations-005",
+        "inputTokens": 1881,
+        "outputTokens": 6088,
+        "reasoningTokens": 5753,
+        "billingSource": "go",
+        "listCostUsd": 0.0018424,
+        "allowanceUsd": 0.00110544,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.007969,
+        "wallMs": 39105.693,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-maxwells-equations-005",
+        "inputTokens": 3098,
+        "outputTokens": 2729,
+        "reasoningTokens": 2518,
+        "billingSource": "go",
+        "listCostUsd": 0.00098371,
+        "allowanceUsd": 0.00059023,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005827,
+        "wallMs": 18968.44750000001,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-renaissance-002",
+        "inputTokens": 688,
+        "outputTokens": 495,
+        "reasoningTokens": 380,
+        "billingSource": "go",
+        "listCostUsd": 0.00018726,
+        "allowanceUsd": 0.00011235,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001183,
+        "wallMs": 5550.507000000012,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-renaissance-002",
+        "inputTokens": 1987,
+        "outputTokens": 3544,
+        "reasoningTokens": 3120,
+        "billingSource": "go",
+        "listCostUsd": 0.00113495,
+        "allowanceUsd": 0.00068097,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005531,
+        "wallMs": 22150.717000000004,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-renaissance-002",
+        "inputTokens": 3032,
+        "outputTokens": 3158,
+        "reasoningTokens": 2883,
+        "billingSource": "go",
+        "listCostUsd": 0.00109964,
+        "allowanceUsd": 0.00065978,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.00619,
+        "wallMs": 21132.72630000001,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-renaissance-002",
+        "inputTokens": 2852,
+        "outputTokens": 8192,
+        "reasoningTokens": 8001,
+        "billingSource": "go",
+        "listCostUsd": 0.00250159,
+        "allowanceUsd": 0.00150096,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.011044,
+        "wallMs": 51164.049,
+        "finish": "length"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-renaissance-002",
+        "inputTokens": 2929,
+        "outputTokens": 3530,
+        "reasoningTokens": 3379,
+        "billingSource": "go",
+        "listCostUsd": 0.00119696,
+        "allowanceUsd": 0.00071818,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006459,
+        "wallMs": 24165.525000000023,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "humanities-renaissance-002",
+        "inputTokens": 2681,
+        "outputTokens": 4075,
+        "reasoningTokens": 3534,
+        "billingSource": "go",
+        "listCostUsd": 0.00133275,
+        "allowanceUsd": 0.00079965,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006756,
+        "wallMs": 23753.590399999986,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "math-fourier-transform-005",
+        "inputTokens": 2696,
+        "outputTokens": 6655,
+        "reasoningTokens": 6099,
+        "billingSource": "go",
+        "listCostUsd": 0.00205878,
+        "allowanceUsd": 0.00123527,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.009351,
+        "wallMs": 38522.41340000002,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-fourier-transform-005",
+        "inputTokens": 703,
+        "outputTokens": 933,
+        "reasoningTokens": 823,
+        "billingSource": "go",
+        "listCostUsd": 0.00031138,
+        "allowanceUsd": 0.00018683,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001636,
+        "wallMs": 8044.203900000022,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-fourier-transform-005",
+        "inputTokens": 1997,
+        "outputTokens": 3173,
+        "reasoningTokens": 2688,
+        "billingSource": "go",
+        "listCostUsd": 0.0010314,
+        "allowanceUsd": 0.00061884,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.00517,
+        "wallMs": 19033.623699999996,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-fourier-transform-005",
+        "inputTokens": 3103,
+        "outputTokens": 3433,
+        "reasoningTokens": 3153,
+        "billingSource": "go",
+        "listCostUsd": 0.00118188,
+        "allowanceUsd": 0.00070913,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006536,
+        "wallMs": 24054.554200000013,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-fourier-transform-005",
+        "inputTokens": 2927,
+        "outputTokens": 2719,
+        "reasoningTokens": 2495,
+        "billingSource": "go",
+        "listCostUsd": 0.00096893,
+        "allowanceUsd": 0.00058136,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005646,
+        "wallMs": 18475.385100000014,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-hash-table-005",
+        "inputTokens": 686,
+        "outputTokens": 411,
+        "reasoningTokens": 296,
+        "billingSource": "go",
+        "listCostUsd": 0.00016351,
+        "allowanceUsd": 0.00009811,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001097,
+        "wallMs": 4918.500100000005,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-hash-table-005",
+        "inputTokens": 1985,
+        "outputTokens": 3750,
+        "reasoningTokens": 3240,
+        "billingSource": "go",
+        "listCostUsd": 0.0011927,
+        "allowanceUsd": 0.00071562,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.005735,
+        "wallMs": 23217.859400000016,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-hash-table-005",
+        "inputTokens": 3116,
+        "outputTokens": 6850,
+        "reasoningTokens": 6532,
+        "billingSource": "go",
+        "listCostUsd": 0.00214297,
+        "allowanceUsd": 0.00128578,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.009966,
+        "wallMs": 40336.39280000003,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-hash-table-005",
+        "inputTokens": 2979,
+        "outputTokens": 5878,
+        "reasoningTokens": 5639,
+        "billingSource": "go",
+        "listCostUsd": 0.00186025,
+        "allowanceUsd": 0.00111615,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.008857,
+        "wallMs": 37771.76329999999,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "computer-hash-table-005",
+        "inputTokens": 2678,
+        "outputTokens": 6312,
+        "reasoningTokens": 5796,
+        "billingSource": "go",
+        "listCostUsd": 0.00196113,
+        "allowanceUsd": 0.00117668,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.00899,
+        "wallMs": 38618.870200000005,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "physics-newtons-laws-of-motion-005",
+        "inputTokens": 2705,
+        "outputTokens": 7666,
+        "reasoningTokens": 7202,
+        "billingSource": "go",
+        "listCostUsd": 0.0023435,
+        "allowanceUsd": 0.0014061,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.010371,
+        "wallMs": 48677.447000000044,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-newtons-laws-of-motion-005",
+        "inputTokens": 710,
+        "outputTokens": 697,
+        "reasoningTokens": 611,
+        "billingSource": "go",
+        "listCostUsd": 0.00024556,
+        "allowanceUsd": 0.00014733,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001407,
+        "wallMs": 5476.287299999967,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-newtons-laws-of-motion-005",
+        "inputTokens": 1980,
+        "outputTokens": 2805,
+        "reasoningTokens": 2479,
+        "billingSource": "go",
+        "listCostUsd": 0.00092681,
+        "allowanceUsd": 0.00055608,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.004785,
+        "wallMs": 16991.753999999957,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-newtons-laws-of-motion-005",
+        "inputTokens": 2927,
+        "outputTokens": 5926,
+        "reasoningTokens": 5635,
+        "billingSource": "go",
+        "listCostUsd": 0.0018701,
+        "allowanceUsd": 0.00112206,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.008853,
+        "wallMs": 32211.692099999986,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-newtons-laws-of-motion-005",
+        "inputTokens": 2763,
+        "outputTokens": 2091,
+        "reasoningTokens": 1864,
+        "billingSource": "go",
+        "listCostUsd": 0.00078098,
+        "allowanceUsd": 0.00046859,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.004854,
+        "wallMs": 13617.614899999928,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-silk-road-005",
+        "inputTokens": 721,
+        "outputTokens": 835,
+        "reasoningTokens": 747,
+        "billingSource": "go",
+        "listCostUsd": 0.00028511,
+        "allowanceUsd": 0.00017106,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001556,
+        "wallMs": 6938.485699999961,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-silk-road-005",
+        "inputTokens": 1993,
+        "outputTokens": 3167,
+        "reasoningTokens": 2765,
+        "billingSource": "go",
+        "listCostUsd": 0.00102944,
+        "allowanceUsd": 0.00061766,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.00516,
+        "wallMs": 20772.858899999992,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-silk-road-005",
+        "inputTokens": 3016,
+        "outputTokens": 3002,
+        "reasoningTokens": 2783,
+        "billingSource": "go",
+        "listCostUsd": 0.00105468,
+        "allowanceUsd": 0.00063281,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006018,
+        "wallMs": 20765.107300000032,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-silk-road-005",
+        "inputTokens": 2780,
+        "outputTokens": 6704,
+        "reasoningTokens": 6360,
+        "billingSource": "go",
+        "listCostUsd": 0.00207842,
+        "allowanceUsd": 0.00124705,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.009484,
+        "wallMs": 44298.99419999996,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "humanities-silk-road-005",
+        "inputTokens": 2714,
+        "outputTokens": 8192,
+        "reasoningTokens": 8192,
+        "billingSource": "go",
+        "listCostUsd": 0.00249193,
+        "allowanceUsd": 0.00149516,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.010906,
+        "wallMs": 48915.200500000035,
+        "finish": "length"
+      },
+      {
+        "arm": "one-pass",
+        "id": "math-limit-010",
+        "inputTokens": 2652,
+        "outputTokens": 284,
+        "reasoningTokens": 277,
+        "billingSource": "go",
+        "listCostUsd": 0.00026544,
+        "allowanceUsd": 0.00015927,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.002936,
+        "wallMs": 4067.057400000049,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-010",
+        "inputTokens": 657,
+        "outputTokens": 240,
+        "reasoningTokens": 231,
+        "billingSource": "go",
+        "listCostUsd": 0.00011343,
+        "allowanceUsd": 0.00006806,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.000897,
+        "wallMs": 3165.795299999998,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "computer-binary-search-010",
+        "inputTokens": 654,
+        "outputTokens": 207,
+        "reasoningTokens": 198,
+        "billingSource": "go",
+        "listCostUsd": 0.00010395,
+        "allowanceUsd": 0.00006237,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.000861,
+        "wallMs": 2695.829800000065,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "computer-binary-search-010",
+        "inputTokens": 2645,
+        "outputTokens": 384,
+        "reasoningTokens": 377,
+        "billingSource": "go",
+        "listCostUsd": 0.00029305,
+        "allowanceUsd": 0.00017583,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.003029,
+        "wallMs": 4286.743600000045,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "physics-ohms-law-010",
+        "inputTokens": 2650,
+        "outputTokens": 246,
+        "reasoningTokens": 239,
+        "billingSource": "go",
+        "listCostUsd": 0.00025463,
+        "allowanceUsd": 0.00015278,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.002896,
+        "wallMs": 3713.120700000087,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "physics-ohms-law-010",
+        "inputTokens": 657,
+        "outputTokens": 226,
+        "reasoningTokens": 217,
+        "billingSource": "go",
+        "listCostUsd": 0.0001095,
+        "allowanceUsd": 0.0000657,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.000883,
+        "wallMs": 3268.8230999999214,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "humanities-industrial-revolution-010",
+        "inputTokens": 657,
+        "outputTokens": 377,
+        "reasoningTokens": 368,
+        "billingSource": "go",
+        "listCostUsd": 0.00015193,
+        "allowanceUsd": 0.00009116,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001034,
+        "wallMs": 4348.628799999948,
+        "finish": "stop"
+      },
+      {
+        "arm": "one-pass",
+        "id": "humanities-industrial-revolution-010",
+        "inputTokens": 2648,
+        "outputTokens": 444,
+        "reasoningTokens": 437,
+        "billingSource": "go",
+        "listCostUsd": 0.00031012,
+        "allowanceUsd": 0.00018607,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.003092,
+        "wallMs": 4506.136500000022,
+        "finish": "stop"
+      }
+    ]
+  }
+}

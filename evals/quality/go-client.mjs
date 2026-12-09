@@ -6,25 +6,33 @@ export const REASONING_EFFORT = 'high';
 const BASE = 'https://opencode.ai/inference/go';
 const WINDOWS = ['rolling', 'weekly', 'monthly'];
 const HEADROOM_PERCENT = 95;
-const MICROS_PER_USD = 1_000_000;
+export const MICROS_PER_USD = 1_000_000;
 const value = number => typeof number === 'number' && Number.isFinite(number) && number >= 0;
 const tokens = number => Number.isSafeInteger(number) && number >= 0;
 
-export function createGoClient({ apiKey, budgetUsd, inputRate, outputRate, maxInputTokens, maxOutputTokens, requestCap,
-  fetchImpl = fetch, timeoutMs = 90_000 }) {
-  if (!apiKey || ![budgetUsd, inputRate, outputRate].every(number => value(number) && number > 0)
+export function goBudget({ budgetUsd, inputRate, outputRate, maxInputTokens, maxOutputTokens, requestCap }) {
+  if (![budgetUsd, inputRate, outputRate].every(number => value(number) && number > 0)
       || ![maxInputTokens, maxOutputTokens, requestCap].every(number => tokens(number) && number > 0))
     throw new Error('Missing or invalid live budget settings.');
   const limit = Math.floor(budgetUsd * MICROS_PER_USD);
   const reserve = Math.ceil(maxInputTokens * inputRate) + Math.ceil(maxOutputTokens * outputRate);
   if (!Number.isSafeInteger(limit) || limit < 1 || !Number.isSafeInteger(reserve) || reserve < 1)
     throw new Error('Live budget settings exceed safe accounting precision.');
+  const price = (input, output, listCost, charge) => Math.max(Math.ceil(input * inputRate + output * outputRate),
+    Math.ceil(Math.max(listCost, charge ?? 0) * MICROS_PER_USD));
+  return { limit, reserve, price };
+}
+
+export function createGoClient({ apiKey, resume, fetchImpl = fetch, timeoutMs = 90_000, ...limits }) {
+  if (!apiKey) throw new Error('Missing live credential.');
+  const { limit, reserve, price } = goBudget(limits);
+  const { maxInputTokens, maxOutputTokens, requestCap } = limits;
   const abort = new AbortController();
   const headers = { authorization: `Bearer ${apiKey}`, 'user-agent': 'StudyHub-evals/1.0' };
-  const records = [];
+  const records = [...(resume?.records ?? [])];
   const sessions = new Map();
-  let attempts = 0;
-  let spent = 0;
+  let attempts = records.length;
+  let spent = resume?.spentMicros ?? 0;
   let pending = false;
   let unknownLiability = 0;
 
@@ -82,8 +90,7 @@ export function createGoClient({ apiKey, budgetUsd, inputRate, outputRate, maxIn
       if (!tokens(inputTokens) || !tokens(outputTokens) || !value(go.list_cost) || !value(go.allowance))
         stop('go-inference-usage-unavailable');
       const reportedCost = value(usage.cost) ? usage.cost : null;
-      const amount = Math.max(Math.ceil(inputTokens * inputRate + outputTokens * outputRate),
-        Math.ceil(Math.max(go.list_cost, reportedCost ?? 0) * MICROS_PER_USD));
+      const amount = price(inputTokens, outputTokens, go.list_cost, reportedCost);
       if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(spent + amount)) stop('go-inference-usage-unavailable');
       spent += amount;
       unknownLiability = 0;
@@ -97,8 +104,12 @@ export function createGoClient({ apiKey, budgetUsd, inputRate, outputRate, maxIn
       if (amount > reserve || inputTokens > maxInputTokens || outputTokens > maxOutputTokens || spent > limit)
         stop('go-reserve-exceeded');
       if (reportedCost !== null && reportedCost > 0) stop('go-reported-charge');
+      if (resume && reportedCost !== 0) stop('go-reported-charge-unavailable');
       const answer = result?.choices?.[0]?.message?.content;
-      if (typeof answer !== 'string' || !answer.trim()) stop('go-no-text');
+      if (typeof answer !== 'string' || !answer.trim()) {
+        if (resume && context.arm === 'one-pass' && result?.choices?.[0]?.finish_reason === 'length' && outputTokens === maxOutputTokens) return '';
+        stop('go-no-text');
+      }
       return answer;
     } finally {
       pending = false;
