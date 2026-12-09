@@ -23,16 +23,16 @@ lib/contexts/audio/text-concurrency.js
 lib/contexts/audio/text-problems.js
 lib/contexts/generation/book/plan-parts.js
 lib/contexts/generation/paper-selection.js
-lib/contexts/generation/presets.js
 lib/contexts/materials/material-folders.js
 lib/contexts/materials/material-practice.js
 lib/contexts/materials/unread-visuals.js
-lib/contexts/notes/markdown-fences.js
 lib/contexts/notes/note-links.js
 lib/contexts/study/fsrs-read.js
 lib/contexts/system/board-study-targets.js
 lib/contracts/generation-contract.js
 lib/contracts/job-contract.js
+lib/contracts/markdown-contract.js
+lib/contracts/page-footnotes-contract.js
 lib/contracts/store-contract.js
 lib/contracts/study-contract.js
 lib/converted-document.js
@@ -52,7 +52,6 @@ lib/course-setup.js
 lib/course-tree.js
 lib/courses.js
 lib/coverage-run.js
-lib/coverage-strength.js
 lib/coverage.js
 lib/crunch-plan.js
 lib/custom-plan.js
@@ -67,10 +66,7 @@ lib/exam-prep-settings.js
 lib/exam-timing.js
 lib/fix-phrases.js
 lib/focus-points.js
-lib/footnote-html.js
-lib/footnote-syntax.js
 lib/generation-failure.js
-lib/generation-modules.js
 lib/generation-path.js
 lib/import-errors.js
 lib/inbox-kinds.js
@@ -87,7 +83,6 @@ lib/live-correction-settings.js
 lib/live-local-install-text.js
 lib/live-local-models.js
 lib/live-loopback-install-text.js
-lib/marker-external.js
 lib/mastery.js
 lib/material-pins.js
 lib/material-summary.js
@@ -115,7 +110,6 @@ lib/shortfall.js
 lib/source-courses.js
 lib/source-groups.js
 lib/source-provenance.js
-lib/source-relations.js
 lib/stage-effort.js
 lib/stage-usage.js
 lib/study-image-markdown.js

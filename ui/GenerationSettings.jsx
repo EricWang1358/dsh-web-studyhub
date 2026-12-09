@@ -3,10 +3,12 @@ import { ui, uiFormat, errorMessage } from './i18n.js';
 import { Button, Checkbox, Disclosure, Field, Hint, NumberInput, Select, SettingsSection, TextArea, Tooltip, useToast } from './components/index.js';
 import KindPicker from './KindPicker.jsx';
 import { COVERAGE_LEVELS, difficultyNote, kindNote, kindsPatch, levelNote, notationNote } from './generate-form.js';
-import { GENERATION_SETTINGS_DEFAULTS, GENERATION_SETTINGS_LIMITS, GENERATION_LANGUAGES,
-  GENERATION_DIFFICULTIES, GENERATION_NOTATIONS, UNLIMITED_TIMEOUT_KEYS, clampConcurrency, effectiveConcurrencyLimit, normalizeGenerationSettings, validateGenerationPatch, writesInOnePass } from '../lib/contracts/generation-contract.js';
+import {
+  clampConcurrency, depthOf, DEPTHS, effectiveConcurrencyLimit, GENERATION_DIFFICULTIES, GENERATION_LANGUAGES,
+  GENERATION_NOTATIONS, GENERATION_SETTINGS_DEFAULTS, GENERATION_SETTINGS_LIMITS, normalizeGenerationSettings,
+  performanceOfDepth, UNLIMITED_TIMEOUT_KEYS, validateGenerationPatch, writesInOnePass,
+} from '../lib/contracts/generation-contract.js';
 import { lightModelOf, modelKey } from '../lib/job-model.js';
-import { DEPTHS, depthOf, performanceOfDepth } from '../lib/contexts/generation/presets.js';
 import { depthHint, depthOption, depthTip } from './presets/depth-copy.js';
 import { EFFORT_STAGES, effortKey } from '../lib/stage-effort.js';
 import { EffortSelect } from './EffortSelect.jsx';

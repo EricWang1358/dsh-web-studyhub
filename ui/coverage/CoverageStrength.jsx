@@ -6,7 +6,7 @@ import { TokenEstimateView } from '../TokenUsage.jsx';
 import css from './coverage.css';
 import { COUNT_MAX, COUNT_MIN, COUNT_PRESETS, COVERAGE_CHOICES, CUSTOM_CHOICE, budgetNote, clampCount, coverageChoicePatch, coverageLead, customCountOf, effectiveCoverage, levelNote, levelsLine, suggestCount } from '../generate-form.js';
 import { parseTokenBudget } from '../../lib/coverage-run.js';
-import { autoCompleteOf } from '../../lib/coverage-strength.js';
+import { autoCompleteOf } from '../../lib/contracts/generation-contract.js';
 import { autoLabel, autoLine, cappedLine, levelLabel, materialsForecastLine, raisedLine, tokensText } from './copy.js';
 
 /* 覆盖强度 on the 创建题组 form (phase 3 of docs/plans/coverage-generation): the choice of how completely the chosen materials are covered (精简 / 标准 / 完整), what it means in words, and, BEFORE the run,

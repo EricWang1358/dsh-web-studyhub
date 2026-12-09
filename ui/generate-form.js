@@ -6,16 +6,17 @@ import { ui, uiFormat } from './i18n.js';
 import { sourceFormat } from '../lib/source-groups.js';
 import { documentCount } from './generation-status.js';
 import { normalizeNotation } from '../lib/notation.js';
-import { LEVELS, DEFAULT_LEVEL, STRENGTH, levelOf, autoCompleteOf, densityOf } from '../lib/coverage-strength.js';
+import {
+  autoCompleteOf, BASIC_KINDS, DEFAULT_LEVEL, densityOf, DEPTHS, GENERATION_LEARNER_LEVELS, kindsOfLegacyKind, legacyKindOf,
+  levelOf, LEVELS, performanceOfDepth, requestKinds, splitCount, STRENGTH,
+} from '../lib/contracts/generation-contract.js';
 import { parseTokenBudget } from '../lib/coverage-run.js';
 import { GOAL_QUESTIONS_MAX } from '../lib/limits.js';
 import { nonEvidenceRanges } from '../lib/sections.js';
 import { countOf, levelLabel } from './coverage/copy.js';
 import { META_DOT, joinMeta } from './format.js';
 import { kinds as kindNames } from './shared.js';
-import { BASIC_KINDS, GENERATION_LEARNER_LEVELS, kindsOfLegacyKind, legacyKindOf, requestKinds, splitCount } from '../lib/contracts/generation-contract.js';
 import { isGenerationRun } from '../lib/contracts/job-contract.js';
-import { DEPTHS, performanceOfDepth } from '../lib/contexts/generation/presets.js';
 
 export const COUNT_MIN = 1;
 /** The most questions a request may ask for (lib/limits.js GOAL_QUESTIONS_MAX): what does not fit in one round of 30 becomes rounds. */
@@ -159,7 +160,10 @@ export function coverageChoicePatch(choice, { suggested } = {}) {
   return { coverageLevel: levelOf(choice), customCount: '' };
 }
 
-/** The performance keys of the form's 写法 (`gen.depth`, lib/contexts/generation/presets.js): sent with this run only, over the saved settings; nothing for a form without one. */
+/**
+ * The form's 写法 overrides the saved performance for this request only.
+ * @param {{depth?: string}} gen
+ */
 const depthPerformance = (gen) => (DEPTHS.includes(gen?.depth) ? { performance: performanceOfDepth(gen.depth) } : {});
 
 // An explicit empty selection disables adjustment for this run, even when the library has saved a learner level.

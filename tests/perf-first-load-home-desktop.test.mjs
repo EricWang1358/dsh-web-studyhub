@@ -23,6 +23,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const SHARED_MUST_EXCLUDE = [
+  'lib/footnote-html.js',
   'ui/study-map/HomeActivity.jsx',
   'ui/study-map/JobCard.jsx',
   'ui/first-run/FirstRunLine.jsx',
