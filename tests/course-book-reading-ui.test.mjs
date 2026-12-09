@@ -189,7 +189,7 @@ test('English: the reading words are English (the book\'s own text stays as writ
   assert.match(text, /Checklist .*Mine Your notes, AI paragraphs and the Q&A you put into the book are here Collapse this point's AI paragraphs/);
   assert.match(text, /AI Mostly repeats/);
   assert.match(text, /Sources 1/);
-  assert.match(text, /1\.1 熵 Ask AI Write into this point, or send it to the main chat 熵是系统无序程度的度量[\s\S]*Sources 1 Practise 5 Questions and answers Previous knowledge point Next knowledge point/);
+  assert.match(text, /1\.1 熵 Ask AI Ask about this section, write a paragraph, or send to the main chat 熵是系统无序程度的度量[\s\S]*Sources 1 Practise 5 Questions and answers Previous knowledge point Next knowledge point/);
   // What is left once the book's own words are taken out (its text, its labels, the blocks' first lines and summaries).
   const written = [restate, '熵是系统无序程度的度量。', '熵是系统无序程度的度量', '它在孤立系统里只增不减', '冰块融化', '它在孤立系统里只增不减。', '冰块融化。', '熵度量无序', '玻尔兹曼公式', '补充（资料以外）', '讲解', '例子', '关于：「熵」',
     '关于：「只增不减」', '热力学', '焓', '熵', '。'];
