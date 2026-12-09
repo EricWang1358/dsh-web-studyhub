@@ -267,6 +267,7 @@
     "tests/cold-boot-store-host-perf.test.mjs",
     "tests/convert-edit-browser.test.mjs",
     "tests/convert-edit.test.mjs",
+    "tests/core-boundary-parity.test.mjs",
     "tests/course-book-export-pandoc.test.mjs",
     "tests/crash-concurrent.test.mjs",
     "tests/crash-consistency.test.mjs",

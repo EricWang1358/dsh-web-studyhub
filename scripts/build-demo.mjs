@@ -66,13 +66,15 @@ export const browserService = {
     b.onResolve({ filter: /^(@deepseek-ai\/dsh-llm|pdfjs-dist(\/.*)?|pdf-lib(\/.*)?)$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
     b.onResolve({ filter: /(^|\/)(documents|pdf-runtime|legacy)\.js$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
     b.onLoad({ filter: /[\\/]lib[\\/]generation\.js$/ }, async args => {
+      const referencePath = resolve(root, 'references/recruitment-prep.md');
       const [code, recruitment] = await Promise.all([
         readFile(args.path, 'utf8'),
-        readFile(resolve(root, 'references/recruitment-prep.md'), 'utf8'),
+        readFile(referencePath, 'utf8'),
       ]);
-      const pattern = /await\s+readFile\(\s*new\s+URL\(\s*["']\.\.\/references\/recruitment-prep\.md["']\s*,\s*import\.meta\.url\s*\)\s*,\s*["']utf8["']\s*\)/;
+      // Replace only the lazy file read so role checks, line endings and section extraction stay shared.
+      const pattern = /\breadFileSync\(\s*new\s+URL\(\s*["']\.\.\/references\/recruitment-prep\.md["']\s*,\s*import\.meta\.url\s*\)\s*,\s*["']utf8["']\s*\)/;
       if (!pattern.test(code)) throw new Error('scripts/build-demo.mjs: failed to inline references/recruitment-prep.md in lib/generation.js');
-      return { contents: code.replace(pattern, () => JSON.stringify(recruitment)), loader: 'js' };
+      return { contents: code.replace(pattern, () => JSON.stringify(recruitment)), loader: 'js', watchFiles: [args.path, referencePath] };
     });
     b.onLoad({ filter: /[\\/]lib[\\/]companion-template[\\/]template-runtime\.js$/ }, async () => {
       const mod = await import('../lib/companion-template/template-runtime.js');

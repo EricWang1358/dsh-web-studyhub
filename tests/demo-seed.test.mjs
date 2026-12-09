@@ -9,7 +9,9 @@ import { browserService } from '../scripts/build-demo.mjs';
 import { Store as DemoStore, STORAGE_KEY, emptyState, resetDemo } from '../web-demo/store.js';
 import { DEMO_SEED_VERSION, initialState, seedDemo } from '../web-demo/seed.js';
 import { sampleBoard } from '../web-demo/board-seed.js';
+import { generateDeck } from '../lib/generation.js';
 import { StudyService } from '../lib/service.js';
+import { createFakeModel } from '../scripts/fake-model.mjs';
 
 function withFakeLocalStorage(initial = {}, fn) {
   const prev = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -265,4 +267,29 @@ test('web-demo/transport.js executes every action-scoped lazy boundary end-to-en
     });
     assert.equal(suggested.questions.length, 3);
   });
+});
+
+test('a browser-bundled role generation sends the same recruitment instructions as Node', async () => {
+  const { outputFiles } = await esbuild({
+    entryPoints: ['lib/generation.js'],
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    write: false,
+    plugins: [browserService],
+  });
+  const { generateDeck: browserGenerateDeck } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+  const request = {
+    kind: 'quiz', count: 1, language: 'en', role: 'engineer',
+    sources: [{ id: 'search', title: 'Search methods', text: 'Binary search tests the middle element of a sorted array and discards one half after each comparison. The sorted order determines which half to discard.' }],
+  };
+  const send = async generate => {
+    const log = [];
+    const deck = await generate(createFakeModel({ log }), request);
+    assert.equal(deck.cards.length, 1);
+    return log.find(entry => entry.handler === 'generation.author')?.system;
+  };
+  const expected = await send(generateDeck);
+  assert.match(expected, /## Recruitment Quiz\n\nCreate a quiz for an uncovered depth target/);
+  assert.equal(await send(browserGenerateDeck), expected);
 });
