@@ -142,6 +142,8 @@ Exam Prep, the course outline and exam-prep settings use [lib/contracts/exam-pre
 
 The note, document and Review Book readers use [lib/contracts/markdown-contract.js](../lib/contracts/markdown-contract.js) for fences and citation marks. The document and math readers use [lib/contracts/page-footnotes-contract.js](../lib/contracts/page-footnotes-contract.js) for converted page footnotes. The document reader uses the typed slices to draw the footnote while retaining the stored text for passage selection. Host callers keep using the same parser implementations for quote matching and evidence extraction. The two browser entry points preserve the page-footnote parser's lazy loading.
 
+The document reader also uses [lib/contracts/reader-passage-contract.js](../lib/contracts/reader-passage-contract.js) to locate quotes, match ongoing passage jobs and identify paragraphs for bilingual view. Existing host callers retain their own entry points. The reader contract stays off the workspace and Desktop first-load graphs.
+
 ## Browser Study scheduling contract
 
 The review scheduling form uses [`lib/contracts/study-contract.js`](../lib/contracts/study-contract.js) for limits and its preview. `fsrs-read.js` owns the settings type, defaults and limits. `sm2.js` owns the calculation used by the checked `ui/settings/schedule-preview.js` caller. The initial workspace keeps its direct import of the defaults from `fsrs-read.js`. Routing that import through the preview contract caused the host build to load `ts-fsrs` in the workspace's first-load chunks.

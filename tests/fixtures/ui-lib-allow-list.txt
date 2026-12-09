@@ -36,6 +36,7 @@ lib/contracts/materials/document-groups.js | The browser uses the host document 
 lib/contracts/materials/organization.js | Sources browses folder structures and prepares typed pin requests through this contract.
 lib/contracts/materials/source-course.js | Browser pickers resolve source course membership through this contract.
 lib/contracts/page-footnotes-contract.js | The document reader uses typed converted-footnote text slices through its own lazy contract.
+lib/contracts/reader-passage-contract.js | The document reader locates stored quotes and shares passage identity with selection jobs and bilingual rendering.
 lib/contracts/store-contract.js | Practice preferences use a browser contract for saved values and update payloads.
 lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
 lib/converted-document.js | The import dialog recognizes converted document formats using the host's metadata rules.
@@ -87,17 +88,14 @@ lib/model-effort.js | Effort controls prepare provider and effort options accept
 lib/model-text.js | Study text renders the same sanitized presentation of model content as the backend.
 lib/notation.js | The Generate form displays and normalizes notation names accepted by generation.
 lib/office/limits.js | The picker and reader identify paged and slide formats and respect host loading limits.
-lib/passage-translation.js | The local bilingual display matches the host's stored passage translation format.
 lib/plan-weekly.js | The book's exam-week view presents the shared plan sequence.
 lib/question-references.js | Question editors and case generation read the same example reference fields.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
-lib/quote-locate.js | Visible reader highlights use the same stored quote coordinates as host verification.
 lib/recommend-text.js | Wrong Book shows the same recommendation text interpreted by study logic.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
 lib/repair-evidence.js | Draft displays the repair evidence emitted by its review and validation jobs.
 lib/review-integrity.js | Draft and Manage interpret the same saved review state and publish eligibility.
 lib/sections.js | Reader outlines and coverage forms use the same sections as host coverage calculations.
-lib/selection-evidence.js | Reader generation prepares selected passage evidence in the host's expected format.
 lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
 lib/shortfall.js | Coverage shows and resumes shortfalls recorded by generation.
 lib/source-provenance.js | Source and citation views report provenance written by the material library.
