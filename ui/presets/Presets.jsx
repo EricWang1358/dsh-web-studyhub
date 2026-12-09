@@ -3,7 +3,7 @@ import { ui } from '../i18n.js';
 import { SegmentedControl } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { deferredView } from '../deferred-view.jsx';
-import { PRESETS, presetOf } from '../../lib/contexts/generation/presets.js';
+import { PRESETS, presetOf } from '../../lib/contracts/generation-contract.js';
 import { cellKey, PRESET_CELLS } from './cost.js';
 import { costLead, customNote, depthOffReason, presetLabel, presetNote } from './copy.js';
 import css from './presets.css';

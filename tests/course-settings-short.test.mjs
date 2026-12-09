@@ -113,9 +113,9 @@ test('a typed course name that is nearly an existing one is found; an existing n
   assert.deepEqual(names('Operating Systems'), []);
 });
 
-async function library(t) {
+async function library(t, options) {
   const root = await mkdtemp(join(tmpdir(), 'study-course-weak-'));
-  const service = new StudyService(root);
+  const service = new StudyService(root, options);
   t.after(async () => { service.dispose(); await rm(root, { recursive: true, force: true }); });
   await service.store.update(state => {
     const card = (id, topic) => ({ id, kind: 'flashcard', topic, prompt: `${id}?`, answer: 'a' });
@@ -128,8 +128,9 @@ async function library(t) {
 }
 
 test('generate.weakTopics lists the course\'s weakest topics from the learner\'s own answers, with no model call and nothing written', async t => {
-  const calls = 0;
-  const service = await library(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-09T12:00:00.000Z') });
+  const complete = t.mock.fn(async () => '');
+  const service = await library(t, { complete });
   const before = JSON.stringify(await service.call('snapshot'));
   const found = await service.call('generate.weakTopics', { course: 'SWE5001' });
   assert.deepEqual(found.topics.map(item => item.topic), ['Raft elections', 'Sharding'], 'most weak cards first; the strong one and the other course are not there');
@@ -137,7 +138,7 @@ test('generate.weakTopics lists the course\'s weakest topics from the learner\'s
   assert.deepEqual((await service.call('generate.weakTopics', { course: 'NONE' })).topics, []);
   assert.deepEqual((await service.call('generate.weakTopics', {})).topics.map(item => item.topic).sort(), ['Raft elections', 'Sharding', 'Unrelated weak topic'], 'no course: every course');
   assert.equal(JSON.stringify(await service.call('snapshot')), before, 'it only reads');
-  assert.equal(calls, 0);
+  assert.equal(complete.mock.callCount(), 0);
 });
 
 test('English: the panel, the chips and the suggestions have no Chinese left', () => {

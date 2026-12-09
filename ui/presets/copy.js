@@ -4,7 +4,7 @@
    chunks, not with the workspace's first load. */
 import { ui, uiFormat } from '../i18n.js';
 import { levelLabel } from '../coverage/copy.js';
-import { DENSITIES } from '../../lib/contexts/generation/presets.js';
+import { DENSITIES } from '../../lib/contracts/generation-contract.js';
 import { depthLabel } from './depth-label.js';
 
 export { depthLabel };

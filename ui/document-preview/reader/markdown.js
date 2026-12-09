@@ -2,7 +2,7 @@
    (formula.js), so a passage that contains one verifies against the stored text and looks as it does in a text source. */
 import { createMarkdown } from '../../note-markdown.js';
 import { formulaHtml } from './formula.js';
-import { findFootnotes } from '../../../lib/footnote-html.js';
+import { findFootnotes } from '../../../lib/contracts/page-footnotes-contract.js';
 
 /** A formula token as the unit: its exact stored slice ($…$, $$…$$, with an equation number) is the text, its content the TeX. */
 const formulaRule = (display, numbered) => (tokens, index) => {

@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { browserStorage, readJSON, writeJSON } from '../storage.js';
 import { bookIndex, parseBookLink, stitchBook } from '../../lib/course-book-links.js';
 import { daysUntilExam } from '../../lib/courses.js';
-import { citeKey, DEFINITION } from '../../lib/footnote-syntax.js';
+import { citeKey, DEFINITION } from '../../lib/contracts/markdown-contract.js';
 
 /**
  * The live 目录: every heading of the stitched book (bookIndex), the book's own title left out, each with the chapter (a top heading, level 2) it is in:
