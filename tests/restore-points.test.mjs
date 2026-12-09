@@ -23,6 +23,7 @@ import { createPreviewServer } from '../scripts/preview-server.mjs';
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
+import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
 const require = createRequire(import.meta.url);
 const uiCompiled = await build({
@@ -671,12 +672,7 @@ test('#892: BackupSection Playwright layout & 2-step InlineConfirm restore at 12
     // Open Settings -> 课程与扩展 › 备份导入与更新. The settings list was regrouped into 常用 / 课程与扩展 / 高级 (#1753) and this category
     // was renamed, so 「导入、计划与备份」 is only an alias now and names no visible tab: the category is found by its stable id and read
     // by the name the learner sees, under the group heading it now sits beneath.
-    const navMenu = page.locator('[data-tour="nav-menu"]').first();
-    if (await navMenu.isVisible().catch(() => false)) {
-      await navMenu.click();
-    }
-    const settingsBtn = page.locator('[data-tour="nav-settings"]').first();
-    await settingsBtn.waitFor({ timeout: 20000 });
+    const settingsBtn = await revealNavRow(page, 'settings', { timeout: 20000 });
     await settingsBtn.click();
 
     const dataTab = page.locator('.settings-nav__item[data-category="data"]').first();
