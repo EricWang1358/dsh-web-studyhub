@@ -4,14 +4,14 @@ import { ADD_SOURCE_ICON, Button, Icon, Tooltip } from "./components/index.js";
 import { useStudy } from "./study-context.jsx";
 import { readJSON, readText, removeKey, writeJSON, writeText } from "./storage.js";
 import { useInjectCss } from "./shared.js";
-import { SETUP_STEP_IDS, courseSetup, hasBigBook } from "../lib/course-setup.js";
+import { SETUP_STEP_IDS, courseSetup, hasBigBook } from "./course-setup.js";
 import css from "./setup-checklist.css";
 import { loadRetrievalStatus } from "./retrieval-status.js";
 import { useLiveEffect } from './use-async.js';
 
 /* 课程准备: what is done once at the start of a course, as a checklist at the top of the library home (docs/feature-tiers.md).
 
-   The state is derived (lib/course-setup.js): nothing is stored in the library, no step is ticked by hand and no model is
+   The state is derived in `ui/course-setup.js`: nothing is stored in the library, no step is ticked by hand and no model is
    called. While a course is being set up the checklist is a card; once the first questions exist, or the course is in use, it
    is one quiet line that opens the list; when everything is done it says so once and goes. It never blocks anything: every step
    has one action that reuses an existing page or dialog, and a "稍后" that puts it off (kept per viewer in localStorage, a
