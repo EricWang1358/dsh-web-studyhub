@@ -1,9 +1,10 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, isAbsolute, resolve } from 'node:path';
-import { useKeyScope } from '../../input/hooks.js';
+import { KeyScope, useKeyScope } from '../../input/hooks.js';
 import type { KeyHint, StudySnapshot, ViewProps } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
+import { ConfirmDialog } from '../../components/ConfirmDialog.js';
 import { useInputCapture } from '../../components/focus.js';
 import { useFooterHints } from '../../components/hooks.js';
 import { useTheme } from '../../theme/tokens.js';
@@ -691,6 +692,7 @@ export const AudioView: React.FC<ViewProps> = memo(function AudioView({
     },
   });
 
+  const ell = asciiMode ? '...' : '…';
   return (
     <AudioScreen
       width={width} height={height} isActive={isActive} theme={theme} lang={lang} asciiMode={asciiMode}
@@ -706,8 +708,7 @@ export const AudioView: React.FC<ViewProps> = memo(function AudioView({
     >
       <AudioDialogs
         isActive={isActive} theme={theme} lang={lang} asciiMode={asciiMode} audioSettings={audioSettings}
-        overlay={overlay} setOverlay={setOverlay} confirmReview={confirmReview}
-        setConfirmReview={setConfirmReview} busy={busy} importField={importField}
+        overlay={overlay} setOverlay={setOverlay} busy={busy} importField={importField}
         setImportField={setImportField} audioPath={audioPath} setAudioPath={setAudioPath}
         audioTitle={audioTitle} setAudioTitle={setAudioTitle} audioCourse={audioCourse}
         setAudioCourse={setAudioCourse} pathMatches={pathMatches} subtitleField={subtitleField}
@@ -717,8 +718,30 @@ export const AudioView: React.FC<ViewProps> = memo(function AudioView({
         setApiKeyInput={setApiKeyInput} testReport={testReport} handleTabComplete={handleTabComplete}
         handleSubtitleTabComplete={handleSubtitleTabComplete} handleImportSubmit={handleImportSubmit}
         handleSubtitleSubmit={handleSubtitleSubmit} handleSaveKey={handleSaveKey}
-        handleTestProviders={handleTestProviders} handleStartReview={handleStartReview}
+        handleTestProviders={handleTestProviders}
       />
+      {confirmReview ? (
+        <KeyScope id="audio:confirm-review" opaque>
+          <ConfirmDialog
+            title={t(lang, 'AI 复核转写存疑处', 'AI Review Uncertain Corrections')}
+            message={t(
+              lang,
+              `将为「${truncateDisplay(confirmReview.title, 36, ell)}」调用已配置的文本模型，在后台任务中复核 ${confirmReview.pending} 处存疑项。确认继续吗？`,
+              `Will invoke the configured text model in a background job to review ${confirmReview.pending} uncertain item(s) for "${truncateDisplay(confirmReview.title, 36, ell)}". Continue?`,
+            )}
+            confirmLabel={t(lang, '开始复核', 'Start Review')}
+            cancelLabel={t(lang, '取消', 'Cancel')}
+            width={60}
+            isActive={isActive && overlay === 'none'}
+            onConfirm={() => {
+              const target = confirmReview;
+              setConfirmReview(null);
+              void handleStartReview(target.sourceId);
+            }}
+            onCancel={() => setConfirmReview(null)}
+          />
+        </KeyScope>
+      ) : null}
     </AudioScreen>
   );
 });

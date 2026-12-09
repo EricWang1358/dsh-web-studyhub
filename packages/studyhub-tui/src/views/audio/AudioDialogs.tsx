@@ -5,10 +5,8 @@ import { KeyScope, useKeyScope } from '../../input/hooks.js';
 import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
 import { Badge, Spinner } from '../../components/Badge.js';
-import { ConfirmDialog } from '../../components/ConfirmDialog.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
-import { truncateDisplay } from '../../render/cjk.js';
 import type { ThemeTokens } from '../../theme/tokens.js';
 import { PROVIDERS } from './audio-model.js';
 import type { AudioKeyState, AudioOverlay, AudioSettingsInfo, ImportField, SubtitleField } from './audio-model.js';
@@ -34,8 +32,6 @@ interface AudioDialogsProps {
   audioSettings: AudioSettingsInfo | null;
   overlay: AudioOverlay;
   setOverlay: (next: AudioOverlay) => void;
-  confirmReview: { sourceId: string; title: string; pending: number } | null;
-  setConfirmReview: (next: null) => void;
   busy: boolean;
   importField: ImportField;
   setImportField: (next: ImportField) => void;
@@ -64,18 +60,16 @@ interface AudioDialogsProps {
   handleSubtitleSubmit: () => Promise<void>;
   handleSaveKey: () => Promise<void>;
   handleTestProviders: () => Promise<void>;
-  handleStartReview: (sourceId: string) => Promise<void>;
 }
 
 export function AudioDialogs({
-  isActive, theme, lang, asciiMode, audioSettings, overlay, setOverlay, confirmReview, setConfirmReview,
+  isActive, theme, lang, asciiMode, audioSettings, overlay, setOverlay,
   busy, importField, setImportField, audioPath, setAudioPath, audioTitle, setAudioTitle, audioCourse,
   setAudioCourse, pathMatches, subtitleField, setSubtitleField, subtitlePath, setSubtitlePath,
   subtitleCourse, setSubtitleCourse, subtitleMatches, setProviderIdx, providerIdx, apiKeyInput,
   setApiKeyInput, testReport, handleTabComplete, handleSubtitleTabComplete, handleImportSubmit,
-  handleSubtitleSubmit, handleSaveKey, handleTestProviders, handleStartReview,
+  handleSubtitleSubmit, handleSaveKey, handleTestProviders,
 }: AudioDialogsProps) {
-  const ell = asciiMode ? '...' : '…';
   return (
     <>
       {/* Import Audio Modal */}
@@ -330,29 +324,6 @@ export function AudioDialogs({
         </KeyScope>
       ) : null}
 
-      {/* P2 Quota Guard ConfirmDialog for AI Transcript Corrections Review ([c]) */}
-      {confirmReview ? (
-        <KeyScope id="audio:confirm-review" opaque>
-          <ConfirmDialog
-            title={t(lang, 'AI 复核转写存疑处', 'AI Review Uncertain Corrections')}
-            message={t(
-              lang,
-              `将为「${truncateDisplay(confirmReview.title, 36, ell)}」调用已配置的文本模型，在后台任务中复核 ${confirmReview.pending} 处存疑项。确认继续吗？`,
-              `Will invoke the configured text model in a background job to review ${confirmReview.pending} uncertain item(s) for "${truncateDisplay(confirmReview.title, 36, ell)}". Continue?`,
-            )}
-            confirmLabel={t(lang, '开始复核', 'Start Review')}
-            cancelLabel={t(lang, '取消', 'Cancel')}
-            width={60}
-            isActive={isActive && overlay === 'none'}
-            onConfirm={() => {
-              const target = confirmReview;
-              setConfirmReview(null);
-              void handleStartReview(target.sourceId);
-            }}
-            onCancel={() => setConfirmReview(null)}
-          />
-        </KeyScope>
-      ) : null}
     </>
   );
 }
