@@ -3,9 +3,8 @@ import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { Button, Field, Hint, Select, SettingsSection, Switch, useToast } from '../components/index.js';
 import {
   BOOK_DEFAULTS, COVERAGE_DEFAULT, CRUNCH_MINUTES, CRUNCH_WINDOW, NEW_CARD_ORDERS, PRACTICE_DEFAULTS, bookConfusableDrill,
-  bookCoverage, bookInlinePractice, crunchMinutes, crunchWindow, freshRoundCount, resolveBookSettings, resolvePracticeSettings,
+  bookCoverage, bookInlinePractice, crunchMinutes, crunchWindow, freshRoundCount, leechMisses, resolveBookSettings, resolvePracticeSettings,
 } from '../../lib/contracts/store-contract.js';
-import { leechMisses } from '../../lib/leech.js';
 import { levelHint, levelOptions, levelTip } from '../outline/words.js';
 import { AUTO_ADVANCE_MS, RESULT_COUNTDOWN_SECONDS } from '../review/session-logic.js';
 import { useStudy } from '../study-context.jsx';

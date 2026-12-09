@@ -41,6 +41,7 @@ lib/contracts/question-presentation.js | Browser question kinds, cloze markers a
 lib/contracts/reader-passage-contract.js | The document reader locates stored quotes and shares passage identity with selection jobs and bilingual rendering.
 lib/contracts/store-contract.js | Practice preferences use a browser contract for saved values and update payloads.
 lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
+lib/contracts/wrong-book-read.js | Wrong Book and host recommendations share topic and deck grouping and saved retell signals.
 lib/converted-document.js | The import dialog recognizes converted document formats using the host's metadata rules.
 lib/course-tree.js | Course and deck selectors need stable paths and inherited scope matching.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
@@ -52,9 +53,7 @@ lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds th
 lib/job-contract.js | Task actions and summaries consume the job projection used by host compatibility readers.
 lib/job-timing.js | Task usage shows time to first token and output speed with the shared timing projection.
 lib/learner.js | Coach settings display the available learner preference vocabulary.
-lib/leech.js | Practice and Wrong Book show misses using the same leech rule as review.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
-lib/recommend-text.js | Wrong Book shows the same recommendation text interpreted by study logic.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
 lib/repair-evidence.js | Draft displays the repair evidence emitted by its review and validation jobs.
 lib/sections.js | Reader outlines and coverage forms use the same sections as host coverage calculations.

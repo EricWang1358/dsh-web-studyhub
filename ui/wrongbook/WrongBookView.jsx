@@ -10,7 +10,7 @@ import PageScope, { decksInCourse, scopedAttemptsOf } from '../PageScope.jsx';
 import { Banner, Button, ChunkedRows, DisclosureToggle, foldLabel, EmptyState, ErrorState, Icon, InlineMessage, LoadingState, PageHeader, SegmentedControl, Tooltip } from '../components/index.js';
 import { scrollToAnchor } from '../tour/anchor.js';
 import { hasChatHost } from '../hand-off/use-hand-off.js';
-import { leechLimits } from '../../lib/leech.js';
+import { leechLimits } from '../../lib/contracts/store-contract.js';
 import ModelSetupGate from '../ModelSetupGate.jsx';
 import { modelReadiness } from '../generation-status.js';
 import { buildWrongbookClinic } from '../wrongbook-clinic.js';
