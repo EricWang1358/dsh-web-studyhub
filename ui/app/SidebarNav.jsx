@@ -5,7 +5,6 @@ import { MAIN_LIMIT, PAGES, sectionLabelOf } from '../pages.js';
 import { pageAvailable } from '../capabilities.js';
 import { countDocuments } from '../../lib/source-groups.js';
 import { NavItem, ResumeNavItem, CoachNavItem, NavGroup, NavFold, resumeProgress } from '../SideNav.jsx';
-import { bookEntryPage } from '../book/model.js';
 import { NAV_DEFAULTS, NAV_GROUPS, NAV_MORE_KEY, availableNavOrder, groupOf, moreIsOpen, useNavOrder } from '../nav-order.js';
 import { useReorderHint } from '../nav-reorder-hint.js';
 import { liteNavOrder, liteShows } from '../lite-view.js';
@@ -93,12 +92,6 @@ export default function SidebarNav({ alert, reason, tasks }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [page, pageTarget, busy, !!data, data?.lastRun?.id, data?.lastRun?.index, drawn, more, shell.navDrawer]); // eslint-disable-line react-hooks/exhaustive-deps
-  /* 复习全书: the book of the current course when it has been written, else the 总纲 page, which offers to organise the course and write it. */
-  const openBookEntry = async () => {
-    let target = 'book';
-    try { target = bookEntryPage(await core.call('course.book.open', { course: data?.focus?.course ?? null })); } catch { /* the book page shows the failure, with a retry */ }
-    gotoPage(nav, target);
-  };
   /* The number on 资料. Counting groups every page of every material into its document, so it is done once per snapshot of the library:
      the sidebar renders several times on each page change, and with 300 资料 each count took a few milliseconds of it. */
   const sources = data?.sources;
@@ -112,7 +105,7 @@ export default function SidebarNav({ alert, reason, tasks }) {
         className={navOrder.lifted === id ? 'is-dragging' : ''} active={entryPage === id}
         glyph={PAGES[id].glyph} label={ui(PAGES[id].label)} purpose={ui(PAGES[id].purpose)} alert={alert?.id === id ? reason : undefined}
         tail={reorderHint.show ? ui('长按并拖动可调整顺序（键盘：Alt+↑/↓）') : undefined} onTipChange={reorderHint.tipChange}
-        onClick={() => (id === 'book' ? openBookEntry() : gotoPage(nav, id))} disabled={!data && id !== 'board'}
+        onClick={() => gotoPage(nav, id)} disabled={!data && id !== 'board'}
         hint={id === 'board' ? (board.count > 0 ? board.count : undefined) : id === 'sources' && data ? documentCount : news?.total > 0 ? news.total : undefined}
         hintClass={news?.running > 0 ? 'nav-count is-live' : 'nav-count'}
         hintTitle={news?.total > 0 ? taskBadgeTitle(news) : undefined} />

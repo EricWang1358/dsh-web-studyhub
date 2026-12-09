@@ -44,6 +44,7 @@ test('cold import of builtins.js and service.js stays under module budget and sk
       const desc = svc.runtime.describe();
       const hasSnapshot = svc.runtime.hasAction('snapshot');
       const hasReviewStart = svc.runtime.hasAction('review.start');
+      const hasBookExplanation = svc.runtime.hasAction('generation.courseBook.explanation');
       await svc.dispose();
       console.log(JSON.stringify({
         loadedCount: loaded.size,
@@ -53,6 +54,7 @@ test('cold import of builtins.js and service.js stays under module budget and sk
         opCount: desc.reduce((n, d) => n + d.operations.length, 0),
         hasSnapshot,
         hasReviewStart,
+        hasBookExplanation,
       }));
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
@@ -60,7 +62,8 @@ test('cold import of builtins.js and service.js stays under module budget and sk
   `);
 
   assert.equal(result.domainCount, fullContextIds.length);
-  assert.equal(result.opCount, 552);
+  assert.equal(result.opCount, 553);
+  assert.equal(result.hasBookExplanation, true);
   assert.equal(result.hasSnapshot, true);
   assert.equal(result.hasReviewStart, true);
   assert.ok(result.loadedCount <= 390, `expected <= 390 loaded modules on unified cold boot, got ${result.loadedCount}`);

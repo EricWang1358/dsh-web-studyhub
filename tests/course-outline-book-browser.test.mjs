@@ -209,6 +209,10 @@ test('CourseOutline container & BookPage empty state: useBookScale fetches estim
         if (action === 'course.outline') return args.course === 'SA' ? saOutline : dbOutline;
         if (action === 'generation.courseBook.build') {
           window.bookBuildCalls.push(args);
+          if (args.sample === 'preview') {
+            return { status: 'estimate', previewKey: 'reader-sample', maxPoints: 2, scale: { points: 2, calls: { low: 4, high: 12 },
+              readTokens: { low: 2000, high: 7000 }, writeTokens: { low: 1000, high: 8000 }, totalTokens: { low: 3000, high: 15000 } } };
+          }
           if (args.chapters) {
             return { status: 'estimate', scale: { points: 3, chapters: 1, sample: false, calls: { low: 6, high: 18 }, readTokens: { low: 15000, high: 30000 }, writeTokens: { low: 5400, high: 64800 }, totalTokens: { low: 20400, high: 94800 } } };
           }
@@ -236,7 +240,7 @@ test('CourseOutline container & BookPage empty state: useBookScale fetches estim
       onSetCoverage = setCoverage;
       const data = useMemo(() => ({
         root: '/lib', revision: 1, focus: { course }, settings: { book: { coverage } },
-        sources: [{ id: 's1', title: 'Textbook.md', format: 'md', courses: [course] }], courses: [], jobs: [],
+        sources: [{ id: 's1', title: 'Textbook.md', format: 'md', courses: [course], chars: 100 }], courses: [], jobs: [],
         model: { ready: true },
       }), [course, coverage]);
       window.switchCourse = next => setCourse(next);
@@ -290,13 +294,20 @@ test('CourseOutline container & BookPage empty state: useBookScale fetches estim
   assert.equal(await page.locator('[data-book-scale]').count(), 0);
   assert.equal(await page.evaluate(() => window.bookBuildCalls.length), callsBeforeSwitch, 'no courseBook.build estimate call for a course without an outline');
 
-  // 5. BookPage empty state (`!book.notes`) shows bookCostTipText() and secondary 回到总纲 button.
+  // 5. An outlined course without notes offers a bounded preview estimate and a secondary way back.
   await page.evaluate(() => { window.switchCourse('SA'); window.switchMode('book'); });
   await page.locator('.sh-empty').waitFor();
   const emptyText = await page.locator('.sh-empty').innerText();
   assert.match(emptyText, /还没有复习全书/);
-  assert.match(emptyText, /整本比较费：可以只挑几章生成/);
-  assert.doesNotMatch(emptyText, /元|¥|￥|\$|价格|费用|美元|RMB|USD|price|cost/i);
+  assert.equal(await page.locator('.sh-empty .sh-btn--primary').innerText(), '先生成阅读样例');
+  assert.equal(await page.evaluate(() => window.bookBuildCalls.length), callsBeforeSwitch, 'opening the empty reader starts nothing');
+  await page.getByRole('button', { name: '先生成阅读样例' }).click();
+  const confirm = page.locator('dialog[data-book-first-read]');
+  await confirm.getByText(/要写 2 个知识点/).waitFor();
+  assert.match(await confirm.innerText(), /要写 2 个知识点 · 4–12 次模型调用/);
+  assert.doesNotMatch(await confirm.innerText(), /元|¥|￥|\$|价格|费用|美元|RMB|USD|price|cost/i);
+  assert.deepEqual(await page.evaluate(() => window.bookBuildCalls.at(-1)), { course: 'SA', sample: 'preview', estimate: true });
+  await confirm.getByRole('button', { name: '取消', exact: true }).click();
   await page.locator('.sh-empty__actions button', { hasText: '回到总纲' }).click();
   assert.equal(await page.evaluate(() => window.backClicks), 1);
   assert.deepEqual(errors, []);

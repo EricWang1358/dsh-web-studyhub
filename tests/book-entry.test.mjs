@@ -11,7 +11,8 @@ import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-ha
 const ui = await loadUi(`
   export { CourseOutlineView } from './ui/outline/CourseOutline.jsx';
   export * from './ui/outline/model.js';
-  export { bookEntryPage, crunchDateHint } from './ui/book/model.js';
+  export { crunchDateHint } from './ui/book/model.js';
+  export { default as BookStart } from './ui/book/BookStart.jsx';
   export { NavItem } from './ui/SideNav.jsx';
   export { PAGES, navLabelOf, backLabelOf } from './ui/pages.js';
   export { NAV_DEFAULTS } from './ui/nav-order.js';
@@ -60,19 +61,13 @@ test('the outline header keeps only the available routes, including when an olde
   }
 });
 
-test('a previously pinned book still opens the written book or falls back to its outline', async t => {
+test('a previously pinned book opens the reader directly so its empty or written state can render', async t => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const saved = new Map([['study-nav-order:v2', JSON.stringify({ main: ['book', 'library', 'sources', 'generate'] })]]);
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key),
   } });
   t.after(() => { if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor); else delete globalThis.localStorage; });
-  assert.equal(ui.bookEntryPage({ status: 'ok', notes: true }), 'book');
-  assert.equal(ui.bookEntryPage({ status: 'ok', notes: false }), 'outline');
-  assert.equal(ui.bookEntryPage({ status: 'rebuild-pending', moves: {} }), 'book', 'the preview is on the book page');
-  assert.equal(ui.bookEntryPage({ status: 'empty', reason: 'no-outline' }), 'outline');
-  assert.equal(ui.bookEntryPage({ status: 'empty', reason: 'no-course' }), 'outline');
-  assert.equal(ui.bookEntryPage(null), 'outline');
 
   await withBrowserGlobals(async () => {
     const navUi = await loadInteractiveUi(`
@@ -82,14 +77,12 @@ test('a previously pinned book still opens the written book or falls back to its
     `);
     const calls = [];
     const navigations = [];
-    let bookResponse = async () => ({ status: 'ok', notes: true });
     const appValue = {
       data: { root: 'r', decks: [], sources: [], focus: { course: 'SA' } },
       core: {
         notify: noop,
         call: async (name, args) => {
           calls.push({ name, args });
-          return bookResponse(name, args);
         },
       },
       shell: { navDrawer: false },
@@ -116,32 +109,36 @@ test('a previously pinned book still opens the written book or falls back to its
       const bookBtn = mounted.find((n) => n.props?.['data-tour'] === 'nav-book' && typeof n.props?.onClick === 'function');
       assert.ok(bookBtn, 'sidebar renders the 复习全书 row');
 
-      // Written book -> navigates to book after querying course.book.open
       await mounted.act(() => click(bookBtn));
-      assert.deepEqual(calls[0], { name: 'course.book.open', args: { course: 'SA' } });
       assert.equal(navigations[0].id, 'book');
+      assert.deepEqual(calls, [], 'the reader owns the book query');
 
-      // Unwritten book -> navigates to outline
-      bookResponse = async () => ({ status: 'ok', notes: false });
-      await mounted.act(() => click(bookBtn));
-      assert.equal(navigations[1].id, 'outline');
-
-      // Backend failure -> still opens book page so the page renders its error + retry
-      bookResponse = async () => { throw new Error('disk unavailable'); };
-      await mounted.act(() => click(bookBtn));
-      assert.equal(navigations[2].id, 'book');
-
-      // Non-book row navigates directly without calling course.book.open
+      // Other sidebar entries navigate directly as before.
       const sourcesBtn = mounted.find((n) => n.props?.['data-tour'] === 'nav-sources' && typeof n.props?.onClick === 'function');
       assert.ok(sourcesBtn);
       const callsBefore = calls.length;
       await mounted.act(() => click(sourcesBtn));
       assert.equal(calls.length, callsBefore, 'non-book sidebar rows do not query course.book.open');
-      assert.equal(navigations[3].id, 'sources');
+      assert.equal(navigations[1].id, 'sources');
     } finally {
       mounted.unmount();
     }
   });
+});
+
+test('the empty reader offers the next available action for each course state', () => {
+  const reader = (course, sources = [], modelReady = true, extra = {}) => render(h(ui.BookStart, {
+    course, data: { sources, modelReady }, onHome: noop, onAddMaterial: noop, onOutline: noop, ...extra,
+  }));
+  const lecture = { id: 'lecture', courses: ['SA'], chars: 100 };
+  assert.deepEqual(primary(reader(null, [lecture])), ['回到学习库']);
+  assert.deepEqual(primary(reader('SA')), ['添加资料']);
+  assert.deepEqual(primary(reader('Other', [lecture])), ['添加资料']);
+  assert.deepEqual(primary(reader('SA', [lecture])), ['先生成阅读样例']);
+  assert.ok(buttons(reader('SA', [lecture], false)).some(button => button.textContent === '先生成阅读样例' && button.hasAttribute('disabled')));
+  assert.match(english(() => textOf(reader('SA', [lecture]))), /Start with a reading sample/);
+  assert.match(textOf(reader('SA', [lecture], true, { writing: { jobId: 'run' }, onOpenTask: noop })), /正在生成复习全书.*看进度/);
+  assert.match(textOf(reader('SA', [lecture], true, { outcome: { kind: 'course-book-build', status: 'failed' }, onOpenTask: noop })), /上次没能生成讲解.*查看失败详情/);
 });
 
 test('the 总纲 page says in one line what the 复习全书 is while none is written, and only then', () => {

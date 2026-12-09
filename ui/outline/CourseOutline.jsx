@@ -85,8 +85,6 @@ export function useBookScale({ call, course, coverage, book, revision }) {
     that first, before anything moves (ui/book/BookRebuildPreview.jsx). `papers`: null leaves the choice to the build; a list is the learner's (empty: none). */
 export const organiseArgs = (course, papers) => ({ course, confirm: true, ...(Array.isArray(papers) ? { papers } : {}) });
 export const REBUILD_OUTLINE = Object.freeze({ rebuildOutline: true, confirm: true });
-/** 生成其余 of a waiting sample (#710): the build keeps the sample's points and writes the rest in their style. */
-export const SAMPLE_CONFIRM = Object.freeze({ sample: 'confirm' });
 
 export default function CourseOutline({ data, backLabel = '', onBack, onCreate, onGoGenerateTopic, onOpenMasteryMap, onOpenSources, onPractice, onOpenTask, onOpenSource, onOpenBook, onOpenSkeleton, onOpenGraph }) {
   const { call, act, notify } = useStudy();
@@ -310,7 +308,7 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
   };
   const main = quiet ? null : mainAction(book), off = busy || !model.ready;
   const bookMain = main === 'book' || main === 'update';
-  // The book's sample waits (#710): its card holds the way on (生成其余, 重做样例 with the papers chosen here), so 更新全书 is not offered beside it.
+  // A waiting sample opens at a readable point; rebuilding with the papers chosen here remains available.
   // Chapters may be picked (#708) on an outline the build keeps as it is: not one to organise again first, with more than one chapter, no sample waiting.
   const pickable = !!book && !sample && !book.stale && book.from !== 'descriptors' && (book.parts?.length ?? 0) > 1 && !!actions.pickScale;
   // A book of some chapters: the whole-book button writes the rest of them, and says so.
@@ -329,8 +327,8 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
   };
   return (<>
     {asking && <CustomGate kind={asking} gate={gate} scale={scale} onCustom={customBook} onWhole={wholeBook} onClose={closeAsk} busy={sending} />}
-    {sample && <BookSample sample={sample} coverage={coverage} off={off} quiet={quiet} onRest={() => actions.writeBook(chosen(), SAMPLE_CONFIRM)}
-      onRedo={() => actions.writeBook(chosen())} onOpen={actions.onOpenBook ? point => actions.onOpenBook(`bk:${point.id}`) : undefined} />}
+    {sample && <BookSample sample={sample} coverage={coverage} off={off} quiet={quiet}
+      onRedo={() => actions.writeBook(chosen())} onOpen={actions.onOpenBook ? id => actions.onOpenBook(`bk:${id}`) : undefined} />}
     <div className="outline-organise__actions" data-tour="outline-book">
       {!book && <Button variant={main === 'outline' ? 'primary' : 'quiet'} size={main === 'outline' ? undefined : 'sm'} icon="sparkle" disabled={off}
         onClick={ask ? () => setAsking('outline') : startOutline}>{ui('生成总纲')}</Button>}

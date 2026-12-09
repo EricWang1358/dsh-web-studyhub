@@ -207,6 +207,13 @@ export function taskLine(job) {
   return beside ? joinMeta([beside, stageLabel(contract.stage)]) : stageLabel(contract.stage);
 }
 
+/** A historical sample task reports its own output, even when a later task builds the book. */
+export function sampleResultLabel(contract) {
+  const sample = contract.kind === 'course-book-build' && contract.detail?.book?.sample;
+  if (contract.status !== STATUS.COMPLETE || contract.result.completeness !== 'partial' || sample?.ready !== true) return '';
+  return sample.written === true ? ui('样例已写好') : sample.written === false ? ui('样例没写成') : '';
+}
+
 /** Everything a list row needs. */
 export function taskSummary(job) {
   const contract = contractOf(job), kind = taskKindOf(job);

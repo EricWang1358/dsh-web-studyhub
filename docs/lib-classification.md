@@ -11,8 +11,8 @@ The report moves nothing (#902): it is the data for deciding what could later go
 | --- | ---: |
 | Used by ui | 104 |
 | Used by several contexts | 77 |
-| Used by exactly one context | 131 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 110 |
+| Used by exactly one context | 132 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 109 |
 
 ## Used by ui (104)
 
@@ -201,7 +201,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (131)
+## Used by exactly one context (132)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -245,6 +245,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-book-qa.js`: context library
 - `lib/course-book-reading.js`: context generation; 1 other lib file
 - `lib/course-book-rebuild.js`: context library
+- `lib/course-book-sample.js`: context generation; 3 other lib files
 - `lib/course-book-structure.js`: context library
 - `lib/course-book-term-cards.js`: context generation; 2 other lib files
 - `lib/course-book-writer.js`: context library; 2 other lib files
@@ -335,7 +336,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (110)
+## Used by none of these (other lib files, entry points, scripts and tests only) (109)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -365,7 +366,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-book-cards.js`: 2 other lib files
 - `lib/course-book-export.js`: 1 other lib file
 - `lib/course-book-remap.js`: 2 other lib files
-- `lib/course-book-sample.js`: 3 other lib files
 - `lib/course-book-unplaced.js`: 3 other lib files
 - `lib/course-book-view.js`: 2 other lib files
 - `lib/custom-apply-words.js`: 1 other lib file

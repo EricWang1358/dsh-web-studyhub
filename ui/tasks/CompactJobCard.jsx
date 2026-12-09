@@ -7,7 +7,7 @@ import { dismissJobs, useQuickActions } from '../quick-actions.js';
 import { joinMeta } from '../format.js';
 import css from './compact-card.css';
 import { contractOf, isRunningTask, taskKindOf } from './task-model.js';
-import { taskSummary, stageLabel } from './task-summary.js';
+import { sampleResultLabel, taskSummary, stageLabel } from './task-summary.js';
 import { badgeText } from './task-parallel.js';
 import { progressHint, runFacts } from './task-facts.js';
 import { runningCalls, callLabel } from './call-labels.js';
@@ -48,6 +48,8 @@ export function cardLine(job, clock = Date.now()) {
     return joinMeta([reusedWhole ? ui('已导入过，直接复用') : uiFormat('已存为 {0} 份资料 · 校对修正 {1} 处', [sources, corrected]),
       uncertain > 0 ? uiFormat('另有 {0} 处把握不大的疑似错词没有改，可在资料里查看', [uncertain]) : '', noticed]);
   }
+  const sampleLabel = sampleResultLabel(contract);
+  if (sampleLabel) return stageLabel(contract.stage) || sampleLabel;
   if (status === 'complete') {
     const isCompanion = result.refs.some((ref) => ref.kind === 'companion') || contract.kind === 'companion-lesson-build';
     if (isCompanion) {

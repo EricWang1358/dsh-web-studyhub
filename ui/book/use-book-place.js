@@ -340,7 +340,7 @@ export function useBookPlace({ root, course, book, rows, toc, steps, chapters, r
     if (step) { setStepHid(step.hid); reading.only(step.hid); }
     // 逐节读 draws no chapter or section heading: their first point is shown instead.
     const shown = reading.mode === 'step' && step && row && !row.leaf ? step.hid : id;
-    restore.current = { hid: shown, offset: null, land: options.hold !== false };
+    restore.current = { hid: shown, offset: null, focus: options.focus, land: options.hold !== false };
     setHere(shown);
   }, [toc, steps, rows, reading]);
   // ‹ › and ← →: the point before or after the one being read, shown from its top (整章连着读: opened in its chapter).
