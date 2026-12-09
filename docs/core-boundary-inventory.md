@@ -23,6 +23,6 @@ node --test tests/core-boundary-parity.test.mjs
 
 The example's preload rejects DSH module resolution and blocks the network entry points used by the Node process. The example imports one text source, generates one quiz card, publishes it to the Bank, answers it in a practice review and checks the persisted FSRS review. It reports one import, generation, publication, review and repetition, with four fake model calls. It deletes its temporary library on exit.
 
-The parity test compares direct Bank reads, append receipts and conflicts with the same calls through the installed Bank context. It compares two fixed-time batch grades against the installed Study context and the scheduler, including a card with legacy review state. The [existing FSRS parity suite](../tests/fsrs-parity.test.mjs) continues to cover the other runtime review surfaces.
+The parity test compares direct Bank reads, append receipts and conflicts with the same calls through the installed Bank context. It compares two fixed-time batch grades against the installed Study context and the scheduler, including a card with legacy review state. The existing `tests/fsrs-parity.test.mjs` suite continues to cover the other runtime review surfaces.
 
 The prototype uses the current checkout and its runtime dependencies. A separately installable core, a standalone snapshot contract, and automated comparison with the DSH plugin and its UI RPC surfaces remain open.

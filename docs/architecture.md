@@ -74,7 +74,7 @@ Every runtime and UI dependency in `package.json` is pure JavaScript (zero C++ n
 
 The package also exports `./runtime` (`StudyRuntime`), `./service` (`StudyService`) and `./client` (the generated DSH client entry).
 
-The [core boundary inventory](core-boundary-inventory.md) traces Bank, scheduling, snapshots and generation ownership. It includes a repo-local example that uses `StudyService` to import, generate, publish and review a card without DSH.
+The [core boundary inventory](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/core-boundary-inventory.md) traces Bank, scheduling, snapshots and generation ownership. It includes a repo-local example that uses `StudyService` to import, generate, publish and review a card without DSH.
 
 The workbench's config is `libraryRoot`, `provider`, `model`, `modular`, `contexts` and `runtime`.
 
