@@ -23,6 +23,7 @@
     "tests/chunked-lists-browser.test.mjs",
     "tests/coach-course-select-browser.test.mjs",
     "tests/companion-beats-strip-browser.test.mjs",
+    "tests/companion-export-boundary-browser.test.mjs",
     "tests/companion-plot-math-browser.test.mjs",
     "tests/compat-320px-zoom-extended-browser.test.mjs",
     "tests/convert-edit-browser.test.mjs",

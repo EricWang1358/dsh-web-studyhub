@@ -24,10 +24,13 @@ Run from the repository root with Chromium installed.
 ```powershell
 $env:STUDY_QA_REQUIRE_BROWSER = '1'
 node --test tests/study-diagram-boundary-browser.test.mjs tests/notes-page-browser.test.mjs tests/math-font-browser.test.mjs tests/reader-math.test.mjs tests/daily-recap-reader.test.mjs
+node --test tests/companion-export-boundary-browser.test.mjs
 node --test tests/followup-inline-diagrams-1288.test.mjs tests/bundle-heavy-deps-budget.test.mjs tests/client-boundaries.test.mjs
 git grep -n dangerouslySetInnerHTML -- ui
 ```
 
-The diagram browser test inspects the DOM for removed elements and attributes using inert controls. It checks local arrows, theme paint, accessible names, keyboard source toggle, formula markup, tables and ordinary links in the real Markdown and teaching components. The note browser test also checks the editor's actual live preview on desktop and narrow widths. Closure checks exercise native activation and the workspace and desktop startup entries. A document preview can still load its existing sanitizer when opened.
+The diagram browser test inspects the DOM for removed elements and attributes using inert controls. It checks local arrows, theme paint, accessible names, keyboard source toggle, formula markup, tables and ordinary links in the real Markdown and teaching components. The note browser test checks the editor's live preview on desktop and narrow widths. It also writes a newer saved revision, restores the older browser draft and compares the two through the real note controls. The saved-version preview preserves the SVG's local arrow and KaTeX's visual layout and MathML. A harmless raw HTML tag appears as source text, and the browser draft remains readable separately. Closure checks exercise native activation and the workspace and desktop startup entries. A document preview can still load its existing sanitizer when opened.
 
-Remaining review includes the saved-version conflict preview and Companion's external-file export as separate end-to-end paths. The formula-only sites rely on their local generator and were verified for legitimate rendering. A cross-browser coverage claim requires observations beyond Chromium.
+The Companion export browser test opens linked and managed external HTML fixtures through the course outline. In-app previews render the fixtures inside the sandboxed iframe with a no-referrer policy and Companion CSP. Downloads contain the imported UTF-8 bytes, including CRLF line endings and Chinese text. Import drops an input UTF-8 byte-order mark before preview and export. The downloaded HTML has the controls provided by the original file, as described in the [rendering source map](rendering-security.md).
+
+The formula-only sites rely on their local generator and were verified for legitimate rendering. These browser observations cover Chromium and controlled fixtures.

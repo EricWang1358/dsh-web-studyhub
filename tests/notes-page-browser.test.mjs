@@ -76,9 +76,10 @@ test('学习笔记: the list shares the width of every page, its rows are even, 
     try { return { ok: true, value: await previewCall(server, action, args) }; }
     catch (error) { return { ok: false, error: error.message, code: error.code }; }
   });
-  await page.route('**/*', (route) => route.request().url() === 'http://notes-page.test/'
+  const pageUrl = new URL('/', server.url).href;
+  await page.route('**/*', (route) => route.request().url() === pageUrl
     ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<meta charset="utf-8"><style>body{margin:0}#root{height:100vh}</style><div id="root"></div>' }) : route.abort());
-  await page.goto('http://notes-page.test/');
+  await page.goto(pageUrl);
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
   // The sidebar is put away (the owner's window), so a page is reached through the drawer.
   const go = async (id) => {
@@ -163,6 +164,40 @@ test('学习笔记: the list shares the width of every page, its rows are even, 
   }
   await page.setViewportSize({ width: 2000, height: 1088 });
   await page.getByRole('button', { name: '返回阅读', exact: true }).click();
+
+  // A real newer save must be readable alongside the older browser recovery.
+  await page.getByRole('button', { name: '编辑内容', exact: true }).click();
+  await page.locator('.note-layout-toggle').getByRole('button', { name: '编辑', exact: true }).click();
+  const editor = page.locator('.note-edit-pane .cm-content');
+  await editor.click();
+  await editor.press('ControlOrMeta+a');
+  const localDraft = '本地对照草稿';
+  await page.keyboard.insertText(localDraft);
+  await page.getByText('有未保存的修改', { exact: true }).waitFor();
+  const literalHtml = '<span data-saved-note-control="example">literal-only</span>';
+  const savedMarkdown = ['## 已保存的版本', '```mermaid\nflowchart LR\n  A[已保存输入] --> B[已保存输出]\n```', '$\\frac{3}{4}$', literalHtml].join('\n\n');
+  const saved = await previewCall(server, 'note.save', { id: 'plain', expectedRevision: 0, markdown: savedMarkdown });
+  assert.equal(saved.revision, 1);
+  await page.getByRole('button', { name: '全部笔记', exact: true }).click();
+  await noteRows.getByText(/一篇标题很长的笔记/).click();
+  const conflict = page.locator('details.note-linking').filter({ hasText: '已保存版本有更新' });
+  const comparison = conflict.locator('article.note-preview');
+  await conflict.getByText('已保存版本有更新，展开核对；你的输入已保留', { exact: true }).click();
+  const diagram = comparison.getByRole('img', { name: 'Flowchart diagram' });
+  await diagram.getByText('已保存输入', { exact: true }).waitFor();
+  assert.equal(await diagram.evaluate(svg => {
+    const marker = svg.querySelector('marker[id]');
+    return !!marker && svg.querySelector('[marker-end]')?.getAttribute('marker-end') === `url(#${marker.id})`;
+  }), true, 'the saved diagram keeps its local arrow after the shared SVG policy');
+  assert.equal(await comparison.locator('math mfrac').count(), 1);
+  assert.equal(await comparison.locator('.katex-html .frac-line').count(), 1);
+  assert.ok((await comparison.innerText()).includes(literalHtml));
+  assert.equal(await comparison.locator('[data-saved-note-control]').count(), 0);
+  await page.locator('.note-reader').getByText(localDraft, { exact: true }).waitFor();
+  assert.equal((await previewCall(server, 'note.get', { id: 'plain' })).markdown, savedMarkdown);
+  await page.getByRole('button', { name: '丢弃暂存', exact: true }).click();
+  await conflict.waitFor({ state: 'detached' });
+
   const publishText = '公开成文与 CSDN 发布';
   assert.equal(await page.getByRole('button', { name: publishText }).count(), 0, 'an unconfigured CSDN home has no header shortcut');
   const more = page.getByRole('button', { name: '更多操作', exact: true });
