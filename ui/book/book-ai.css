@@ -378,6 +378,18 @@
       min-width: 0;
       resize: vertical;
     }
+    .book-explanation__answer {
+      max-block-size: min(45dvh, 21rem);
+      min-width: 0;
+      overflow: auto;
+      overflow-wrap: anywhere;
+      overscroll-behavior: contain;
+    }
+    .book-explanation__status {
+      margin: 0;
+      font-size: var(--fs-sm);
+      overflow-wrap: anywhere;
+    }
     .book-select {
       display: flex;
       align-items: center;

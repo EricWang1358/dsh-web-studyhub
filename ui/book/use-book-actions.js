@@ -22,8 +22,8 @@ import { rescueGate } from '../wrongbook-model.js';
 /** 生成复习全书 on a course without a book (or, with `extra` { sample: 'confirm' }, the rest of a waiting sample, #710): act() asked to rethrow says nothing itself
     (ui/act-runner.js), so a refused start is said here. */
 export async function startBookBuild({ act, course, notify, extra = {} }) {
-  try { await act('generation.courseBook.build', { course, ...extra }, result => notify({ text: bookStartedText(result?.alreadyRunning), tone: 'success' }), { rethrow: true }); }
-  catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
+  try { return await act('generation.courseBook.build', { course, ...extra }, result => notify({ text: bookStartedText(result?.alreadyRunning), tone: 'success' }), { rethrow: true }); }
+  catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); return null; }
 }
 
 /** 补这些知识点 from the Review Book: starts a course-level point top-up into a new reviewed draft, surfacing refusals clearly. */

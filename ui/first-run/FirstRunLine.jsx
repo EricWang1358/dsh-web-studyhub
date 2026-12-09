@@ -281,6 +281,10 @@ function CompactBlocked({ reason, sourceIds, on }) {
   );
 }
 
+function ReadFirstAction({ onOpenBook, ...rest }) {
+  return onOpenBook && <Button iconEnd="arrow-right" data-first-run="read-book" onClick={onOpenBook} {...rest}>{ui('先读讲解')}</Button>;
+}
+
 /** A look at what practice is like while the sample course is loaded (#1681): a round of its deck, beside (never instead of) the line's own primary. */
 function SampleRound({ line, on, ...rest }) {
   const { busy } = useStudy();
@@ -308,6 +312,7 @@ function Steps({ line, on, jobs, compact, plan }) {
               <Mark index={index} done={step.status === 'done'} />
               <StepText step={step} />
               {!compact && !open && step.id === 'material' && <RowLink step={step} on={on} />}
+              {!compact && step.id === 'deck' && <ReadFirstAction onOpenBook={on.readBook} variant="secondary" size="sm" className="frl-row-link" />}
             </div>
             {open && <div className="frl-body" data-body={step.id}>
               {step.id === 'model' ? <ModelBody step={step} on={on} />
@@ -344,6 +349,7 @@ export default function FirstRunLine({ line, form = 'page', sample, sampleBusy =
           {planned && (action?.blocked ? <CompactBlocked reason={action.blocked} sourceIds={deck.sourceIds} on={on} /> : <CompactPlan plan={plan} />)}
         </div>
         {action && <Button variant="primary" className={action.icon ? 'today-go today-go--lead' : 'today-go'} icon={action.icon} iconEnd={action.icon ? undefined : 'arrow-right'} disabled={!!action.blocked} lock={busy} data-usage="home.start" onClick={action.run}>{action.label}</Button>}
+        <ReadFirstAction variant="link" onOpenBook={on.readBook} className="first-run__link frl-sample-round" />
         <SampleRound line={line} on={on} className="frl-sample-round" />
       </div>
     );

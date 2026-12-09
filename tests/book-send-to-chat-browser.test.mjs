@@ -112,11 +112,9 @@ test('发给主会话: one destination of 问 AI at the title, the selection too
       await panel.waitFor({ state: 'detached', timeout: 5000 });
       assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-book-ask-open')), true, `${width}px: the focus is back on 问 AI`);
 
-      // A preset fills the box; 发给主会话 hands the message over: it names the skill, the point, its files and the request, and carries no book text.
+      // The learner writes a request; 发给主会话 hands the message over: it names the skill, the point, its files and the request, and carries no book text.
       await trigger.click();
       await panel.waitFor();
-      await panel.locator('[data-book-ask-preset="润色成大白话"]').click();
-      assert.equal(await panel.locator('textarea').inputValue(), '润色成大白话');
       await panel.locator('textarea').fill('润色成大白话，再慢一点');
       let before = await sentCount(page);
       await panel.locator('[data-book-ask="chat"]').click();
