@@ -208,4 +208,29 @@ Both typechecks, lint and the library graph check exit 0. Returning a string as 
 
 The first command passes all 193 tests with the parent production modules loaded through the Node module loader and on the candidate. It covers quote coordinates and visible text, legacy fingerprints, rubric IDs and coverage, repair-phrase and course-rule checks, public case grading, answer-card generation through a fake model and its persisted result. The second command ran with `STUDY_QA_REQUIRE_BROWSER=1` and all six DOM and Chromium tests passed. It exercised the answer-card view, the real preview with a fake model, and the practice-to-review-book path at 1280 and 420 px.
 
-B remains partial. The domain entry still reaches `focus-points.js` and the course graph. `case-study.js` remains outside the strict gate and is used by generation and grading entry points. Add `lib/domain.js` after addressing the remaining trial diagnostics, then `lib/store.js` and the wider job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
+### Focus matching and course paths
+
+From `db157bd42`, the card difficulty vocabulary lives in the already checked `lib/card-kinds.js`. The domain and focus-points exports still share that frozen list. The focus predicate uses `courses.courseOf` without a state argument, preserving the historical course-or-folder lookup and removing its return import into `focus.js`.
+
+The strict Program grows from 19 to 21 repository JavaScript files. It checks the existing `lib/course-tree.js` implementation and the topic intake, cached matching, and card and section matching now owned by `lib/contexts/study/focus-text.js`. The latter uses the real stored-card shape and cloze stem reader. Existing focus-points callers use the same exported implementations.
+
+| Strict root | Parent files / diagnostics | Candidate files / diagnostics |
+| --- | ---: | ---: |
+| `lib/domain.js` | 74 / 2,346 | 18 / 58 |
+| `lib/focus-points.js` | 67 / 2,288 | 64 / 2,129 |
+| `lib/course-tree.js` | 1 / 47 | 1 / 0 |
+| `lib/courses.js` | 62 / 2,179 | 62 / 2,119 |
+
+The domain trial still exits 2. Its 58 diagnostics are all in `lib/domain.js` and include the missing `node:crypto` declaration. The diagnostic drop primarily comes from removing the unnecessary focus and course dependency. Course-record resolution, focus inheritance and the broader store, jobs and generation graphs remain outside the strict gate.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+    npm run lib-graph
+
+The focused checks exercise course hierarchy, legacy folders, cloze and CJK matching, public card output, generation and scheduled reviews. In a side-by-side synthetic run, all 1,393 course path, focus and difficulty results matched the parent. Changing a course row's child count to a string raises TS2322. Changing matched topics to numbers raises TS2345 at the cache write and TS2322 at the matcher return. Both mutations were checked in the strict Program with the source read replaced in memory.
+
+The uncached production host build kept six workspace dependency waves. The direct browser import allow-list and the 422 top-level module count stayed unchanged.
+
+B remains partial. `case-study.js` remains outside the strict gate and is used by generation and grading entry points. The next domain wave can now address the domain entry's own types and the real Node declaration dependency. Stage 2 covers the UI contract and allow-list work.
