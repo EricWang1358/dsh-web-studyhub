@@ -299,4 +299,16 @@ This batch grows strict coverage from 25 to 29 repository JavaScript files on it
 
 The compiler rejects a numeric source identifier returned by the real parser with TS2322 and a numeric reservation key passed to the claim set with TS2345. In-memory execution of the parent and candidate matched 556 request, refusal and claim cases. The real service regression accepts only one concurrent continuation and releases claims when starting a job fails. The Chromium preview test verifies zero model calls before submission and uses the fake model for generation after submission. The uncached production workspace remains six dependency waves, with 1,396,298 shipped JavaScript bytes versus 1,396,424 at the parent.
 
+### Store locks
+
+From `7496d0ad3`, the real `lib/store-lock.js` module enters strict core. The pinned `@types/proper-lockfile` 4.1.4 declaration describes the existing 4.1.2 runtime library. The typed acquisition returns an async release callback, the held-library context contains path keys, and the in-process queue holds promise tails. The Store constructor and restore callback share the lock module's retry type. Removing comments produces identical JavaScript for Store and its lock.
+
+The strict Program grows from 30 to 31 repository JavaScript files. The lock-only trial falls from four diagnostics to zero. The Store-rooted trial reaches the same 84 repository files and falls from 2,357 to 2,351 diagnostics, including 98 to 96 in the entry itself. Mutations at the actual lock call, held-library context, release call and retry option all fail the strict compiler.
+
+    npm run typecheck:core
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node --test tests/store-lock-timeout.test.mjs tests/store-write-queue.test.mjs tests/crash-consistency.test.mjs
+
+The checks cover ordered writes in one process, 30 writes from two real workers, lease refresh while an operation is held, release, cleanup when a process exits inside the callback, takeover of a pre-existing stale lock, and crash recovery. The uncached host build remains at six workspace dependency waves.
+
 B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.
