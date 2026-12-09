@@ -75,6 +75,8 @@ Release packaging stamps the DSH search bundle with the main release version. De
 
 The first #2516 Stage 2 batch uses [`lib/contracts/job-contract.js`](../lib/contracts/job-contract.js) for job status and type vocabulary, legacy status predicates, and stage codes and arguments. The generation UI uses the checked `ui/job-stage-code.js` reader to resolve a missing API stage code through this entry. [`lib/job-status.js`](../lib/job-status.js) owns the status predicates and input shape, and [`lib/contexts/jobs/contracts.js`](../lib/contexts/jobs/contracts.js) owns the stage input, output, and interpretation. Both source paths remain available to their existing host callers. The browser contract re-exports their named functions and types.
 
+The same browser contract exposes recorded token and cache usage and the breakdown by job stage. `lib/token-usage.js` owns the counters and formatting, and `lib/stage-usage.js` groups saved steps using those counters. Their host and Node callers keep the original paths. The task console loads its separate timing calculation with the call details.
+
 The Jobs batch retains these browser imports in the generated allow-list:
 
 | Direct import | Current reason |
