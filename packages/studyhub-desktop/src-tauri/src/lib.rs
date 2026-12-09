@@ -224,6 +224,36 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|err| format!("failed to open external URL: {err}"))
 }
 
+fn companion_file_path(path: &Path, reveal: bool) -> Result<&Path, String> {
+    let ext = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default();
+    let is_html = ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm");
+    if !path.is_absolute() || (!reveal && !is_html) {
+        return Err("invalid companion file path".to_string());
+    }
+    if !path.is_file() {
+        return Err("companion file is no longer available".to_string());
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+fn open_companion_file(app: AppHandle, path: String, reveal: bool) -> Result<(), String> {
+    let path = companion_file_path(Path::new(&path), reveal)?;
+    let opener = app.opener();
+    if reveal {
+        return opener
+            .reveal_item_in_dir(path)
+            .map_err(|err| err.to_string());
+    }
+    let url = Url::from_file_path(path).map_err(|_| "invalid companion file URL".to_string())?;
+    opener
+        .open_url(url.as_str(), None::<&str>)
+        .map_err(|err| err.to_string())
+}
+
 #[tauri::command]
 async fn desktop_check_update(app: AppHandle) -> Result<DesktopUpdateInfo, String> {
     let current_version = app.package_info().version.to_string();
@@ -452,6 +482,7 @@ pub fn run() -> Result<(), String> {
             pick_directory,
             pick_file,
             open_external,
+            open_companion_file,
             desktop_check_update,
             desktop_install_update
         ])
@@ -513,6 +544,32 @@ mod tests {
                 "expected URL to be rejected: {candidate}"
             );
         }
+    }
+
+    #[test]
+    fn companion_file_actions_require_an_existing_local_lesson_file() -> Result<(), String> {
+        let nonce = crate::sidecar::generate_token()?;
+        let dir = std::env::temp_dir().join(format!("studyhub-companion-file-{nonce}"));
+        std::fs::create_dir(&dir).map_err(|err| err.to_string())?;
+        let result = (|| {
+            let html = dir.join("伴学页 #1.HTML");
+            let json = dir.join("lesson.json");
+            for path in [&html, &json] {
+                std::fs::write(path, b"").map_err(|err| err.to_string())?;
+            }
+            let browser_file = companion_file_path(&html, false)?;
+            assert_eq!(companion_file_path(&html, true)?, browser_file);
+            let url = Url::from_file_path(browser_file).map_err(|_| "invalid file URL")?;
+            assert_eq!(url.to_file_path().map_err(|_| "invalid file path")?, html);
+            assert_eq!(companion_file_path(&json, true)?, json);
+            assert!(companion_file_path(&json, false).is_err());
+            assert!(companion_file_path(&dir.join("missing.html"), true).is_err());
+            assert!(companion_file_path(Path::new("relative.html"), false).is_err());
+            assert!(companion_file_path(&dir, true).is_err());
+            Ok(())
+        })();
+        let _ = std::fs::remove_dir_all(&dir);
+        result
     }
 
     #[test]

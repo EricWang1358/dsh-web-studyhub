@@ -38,7 +38,8 @@ function buildIndexHtml(cssFiles, hasFaviconIco) {
     '</head>',
     '<body>',
     '  <div id="root"></div>',
-    '  <script type="module" src="./desktop.js"></script>',
+    // Tauri fills this nonce and lists it in the CSP inherited by srcdoc frames.
+    '  <script id="studyhub-desktop-entry" type="module" src="./desktop.js" nonce="__TAURI_SCRIPT_NONCE__"></script>',
     '</body>',
     '</html>',
     '',
