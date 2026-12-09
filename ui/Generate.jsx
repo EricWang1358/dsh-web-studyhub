@@ -38,9 +38,9 @@ import {
   DIFFICULTIES, LANGUAGES, LEARNER_LEVELS, appendFocus, applySuggestion, autoOf, customCountOf, courseHasCaseExam, coverageStructure,
   NOTATION_CHOICES, caseEvidence, chosenOptions, customValuesOf, difficultyNote, estimateMinutes, estimateRequestOf, importDialog, kindNote, kindsOfForm, kindsPatch, learnerLevelLabel, learnerLevelNote, moreValuesOf, notationNote, roleOpenByDefault, selectionStats, summaryLine,
 } from './generate-form.js';
-import { DEFAULT_LEVEL, levelOf } from '../lib/coverage-strength.js';
-import { writesInOnePass } from '../lib/contracts/generation-contract.js';
-import { DEPTHS, depthApplies, depthOf, performanceOfDepth, presetCell } from '../lib/contexts/generation/presets.js';
+import {
+  DEFAULT_LEVEL, depthApplies, depthOf, DEPTHS, levelOf, performanceOfDepth, presetCell, writesInOnePass,
+} from '../lib/contracts/generation-contract.js';
 import { depthOffReason, matrixColumns } from './presets/copy.js';
 import { PresetPicker } from './presets/Presets.jsx';
 import { deferredView } from './deferred-view.jsx';

@@ -115,7 +115,7 @@ The strict project currently checks:
 
 The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
-The Generation UI uses [lib/contracts/generation-contract.js](../lib/contracts/generation-contract.js) for request kinds, routing and settings. It re-exports the existing implementations from generation settings and one-pass routing. The settings module still owns Desktop's concurrency cap. The request type describes the common fields, including legacy `kind: "mixed"`, an ordered `kinds` list and optional per-kind quotas.
+The Generation UI uses [lib/contracts/generation-contract.js](../lib/contracts/generation-contract.js) for request kinds, routing, coverage options, writing presets and the requirements preview. The facade re-exports the existing implementations. Generation settings still owns Desktop's concurrency cap. Coverage strength still owns density and plan limits, the preset module owns the mapping from writing depth to request performance, and generation modules owns requirement overrides and conflict detection. The request type describes the common fields, including legacy `kind: "mixed"`, an ordered `kinds` list and optional per-kind quotas.
 
 The checked form request builder in `ui/generate-form.js` prepares the payload for `generate`. The form prices its own estimate through `usage.estimate`. Exam Coach sends its calibrated request to `generate.preview`, which resolves plan and stage rules without enqueuing a job or calling a model. The host retains its existing continuation and case-paper inputs.
 
