@@ -160,6 +160,7 @@ test('web-demo/transport.js executes every action-scoped lazy boundary end-to-en
     entryNames: 'transport',
     chunkNames: 'chunks/[name]-[hash]',
     splitting: true,
+    metafile: true,
     plugins: [browserService],
     define: {
       'process.env.NODE_ENV': '"production"',
@@ -168,6 +169,9 @@ test('web-demo/transport.js executes every action-scoped lazy boundary end-to-en
     },
   });
   assert.deepEqual(built.errors, []);
+  assert.deepEqual(Object.keys(built.metafile.inputs).map(path => path.replaceAll('\\', '/'))
+    .filter(path => /(?:^|\/)(?:pipeline-trace|pipeline-tracer(?:-store)?)\.js$/.test(path)), [],
+  'the browser action graph must exclude the host trace adapter and archive');
 
   await withFakeLocalStorage({}, async () => {
     const { call } = await import(pathToFileURL(join(outdir, 'transport.js')).href);

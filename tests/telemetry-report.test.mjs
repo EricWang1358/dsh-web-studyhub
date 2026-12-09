@@ -43,6 +43,33 @@ test('report uses hand-calculated cache, JSON, cost and stage percentiles', () =
   assert.equal(result.groups.find(group => group.kind === 'course').key, courseKey);
 });
 
+test('an earlier failed publication does not hide the successful receipt of its retry', () => {
+  const publish = { jobId: 'job-a', traceId: 'job-a', stage: 'publish_gate', usage: null };
+  const result = telemetryReport({ spans: [
+    span('pub', { ...publish, status: 'failed' }),
+    span('pub', { ...publish, attemptId: 'attempt-2', status: 'executed', approvedCards: 3 }),
+    span('pub', { ...publish, attemptId: 'attempt-3', recovered: true, status: 'executed', approvedCards: 3 }),
+  ] });
+  assert.equal(result.stages.publish_gate.spans, 2);
+  assert.equal(result.cost.approvedCards, 3);
+  assert.equal(result.cost.publications, 1);
+});
+
+test('deduplicating a recovered receipt retains a missing-cost-coverage marker', () => {
+  const publish = { jobId: 'job-a', traceId: 'job-a', stage: 'publish_gate', usage: null, approvedCards: 2 };
+  const records = [
+    span('pub', { ...publish, attemptId: 'attempt-2', recovered: true, costCoverageIncomplete: true }),
+    span('pub', publish),
+    span('call', { jobId: 'job-a' }),
+  ];
+  const prices = { 'provider/model': { uncachedInputTokens: 1, cacheReadTokens: 1, cacheWriteTokens: 1, outputTokens: 1 } };
+  const result = telemetryReport({ spans: records }, prices);
+  assert.equal(result.stages.publish_gate.timedSpans, 1);
+  assert.equal(result.cost.approvedCards, 2);
+  assert.equal(result.cost.jobsWithIncompleteCostCoverage, 1);
+  assert.equal(result.cost.usdPerApprovedCard, null);
+});
+
 test('report reads month archives, counts damaged lines and deduplicates a recovered receipt', async t => {
   const root = await mkdtemp(join(tmpdir(), 'trace-report-'));
   t.after(() => rm(root, { recursive: true, force: true }));
