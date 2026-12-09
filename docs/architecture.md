@@ -520,6 +520,12 @@ const dispose = api.register({
 - Dependency calls must be declared; built-ins also declare exact operation grants. Domain handlers never receive the whole `Store`.
 - Your plugin may register its own typed DSH tools and UI contributions against these APIs. Release them through Cordis lifecycle ownership.
 
+### Practice preferences across the host boundary
+
+The Store contract in [lib/contracts/store-contract.js](../lib/contracts/store-contract.js) describes the browser-safe practice preferences and the patch passed through the host. Pages read settings from the library snapshot. Checked JavaScript builds the practice requests for Settings, the autopilot switch, repair phrases, and remembered rounds. The system context validates and writes those requests with the shared practice-settings implementation.
+
+A null remembered-round entry removes that course. A null map clears all remembered rounds. Reset restores defaults and preserves the learner’s saved repair phrases. The UI allow-list moves one entry from the implementation to the Store contract. The Store and its persistence adapters remain on the host.
+
 ### Commit across contexts
 
 - Register a read-validation participant with owned fields (`registerParticipant` on the runtime).

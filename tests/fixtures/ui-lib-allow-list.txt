@@ -32,6 +32,7 @@ lib/contexts/notes/note-links.js
 lib/contexts/study/fsrs-read.js
 lib/contexts/system/board-study-targets.js
 lib/contracts/job-contract.js
+lib/contracts/store-contract.js
 lib/converted-document.js
 lib/course-book-ai-anchor.js
 lib/course-book-ai-text.js
@@ -100,7 +101,6 @@ lib/one-pass/route.js
 lib/passage-translation.js
 lib/plain-reason.js
 lib/plan-weekly.js
-lib/practice-settings.js
 lib/question-references.js
 lib/question-voice.js
 lib/quote-locate.js

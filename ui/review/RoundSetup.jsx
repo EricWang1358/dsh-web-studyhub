@@ -4,8 +4,9 @@ import { Button, Field, Hint, IconButton, NumberInput, Popover, SegmentedControl
 import { cx } from '../components/css.js';
 import { useInjectCss } from '../shared.js';
 import { useStudy } from '../study-context.jsx';
-import { ROUND_SIZE_LIMITS, isRoundSize, resolvePracticeSettings } from '../../lib/practice-settings.js';
-import { chaptersOf, estimateRoundMinutes, estimateSlicePace, rememberPatch, roundArgs, roundChoice, roundDefaults, roundKey, sameRound } from './round-setup.js';
+import { ROUND_SIZE_LIMITS, isRoundSize, resolvePracticeSettings } from '../../lib/contracts/store-contract.js';
+import { practiceRoundDefaultWrite } from '../settings/practice-actions.js';
+import { chaptersOf, estimateRoundMinutes, estimateSlicePace, rememberRoundRequest, roundArgs, roundChoice, roundDefaults, roundKey, sameRound } from './round-setup.js';
 import PaceMeta from '../pace/PaceMeta.jsx';
 import css from './round-setup.css';
 
@@ -42,8 +43,10 @@ function Form({ data, context, chapterRefs, onStart, close }) {
   const typeSize = (value) => { setText(value); const number = Number(value); if (value.trim() !== '' && (isRoundSize(number) || number === defaults.size)) setChoice((current) => ({ ...current, size: number })); };
   // Remembering is a convenience: it runs after the round has started and a failure of it is not the learner's concern.
   const remember = () => {
-    const patch = rememberPatch(picked, context, defaults);
-    if (patch && JSON.stringify(patch.lastRounds[roundKey(context.course)] ?? null) !== JSON.stringify(saved ?? null)) call('settings.practice.set', { patch }).catch(() => {});
+    const request = rememberRoundRequest(picked, context, defaults);
+    if (!request) return;
+    const remembered = request[1].patch.lastRounds[roundKey(context.course)] ?? null;
+    if (JSON.stringify(remembered) !== JSON.stringify(saved ?? null)) call(...request).catch(() => {});
   };
   const go = async (event) => {
     event.preventDefault();
@@ -58,7 +61,7 @@ function Form({ data, context, chapterRefs, onStart, close }) {
     } catch (cause) { if (mounted.current) setError(errorMessage(cause)); }
     finally { if (mounted.current) setStarting(false); }
   };
-  const setDefault = () => act('settings.practice.set', { patch: { roundSize: picked.size } }, () => toast.success(ui('练习设置已保存')));
+  const setDefault = () => act(...practiceRoundDefaultWrite(picked.size), () => toast.success(ui('练习设置已保存')));
   const differs = !sameRound(picked, defaults);
   const [minMinutes, maxMinutes] = estimateRoundMinutes({
     size: picked.size,

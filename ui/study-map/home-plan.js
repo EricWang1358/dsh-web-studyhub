@@ -5,7 +5,7 @@ import { TERMS } from '../mastery-terms.js';
 import { joinMeta, formatDateTime } from '../format.js';
 import { JOB_TYPES, isActiveJob, isDeckJob } from '../../lib/contracts/job-contract.js';
 import { practiceArgs } from '../learning-navigation.js';
-import { freshRoundCount, resolvePracticeSettings } from '../../lib/practice-settings.js';
+import { freshRoundCount, resolvePracticeSettings } from '../../lib/contracts/store-contract.js';
 import { courseMatcher } from '../PageScope.jsx';
 import { isVerifiableMaterialSource, roundEndAlternative } from '../method-alternatives.js';
 import { readableMaterialItems } from '../document-preview/practice/open-reader-pages.js';

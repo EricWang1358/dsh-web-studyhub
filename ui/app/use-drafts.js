@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { hasUnsavedDraft } from '../draft-editor.js';
 import { browserSession, readJSON, removeKey, writeJSON } from '../storage.js';
 import { topUpArgs, topUpNotice } from '../coverage/top-up.js';
-import { freshRoundCount } from '../../lib/practice-settings.js';
+import { freshRoundCount } from '../../lib/contracts/store-contract.js';
 
 /* The draft the learner is editing, and the copy of it this window keeps in sessionStorage so a reload offers it back
    (the 有本窗口暂存的编辑 banner). The draft itself is part of the library state; this is its editing verbs. */
