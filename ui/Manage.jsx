@@ -10,7 +10,7 @@ import { cardMatchesReview, reviewedCardStatus } from "../lib/review-integrity.j
 import { aiDraftedCitedCardCount, selfCitedCardCount } from "../lib/source-provenance.js";
 import { Badge, Banner, Button, CheckboxInput, ChunkedRows, Combobox, ConfirmDialog, InlineConfirm, PageHeader, Panel, SegmentedControl, Tooltip, useToast } from "./components/index.js";
 import { suggestDeckOrder } from "./deck-order-suggest.js";
-import { partOf, partsOf } from "../lib/deck-parts.js";
+import { partOf, partsOf } from "../lib/contracts/coverage-resume.js";
 import { partLabel, partsLine } from "./deck-parts.js";
 import { formatDateTime } from './format.js';
 import { deckChoices, deckEntries } from './deck-picker-entries.js';

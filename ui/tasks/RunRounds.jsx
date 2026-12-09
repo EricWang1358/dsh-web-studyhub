@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Button } from '../components/index.js';
 import { joinMeta } from '../format.js';
 import { roundResult, roundStatusWord, roundTitle, sectionName, stateWord } from '../coverage/copy.js';
-import { roundKeys } from '../../lib/coverage-run.js';
+import { roundKeys } from '../../lib/contracts/coverage-resume.js';
 
 /* The rounds of a coverage run (lib/coverage-run.js), at the top of 轮次与批次: one row per round with its state, what it asked for and, once it has run, what it kept, how many sections it newly covered and what it cost.
    A row opens to the sections of that round, each with its coverage now. The rounds come from the job's own copy of the run (the contract's detail.run); the sections of a round are on the draft (its plan,
