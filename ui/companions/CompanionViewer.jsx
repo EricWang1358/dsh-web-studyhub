@@ -610,8 +610,19 @@ export default function CompanionViewer({ modal, onClose, inlinePractice = null 
     }
   }, [app?.session, call, hasInlineRunner, notify, onClose, slideCtx.slide, startInlineCheck]);
 
-  const copyPath = useCopyFeedback(() => state.file || '');
-  const openExternal = typeof host?.openFile === 'function' && state.file ? () => host.openFile(state.file) : null;
+  const nativeFileActions = !isPreview && typeof host?.openCompanionFile === 'function';
+  const revealPath = state.htmlFile || state.file;
+  const copyPath = useCopyFeedback(() => (nativeFileActions ? revealPath : state.file) || '');
+  const openFile = async (path, reveal) => {
+    try {
+      await host.openCompanionFile(path, { reveal });
+    } catch {
+      notify({ text: ui('无法打开伴学文件，请确认文件仍在原处。'), tone: 'error' });
+    }
+  };
+  const openExternal = nativeFileActions && state.htmlFile
+    ? () => openFile(state.htmlFile, false)
+    : (typeof host?.openFile === 'function' && state.file ? () => host.openFile(state.file) : null);
   const handleExportHtml = useCallback(() => {
     if (!state?.html || typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
     const rawBase = String(
@@ -672,8 +683,14 @@ export default function CompanionViewer({ modal, onClose, inlinePractice = null 
     ...(openExternal ? [{
       id: 'open-external',
       icon: 'external',
-      label: ui('在外部浏览器打开'),
+      label: ui('用默认浏览器打开'),
       run: openExternal,
+    }] : []),
+    ...(nativeFileActions && revealPath ? [{
+      id: 'reveal-file',
+      icon: 'external',
+      label: ui('打开文件位置'),
+      run: () => openFile(revealPath, true),
     }] : []),
   ];
 
