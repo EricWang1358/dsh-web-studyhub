@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { ARMS, compare, loadInputs } from './compare.mjs';
 import { createGoClient, MODEL, REASONING_EFFORT } from './go-client.mjs';
+import { claimResume, loadResume } from './resume.mjs';
 
 const args = parseArgs({
   options: {
@@ -15,6 +16,7 @@ const args = parseArgs({
     'max-input-tokens': { type: 'string' },
     'max-output-tokens': { type: 'string' },
     'request-cap': { type: 'string' },
+    resume: { type: 'string' },
   },
 }).values;
 
@@ -44,6 +46,18 @@ const manifest = {
   temperature: null,
   seed: null,
 };
+const limits = {
+  budgetUsd: Number(args['budget-usd']),
+  inputRate: Number(args['input-usd-per-million']),
+  outputRate: Number(args['output-usd-per-million']),
+  maxInputTokens: Number(args['max-input-tokens']),
+  maxOutputTokens: Number(args['max-output-tokens']),
+  requestCap: Number(args['request-cap']),
+};
+const checkpoint = args.resume === undefined ? undefined : await loadResume(args.resume, manifest, inputs.samples, limits);
+if (checkpoint) manifest.resumedFrom = { ...checkpoint.provenance, nextSample: checkpoint.nextSample,
+  batchAuthorChecksExcluded: checkpoint.batchAuthorChecksExcluded,
+  onePassOriginalChecksExcluded: checkpoint.onePassOriginalChecksExcluded };
 const printable = value => console.log(JSON.stringify(value, null, 2));
 if (!args.live) {
   printable({ ...manifest, status: 'dry-run', reason: 'Live requests require --live and explicit budget limits.' });
@@ -51,18 +65,14 @@ if (!args.live) {
   printable({ ...manifest, status: 'skipped', reason: 'OPENCODE_GO_API_KEY_2 is not set.' });
   process.exitCode = 2;
 } else {
-  const limits = {
-    budgetUsd: Number(args['budget-usd']),
-    inputRate: Number(args['input-usd-per-million']),
-    outputRate: Number(args['output-usd-per-million']),
-    maxInputTokens: Number(args['max-input-tokens']),
-    maxOutputTokens: Number(args['max-output-tokens']),
-    requestCap: Number(args['request-cap']),
-  };
-  const client = createGoClient({ apiKey: process.env.OPENCODE_GO_API_KEY_2.trim(), ...limits });
+  const client = createGoClient({ apiKey: process.env.OPENCODE_GO_API_KEY_2.trim(), resume: checkpoint?.resume, ...limits });
+  const release = checkpoint && await claimResume(checkpoint);
   process.once('SIGINT', client.cancel);
-  const result = await compare(inputs, { ...client, arms, onSample: id => console.error(`Completed ${id}`) })
-    .finally(() => process.off('SIGINT', client.cancel));
+  const result = await compare(inputs, { ...client, arms, initialRuns: checkpoint?.runs, onSample: id => console.error(`Completed ${id}`) })
+    .finally(async () => {
+      process.off('SIGINT', client.cancel);
+      if (release && client.receipts().attempts === checkpoint.provenance.carriedAttempts) await release();
+    });
   const usage = client.receipts();
   for (const [arm, summary] of Object.entries(result.arms)) {
     const matchedIds = new Set(summary.rows.slice(0, result.matchedSamples).map(row => row.id));

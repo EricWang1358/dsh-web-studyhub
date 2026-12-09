@@ -46,28 +46,29 @@ export async function loadInputs(subset) {
   return { samples, sources };
 }
 
-function objectOf(text, allowJsonRepair) {
-  try { return parseJson(text, { allowJsonRepair }); }
+function objectOf(text, strict = false) {
+  try { return strict ? JSON.parse(text) : parseJson(text); }
   catch { return null; }
 }
 
 const textField = (card, key) => typeof card?.[key] === 'string' && card[key].trim().length > 0;
 const optionsShape = option => textField(option, 'text') && typeof option.correct === 'boolean' && textField(option, 'explanation');
+const stagedQuizFields = ['id', 'targetId', 'topic', 'prompt', 'hint', 'explanation', 'misconception'];
 
 function authorSchema(value, onePass) {
   const cards = onePass ? value?.cards : value?.deck?.cards;
-  return Array.isArray(cards) && cards.every(card => (
-    textField(card, 'prompt') && textField(card, 'hint') && textField(card, 'explanation')
-    && Array.isArray(card.options) && card.options.length >= 3 && card.options.every(optionsShape)
-    && (onePass ? textField(card, 'quote') && textField(card, 'objective') && textField(card, 'section')
-      : textField(card, 'targetId') && card.kind === 'quiz')
-  ));
+  if (!Array.isArray(cards)) return false;
+  // The staged quiz author supplies the envelope and prose. The answer blueprint supplies kind and options.
+  if (!onePass) return Object.keys(value).length === 1 && Object.keys(value.deck).length === 2 && textField(value.deck, 'title')
+    && cards.every(card => stagedQuizFields.every(key => textField(card, key)) && Object.keys(card).length === stagedQuizFields.length);
+  return cards.every(card => ['prompt', 'hint', 'explanation', 'quote', 'objective', 'section'].every(key => textField(card, key))
+    && Array.isArray(card.options) && card.options.length >= 3 && card.options.every(optionsShape));
 }
 
 function authorCheck(text, onePass) {
   return {
-    schemaOriginalValid: authorSchema(objectOf(text, false), onePass),
-    schemaRepairedValid: authorSchema(objectOf(text, true), onePass),
+    schemaOriginalValid: authorSchema(objectOf(text, true), onePass),
+    schemaRepairedValid: authorSchema(objectOf(text), onePass),
   };
 }
 
@@ -145,7 +146,7 @@ async function onePassAttempt(sample, request, complete, seenObjectives, seenQuo
   const prepared = stageRequest(system, prompt);
   const text = await complete(prepared.system, prepared.prompt, { arm: 'one-pass', id: sample.target.id });
   const writeMs = performance.now() - started;
-  const value = objectOf(text, true);
+  const value = objectOf(text);
   const cards = Array.isArray(value?.cards) ? value.cards : [];
   const calls = [authorCheck(text, true)];
   const refused = Array.isArray(value?.cards) && !cards.length;
@@ -158,12 +159,22 @@ async function onePassAttempt(sample, request, complete, seenObjectives, seenQuo
   ];
 }
 
-export async function compare({ samples, sources }, { arms, call, signal, onSample = () => {} }) {
-  const runs = Object.fromEntries(arms.map(arm => [arm, []]));
-  const paired = !!(runs['one-pass'] || runs['one-pass-hard']);
+export function startComparison(samples, arms, previous) {
+  const runs = Object.fromEntries(arms.map(arm => [arm, [...(previous?.[arm] ?? [])]]));
   const seenObjectives = new Set(), seenQuotes = new Set();
+  for (const [index, row] of (runs['one-pass-hard'] ?? []).entries()) {
+    const { dropped } = inspectOnePass(row.cards, samples[index], seenObjectives, seenQuotes);
+    if (dropped.length) throw new Error('Saved hard-arm cards do not pass the original deterministic checks.');
+  }
+  return { runs, seenObjectives, seenQuotes };
+}
+
+export async function compare({ samples, sources }, { arms, call, signal, initialRuns, onSample = () => {} }) {
+  const { runs, seenObjectives, seenQuotes } = startComparison(samples, arms, initialRuns);
+  const paired = !!(runs['one-pass'] || runs['one-pass-hard']);
+  const start = Math.min(...Object.values(runs).map(rows => rows.length));
   let stopped = null;
-  for (const sample of samples) {
+  for (const sample of samples.slice(start)) {
     const request = { count: 1, kind: 'quiz', language: 'en', sources: [sample.source] };
     // Alternate which model arm goes first to avoid giving one arm every first request.
     const order = (runs.batch?.length ?? 0) % 2 ? ['batch', 'one-pass'] : ['one-pass', 'batch'];
