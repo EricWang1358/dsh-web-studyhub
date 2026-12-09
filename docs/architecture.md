@@ -168,12 +168,9 @@ The document reader also uses [lib/contracts/reader-passage-contract.js](../lib/
 
 ## Browser Study scheduling contract
 
-Workspace startup reads saved scheduling defaults from [the Store settings contract](../lib/contracts/store-contract.js) when opening or reconnecting a library. The scheduler preview loads with its settings panel.
+Workspace startup reads saved scheduling defaults from [the Store settings contract](../lib/contracts/store-contract.js) when opening or reconnecting a library. `fsrs-read.js` owns the settings type, defaults and limits.
 
-
-The review scheduling form uses [`lib/contracts/study-contract.js`](../lib/contracts/study-contract.js) for limits and its preview. `fsrs-read.js` owns the settings type, defaults and limits. `sm2.js` owns the calculation used by the checked `ui/settings/schedule-preview.js` caller. The initial workspace keeps its direct import of the defaults from `fsrs-read.js`. Routing that import through the preview contract caused the host build to load `ts-fsrs` in the workspace's first-load chunks.
-
-The import guard replaces the browser's direct scheduler import with the contract. The defaults path stays on the allow-list, so the number of paths is unchanged. The preview stays a local calculation. Settings saves still go through the existing host action.
+The review scheduling form uses [the Study contract](../lib/contracts/study-contract.js) for limits and its preview. `sm2.js` owns the preview calculation used by `ui/settings/schedule-preview.js`. The preview loads with the settings panel. A trial that used the preview contract during startup pulled `ts-fsrs` into the workspace's first-load chunks. Settings saves go through the existing host action.
 
 ## Runtime and UI dependencies
 
