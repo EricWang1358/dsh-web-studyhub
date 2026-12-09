@@ -53,7 +53,7 @@ The strict project currently checks:
 
 - [lib/card-kinds.js](../lib/card-kinds.js) for card kind lookup, selection predicates and public task rubric projection.
 
-The [domain trial](typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
+The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
 ## Runtime and UI dependencies
 
