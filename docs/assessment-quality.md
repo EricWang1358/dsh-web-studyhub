@@ -33,6 +33,35 @@ Rules that hold across these stages:
 - Neither normal generation nor [supplementation](supplementation.md) repairs questions automatically, reviews them a second time or writes extra questions to reach the requested count. An unreadable or incomplete review is a protocol failure, not a reason to review again.
 - If you turned on the experimental Jev review replacement (off by default), Jev may judge some candidates in place of the model review, and the draft records which ones. See [Jev](jev-experimental.md).
 
+
+### Review severity replay
+
+The [fixed fixture](../evals/assessment-quality/cases.mjs) for [#2517](https://github.com/EricWang1358/dsh-web-studyhub/issues/2517) exercises the current [review parser](../lib/assessment-quality.js) without model calls. It uses 14 hand-labeled review patterns against 10 [synthetic source topics](../evals/assessment-quality/topics.mjs) in English and Chinese. These combinations produce 280 records. The labels describe the evidence in the source, question and review, independent of the parser's answer. The patterns draw on the existing [review severity tests](../tests/generation-review-severity.test.mjs) and the [review rubric](../lib/prompt-order.js). The text is original synthetic material with no learner records, model logs or personal data.
+
+The ID `review-<topic>-<language>-<pattern>` identifies each row. Eight topics form the 224-record development split. Two whole topics form the 56-record holdout in both languages. The holdout shares review patterns with development and is available for independent spot checking. It cannot estimate performance on unfamiliar wording or real model output.
+
+Read a row's source, question and answer first, then classify the consequence. An unsupported answer, a hint that gives the answer away, an unlocated quote or unverifiable source evidence is a blocker. Prose improvements on an otherwise usable card are optional, even when the reviewer put them in `issues` or used `fail`. A punctuation complaint with an otherwise identifiable source quote is a format finding. An omitted check or malformed `issues` field is invalid and must fail closed. For disputed classifications, compare the paired cases that hold review wording fixed while changing the quote or removing its source. A short quote fails the citation evidence requirement even if its text appears in the source. The fixture's expected labels and rationales are provisional until independently checked.
+
+Run from a checkout with the project dependencies installed:
+
+    node evals/assessment-quality/replay.mjs --fixtures
+    node evals/assessment-quality/replay.mjs --details
+    node evals/assessment-quality/replay.mjs
+
+The first command recreates the anonymized specimen list from the versioned templates. No cleaning or log export is needed for these inputs. The second gives each acceptable or blocked result, the original parser findings and the gold rationale. The third summarizes both languages and both splits. A downgrade is a true blocker returned as a suggestion or format finding without any blocker. The denominator is all true blockers. Omitted findings, false blockers on valid non-blockers and invalid replies are separate counts.
+
+On baseline `b7c60e580` with Node 22.22.3 on Windows, this synthetic replay observed:
+
+| Layer | Cases | True blockers | Downgraded to suggestion | Non-blockers reported as blockers | Invalid replies accepted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development | 224 | 112 | 32 | 16 | 0 of 32 |
+| Holdout | 56 | 28 | 8 | 4 | 0 of 8 |
+| Total | 280 | 140 | 40 | 20 | 0 of 40 |
+
+In both languages, the parser downgraded 20 blockers written as polite corrections with all dimensions marked pass and 20 leaked answers presented with a concession. It blocked 20 optional improvements without a recognized suggestion cue. It treated 20 verified punctuation differences as format findings. The same complaints with a false quote, no source, or too short a quote blocked all 60 cases. These constructed rates measure replay behavior on named cases and give no estimate of model or production error rates.
+
+A still needs authorized review samples, a documented sanitization procedure for those samples and independent label adjudication. B needs three approved model versions and a budget, with unproduced or unlabelable outputs counted separately. Record the owner's choice about a stricter schema and whether to pay for one retry after measuring parse failures and costs. C applies that decision with explicit legacy-output behavior and a rollback point. D requires a separate review of the fixtures and, if the schema changes, an independent 100-case model check before deployment.
+
 ### True/false questions
 
 A **True/False** question is one statement the learner judges true or false. It is stored as a choice question with exactly two options, `true` and `false`, in a fixed order, so practice, exams and the mistakes list grade it like a single-choice question. The rules for writing one are a single constant (`TRUE_FALSE_RULE` in `lib/assessment-quality.js`), given to answer preparation, writing and the independent review:
