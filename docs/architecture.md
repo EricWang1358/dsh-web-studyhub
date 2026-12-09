@@ -129,6 +129,10 @@ The local path planner remains a direct UI dependency in [lib/generation-path.js
 
 [lib/contracts/failure-contract.js](../lib/contracts/failure-contract.js) exposes the read-only helpers used by generation failure summaries, model action reports and copied diagnostics. Generation failure codes, model error metadata and redaction still come from their original modules. The retry loop stays behind its host entry. The legacy snapshot adapter keeps its own entry to preserve the six-wave workspace load. Task timing also retains its separate import so it loads with TaskConsole.
 
+## Browser audio setup contract
+
+[lib/contracts/audio-setup-contract.js](../lib/contracts/audio-setup-contract.js) exposes the shared audio file rules, provider registry, text preflight messages and concurrency limits, and local Live Class model choices. Audio Settings, Import and Live Class use those values before starting a job. The original modules still own the values and the host reads them directly. Capture selection, language handling and installation stages keep their own entries.
+
 ## Browser Markdown reading contract
 
 The note, document and Review Book readers use [lib/contracts/markdown-contract.js](../lib/contracts/markdown-contract.js) for fences and citation marks. The document and math readers use [lib/contracts/page-footnotes-contract.js](../lib/contracts/page-footnotes-contract.js) for converted page footnotes. The document reader uses the typed slices to draw the footnote while retaining the stored text for passage selection. Host callers keep using the same parser implementations for quote matching and evidence extraction. The two browser entry points preserve the page-footnote parser's lazy loading.

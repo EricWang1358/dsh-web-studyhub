@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 88 |
+| Used by ui | 85 |
 | Used by several contexts | 81 |
-| Used by exactly one context | 139 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 112 |
+| Used by exactly one context | 141 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 113 |
 
-## Used by ui (88)
+## Used by ui (85)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -22,8 +22,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/application-messages.js`: 3 ui files; 9 other lib files
 - `lib/ask-prompt.js`: 4 ui files; contexts generation, materials
 - `lib/assist-contract.js`: 2 ui files; 1 other lib file
-- `lib/audio-formats.js`: 4 ui files; 3 other lib files
-- `lib/audio-providers.js`: 4 ui files; context audio; 3 other lib files
 - `lib/board-model.js`: 25 ui files; 15 other lib files
 - `lib/book-flip.js`: 1 ui file; 1 other lib file
 - `lib/book-settings.js`: 6 ui files; contexts generation, system; 7 other lib files
@@ -73,7 +71,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/limits.js`: 6 ui files; contexts generation, materials, study; 12 other lib files
 - `lib/live-correction-settings.js`: 1 ui file; context audio; 2 other lib files
 - `lib/live-local-install-text.js`: 1 ui file; context audio; 1 other lib file
-- `lib/live-local-models.js`: 1 ui file; context audio; 3 other lib files
 - `lib/live-loopback-install-text.js`: 1 ui file; context audio; 2 other lib files
 - `lib/mastery.js`: 3 ui files; contexts coach, courses, generation, library, study; 45 other lib files
 - `lib/material-summary.js`: 4 ui files; 2 other lib files
@@ -189,7 +186,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (139)
+## Used by exactly one context (141)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -203,6 +200,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/audio-import.js`: context audio; 4 other lib files
 - `lib/audio-job.js`: context audio; 4 other lib files
 - `lib/audio-preflight.js`: context audio; 1 other lib file
+- `lib/audio-providers.js`: context audio; 4 other lib files
 - `lib/audio-review.js`: context audio
 - `lib/audio-runtime-common.js`: context audio; 3 other lib files
 - `lib/audio-runtime-store.js`: context audio
@@ -279,6 +277,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/live-finish.js`: context audio
 - `lib/live-job.js`: context audio; 1 other lib file
 - `lib/live-local-install.js`: context audio
+- `lib/live-local-models.js`: context audio; 4 other lib files
 - `lib/live-local.js`: context audio; 1 other lib file
 - `lib/live-loopback-install.js`: context audio
 - `lib/live-loopback.js`: context audio
@@ -331,7 +330,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (112)
+## Used by none of these (other lib files, entry points, scripts and tests only) (113)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -340,6 +339,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/assistant-boundary.js`: 1 other lib file
 - `lib/audio-ffmpeg-cut.js`: 1 other lib file
 - `lib/audio-files.js`: 2 other lib files
+- `lib/audio-formats.js`: 4 other lib files
 - `lib/audio-gateway.js`: 1 other lib file
 - `lib/audio-headers.js`: 1 other lib file
 - `lib/audio-input.js`: 2 other lib files
