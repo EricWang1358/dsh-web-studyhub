@@ -1,0 +1,190 @@
+{
+  "date": "2026-12-09T08:30:08.286Z",
+  "revision": "b5cacbd8445d3b36141221c0e51d68ff7789e0ee",
+  "subset": "smoke",
+  "arms": {
+    "batch": {
+      "attempts": 1,
+      "p95WallMs": 97834.3657,
+      "usableCards": 0,
+      "metrics": {
+        "denominators": {
+          "predictedSpans": 0,
+          "eligibleTargets": 1,
+          "negativeTargets": 0,
+          "attemptedNegativeTargets": 0,
+          "originalSchemaChecks": 1,
+          "repairedSchemaChecks": 1
+        },
+        "precision": null,
+        "recall": 0,
+        "negativeRefusalRate": null,
+        "originalValidRate": 0,
+        "repairedValidRate": 0,
+        "matchedGoldCount": 0,
+        "truePositiveCount": 0
+      },
+      "modelCalls": 4,
+      "inputTokensPerUsableCard": null,
+      "outputTokensPerUsableCard": null,
+      "listUsdPerUsableCard": null,
+      "reportedUsdPerUsableCard": null
+    },
+    "one-pass": {
+      "attempts": 1,
+      "p95WallMs": 46508.124800000005,
+      "usableCards": 1,
+      "metrics": {
+        "denominators": {
+          "predictedSpans": 1,
+          "eligibleTargets": 1,
+          "negativeTargets": 0,
+          "attemptedNegativeTargets": 0,
+          "originalSchemaChecks": 1,
+          "repairedSchemaChecks": 1
+        },
+        "precision": 1,
+        "recall": 1,
+        "negativeRefusalRate": null,
+        "originalValidRate": 1,
+        "repairedValidRate": 1,
+        "matchedGoldCount": 1,
+        "truePositiveCount": 1
+      },
+      "modelCalls": 1,
+      "inputTokensPerUsableCard": 2674,
+      "outputTokensPerUsableCard": 6726,
+      "listUsdPerUsableCard": 0.00207719,
+      "reportedUsdPerUsableCard": 0
+    },
+    "one-pass-hard": {
+      "attempts": 1,
+      "p95WallMs": 46516.0372,
+      "usableCards": 1,
+      "metrics": {
+        "denominators": {
+          "predictedSpans": 1,
+          "eligibleTargets": 1,
+          "negativeTargets": 0,
+          "attemptedNegativeTargets": 0,
+          "originalSchemaChecks": 1,
+          "repairedSchemaChecks": 1
+        },
+        "precision": 1,
+        "recall": 1,
+        "negativeRefusalRate": null,
+        "originalValidRate": 1,
+        "repairedValidRate": 1,
+        "matchedGoldCount": 1,
+        "truePositiveCount": 1
+      },
+      "modelCalls": 1,
+      "inputTokensPerUsableCard": 2674,
+      "outputTokensPerUsableCard": 6726,
+      "listUsdPerUsableCard": 0.00207719,
+      "reportedUsdPerUsableCard": 0
+    }
+  },
+  "planned": [
+    "math-limit-001"
+  ],
+  "sources": [
+    {
+      "id": "math-limit",
+      "sha256": "f5b6a38543d692461dae0aef468423babdd86212370bd2b1a3e9d82eb4ca334c"
+    }
+  ],
+  "model": "hy4-flash",
+  "reasoningEffort": "high",
+  "temperature": null,
+  "seed": null,
+  "limits": {
+    "budgetUsd": 0.1,
+    "inputRate": 1,
+    "outputRate": 1,
+    "maxInputTokens": 32768,
+    "maxOutputTokens": 8192,
+    "requestCap": 6
+  },
+  "status": "measured",
+  "matchedSamples": 1,
+  "stopped": null,
+  "usage": {
+    "attempts": 5,
+    "reservedPerCallUsd": 0.04096,
+    "shadowUsd": 0.032721,
+    "unknownLiabilityUsd": 0,
+    "records": [
+      {
+        "arm": "one-pass",
+        "id": "math-limit-001",
+        "inputTokens": 2674,
+        "outputTokens": 6726,
+        "reasoningTokens": 6239,
+        "billingSource": "go",
+        "listCostUsd": 0.00207719,
+        "allowanceUsd": 0.00124631,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.0094,
+        "wallMs": 45102.699400000005,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-001",
+        "inputTokens": 678,
+        "outputTokens": 396,
+        "reasoningTokens": 304,
+        "billingSource": "go",
+        "listCostUsd": 0.00015874,
+        "allowanceUsd": 9.524e-05,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.001074,
+        "wallMs": 3539.1883000000016,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-001",
+        "inputTokens": 1954,
+        "outputTokens": 2605,
+        "reasoningTokens": 2195,
+        "billingSource": "go",
+        "listCostUsd": 0.00086879,
+        "allowanceUsd": 0.00052127,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.004559,
+        "wallMs": 17333.463600000003,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-001",
+        "inputTokens": 2985,
+        "outputTokens": 3787,
+        "reasoningTokens": 3526,
+        "billingSource": "go",
+        "listCostUsd": 0.0012731,
+        "allowanceUsd": 0.00076386,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.006772,
+        "wallMs": 25875.432799999995,
+        "finish": "stop"
+      },
+      {
+        "arm": "batch",
+        "id": "math-limit-001",
+        "inputTokens": 2791,
+        "outputTokens": 8125,
+        "reasoningTokens": 7797,
+        "billingSource": "go",
+        "listCostUsd": 0.00247849,
+        "allowanceUsd": 0.0014871,
+        "reportedCostUsd": 0,
+        "shadowUsd": 0.010916,
+        "wallMs": 49069.48439999999,
+        "finish": "stop"
+      }
+    ]
+  }
+}

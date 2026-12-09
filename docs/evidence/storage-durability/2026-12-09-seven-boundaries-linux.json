@@ -1,0 +1,54 @@
+{
+  "startedAt": "2026-12-09T08:06:37.428Z",
+  "elapsedMs": 384531,
+  "platform": "linux",
+  "node": "v22.23.2",
+  "termination": "SIGKILL",
+  "rounds": 1000,
+  "cards": 2000,
+  "stages": {
+    "after-temp-write": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "after-fsync": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "during-shard-write": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "between-shard-replaces": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "before-manifest-write": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "before-manifest-replace": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "after-manifest-replace": {
+      "attempted": 142,
+      "oldState": 0,
+      "newState": 142,
+      "failed": 0
+    }
+  },
+  "failure": null
+}

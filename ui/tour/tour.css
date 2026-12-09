@@ -177,6 +177,9 @@
       .tour-spot {
         transition: transform var(--dur-slow) var(--ease-out);
       }
+      /* The dock clips the height and moves the spotlight in the same layout.
+         Keep those updates together while the page scrolls under the fixed card. */
+      .tour-layer:has(.tour-pop--docked) .tour-spot { transition: none; }
       .tour-pop {
         transition: transform var(--dur-slow) var(--ease-out);
         animation: tour-rise 0.26s var(--ease-out) both;

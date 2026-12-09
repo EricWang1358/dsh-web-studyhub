@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -87,6 +88,48 @@ const standaloneMetaPromise = build({
   minify: true,
   define: { 'process.env.NODE_ENV': '"production"' },
   logLevel: 'silent',
+});
+
+test('host boot and workspace keep reader dependencies lazy and stay within their gzip budgets', async (t) => {
+  const { metafile, outputFiles } = await hostBuildPromise;
+  const readerPackages = ['pdfjs-dist', 'katex', '@codemirror', '@uiw/react-codemirror'];
+  const gzipBytes = new Map(outputFiles.map(file => [basename(file.path), gzipSync(file.contents, { level: 9 }).length]));
+  const boot = staticClosure(metafile, 'ui/host.jsx');
+  const workspace = staticClosure(metafile, 'ui/host/workspace.jsx');
+  const firstLoad = new Set([...boot.chunks, ...workspace.chunks]);
+  for (const [label, inputs] of [['host boot', boot.inputs], ['workspace', workspace.inputs]]) {
+    const hits = [...inputs].filter(input => readerPackages.some(pkg => input.includes('node_modules/' + pkg + '/')));
+    assert.deepEqual(hits, [], label + ' must keep PDF.js, KaTeX and CodeMirror behind dynamic imports');
+  }
+  // The December 2026 baselines are 8.3 KiB and 499.6 KiB across all static chunks.
+  for (const [label, chunks, limitKiB] of [['host boot', boot.chunks, 10], ['host boot and workspace', firstLoad, 525]]) {
+    let bytes = 0;
+    for (const chunk of chunks) {
+      assert.ok(gzipBytes.has(chunk), 'Missing shipped chunk ' + chunk);
+      bytes += gzipBytes.get(chunk);
+    }
+    t.diagnostic(label + ' uses ' + bytes + ' gzip bytes across ' + chunks.size + ' unique chunks');
+    assert.ok(bytes <= limitKiB * 1024, label + ' exceeds its ' + limitKiB + ' KiB gzip budget: ' + bytes + ' bytes');
+  }
+  const reachable = new Set(firstLoad);
+  const dynamicChunks = new Set();
+  for (const chunk of reachable) {
+    for (const edge of boot.outputs.get(chunk).imports) {
+      if (edge.external || !['import-statement', 'dynamic-import'].includes(edge.kind)) continue;
+      const target = basename(edge.path);
+      reachable.add(target);
+      if (edge.kind === 'dynamic-import') dynamicChunks.add(target);
+    }
+  }
+  for (const [entry, pkg] of [
+    ['ui/document-preview/peek/PagePeek.jsx', 'pdfjs-dist'],
+    ['ui/study-math-render.js', 'katex'],
+    ['ui/editor/MarkdownCodeEditor.jsx', '@codemirror'],
+  ]) {
+    const lazy = staticClosure(metafile, entry);
+    assert.ok(dynamicChunks.has(lazy.entryChunk), entry + ' must remain available on demand');
+    assert.ok([...lazy.inputs].some(input => input.includes('node_modules/' + pkg + '/')), entry + ' must include ' + pkg);
+  }
 });
 
 test('client.native static closure excludes DocumentViewer, katex, markdown-it, entities, and ts-fsrs', async () => {

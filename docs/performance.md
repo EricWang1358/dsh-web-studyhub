@@ -204,6 +204,17 @@ The sources page (each day group and the pinned group), the wrong book (each gro
 
 Not measured: a real library, a real DSH window, memory, and `scripts/qa/page-switch-perf.mjs` (the fixture above is the probe of these three lists). `tests/chunked-lists-browser.test.mjs` walks the same fixture and pins the behaviour; `tests/scroll-window-chunks.test.mjs` and `tests/anchor-reveal.test.mjs` pin the helpers.
 
+## Production host startup bundle (#2512-C)
+
+Run `node --test tests/bundle-heavy-deps-budget.test.mjs tests/client-bundle.test.mjs`. The guard uses the production DSH host build, follows static ES module edges from the host entry and workspace, and sums the level-9 gzip size of each individual chunk. The combined total counts shared chunks once.
+
+| Startup path | Unique chunks | Measured gzip bytes | Budget |
+| --- | ---: | ---: | ---: |
+| Host entry | 2 | 8,479 | 10 KiB |
+| Host entry and workspace | 126 | 511,642 | 525 KiB |
+
+Measured at `f59f0a396877013bb75063f2ed69a6cf510f705b` on Windows with Node 22.22.3. Both static closures exclude PDF.js, KaTeX and CodeMirror. Reachable dynamic imports still lead to PDF preview, formula rendering and the Markdown editor, whose own closures include the corresponding modules. A temporary static import of PDF.js from the workspace made the production-bundle test fail on that package input. Restoring the source returned all 11 bundle and entry checks to green.
+
 ## Switches and contracts
 
 - `STUDY_STORE_PRIVATE=1` turns the shared parsed shards off: every transaction parses private copies, as in 2.4.0. `STUDY_STORE_FREEZE=1` still deep-freezes the whole cached state for tests.
