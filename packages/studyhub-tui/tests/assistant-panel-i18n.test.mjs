@@ -271,32 +271,34 @@ describe('AssistantPanel EN/ZH i18n behavioral parity (#2289)', () => {
       page: 'review',
       assistantCardContext: { cardId: 'card-en-4', prompt: 'What is thrashing?' },
     });
+    const firstAnswer = Promise.withResolvers();
+    const plainAnswer = Promise.withResolvers();
     let callCount = 0;
     const streamHost = {
       call: async () => ({ ok: true, value: {} }),
       getLibraryRoot: () => '/tmp',
       streamComplete: async () => {
         callCount += 1;
-        if (callCount === 1) {
-          await new Promise((r) => setTimeout(r, 90));
-          return 'Thrashing occurs when paging takes more time than execution.';
-        }
+        if (callCount === 1) return firstAnswer.promise;
         if (callCount === 2) {
           throw new Error('Upstream gateway 502');
         }
-        await new Promise((r) => setTimeout(r, 90));
-        return 'Plain thrashing explanation.';
+        return plainAnswer.promise;
       },
     };
     const hStream = mountPanel({ host: streamHost, slowNoticeMs: 25 });
     t.after(hStream.cleanup);
 
-    await hStream.waitFor((s) => s.includes('AI Assistant'));
-    await submitCommand(hStream, 'what is thrashing?', 'en');
-    const busyFrame = await hStream.waitFor(
-      (s) => s.includes('Running: Generating reply') && s.includes('(taking >2s, Esc to abort)'),
-    );
-    assert.doesNotMatch(busyFrame, HAN_RE, `EN streaming busy indicator must contain zero Han chars:\n${busyFrame}`);
+    try {
+      await hStream.waitFor((s) => s.includes('AI Assistant'));
+      await submitCommand(hStream, 'what is thrashing?', 'en');
+      const busyFrame = await hStream.waitFor(
+        (s) => s.includes('Running: Generating reply') && s.includes('(taking >2s, Esc to abort)'),
+      );
+      assert.doesNotMatch(busyFrame, HAN_RE, `EN streaming busy indicator must contain zero Han chars:\n${busyFrame}`);
+    } finally {
+      firstAnswer.resolve('Thrashing occurs when paging takes more time than execution.');
+    }
     await hStream.waitFor((s) => s.includes('Thrashing occurs when paging takes more time than execution.'));
 
     await submitCommand(hStream, 'why does it happen?', 'en');
@@ -306,9 +308,13 @@ describe('AssistantPanel EN/ZH i18n behavioral parity (#2289)', () => {
     assert.doesNotMatch(errFrame, HAN_RE, `EN AI error fallback must contain zero Han chars:\n${errFrame}`);
     assert.doesNotMatch(errFrame, /[：（）]/, `EN AI error fallback must use ASCII punctuation:\n${errFrame}`);
 
-    await submitCommand(hStream, 'plain explain', 'en');
-    const plainBusyFrame = await hStream.waitFor((s) => s.includes('Running: Generating plain explanation'));
-    assert.doesNotMatch(plainBusyFrame, HAN_RE, `EN plain-explain busy label must contain zero Han chars:\n${plainBusyFrame}`);
+    try {
+      await submitCommand(hStream, 'plain explain', 'en');
+      const plainBusyFrame = await hStream.waitFor((s) => s.includes('Running: Generating plain explanation'));
+      assert.doesNotMatch(plainBusyFrame, HAN_RE, `EN plain-explain busy label must contain zero Han chars:\n${plainBusyFrame}`);
+    } finally {
+      plainAnswer.resolve('Plain thrashing explanation.');
+    }
     await hStream.waitFor((s) => s.includes('Save Plain Explanation'));
     hStream.write('n');
     await hStream.waitFor((s) => s.includes('Cancelled; unchanged.'));
