@@ -270,6 +270,14 @@ Registry defaults and validation use pause, execution and recovery vocabulary fr
 
 The runtime checks exercise definition selection, concurrent lazy resolution, scoped removal and replacement, durable workflow dispatch, cancellation and restore after interruption. All 48 eager and lazy registration cases matched the parent, including malformed definitions, asynchronous cleanup and extra metadata. In-memory mutations to the actual registry defaults, lookup, lazy publication and stored definition reject an invalid pause mode, numeric kind, unchecked loader result and incomplete registered definition. The uncached host build retains six workspace dependency waves.
 
+### Atomic Store writes
+
+From `6143b7ae`, strict core checks the file writer used by Store's shard and manifest commits. The existing implementation lives in `lib/runtime/atomic-file.js`, and `lib/atomic-json.js` still exports the same file write and retry functions for its sidecar callers. Store uses the checked writer's phase and callback options. Exclusive temp creation, fsync, closing the handle, the pre-replace hook, rename retries and temp cleanup keep their existing order. Each retry renames the same prepared file.
+
+The strict Program grows from 25 to 26 repository JavaScript files. The same Store-rooted trial above reaches 86 files / 2,424 diagnostics, compared with 85 files / 2,457 at the parent. The Store entry itself goes from 112 to 98 diagnostics. The trial rooted at `lib/atomic-json.js` goes from 81 to 61 diagnostics. The checked atomic writer has zero. The JSON policy and recovery callbacks in `atomic-json.js`, Store locks and transactions remain separate work.
+
+The type gate rejects a nonexistent temp stage and numeric paths at the real replacement hook and rename call. Ten file-write cases matched the parent byte for byte, including strings and buffers, retry, persistent denial, non-retryable failure and a pre-replace hook failure. The tests also exercise competing writes and process termination before and after manifest replacement. The uncached host still loads the workspace in six dependency waves.
+
 ### Generation request checks and start claims
 
 From `6143b7ae`, strict core checks production request validation and the claims held until a generation job starts. Both `generate` and `generate.preview` validate the request through the same preparation code. The submit path holds and releases the target claim. The request policy now gets kind and coverage vocabularies, round limits and question limits from the small request-options module. The existing settings, coverage and limits exports retain their names and values. The source-dependent check for adding material to an existing draft runs in the same order through the existing materials module.
@@ -281,7 +289,7 @@ From `6143b7ae`, strict core checks production request validation and the claims
 | `generate/operation.js` | 394 / 14,439 | 395 / 14,350 |
 | `generate/preview.js` | 395 / 14,486 | 396 / 14,397 |
 
-The strict gate grows from 25 to 29 repository JavaScript files. The full operation and preview still need work on their assembled request and state types. The narrower request graph reaches neither coverage planning nor settings normalization.
+This batch grows strict coverage from 25 to 29 repository JavaScript files on its original parent. It reaches 30 with the parallel atomic Store writer batch. The full operation and preview still need work on their assembled request and state types. The narrower request graph reaches neither coverage planning nor settings normalization.
 
     npm run typecheck:core
     npm run typecheck
