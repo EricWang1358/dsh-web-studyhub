@@ -365,4 +365,24 @@ Strict core grows from 35 to 37 repository JavaScript files with zero diagnostic
 
 Type mutations at the actual allocation sites reject an unsupported reason, a numeric evidence source identifier, a string budget and a string capacity. A seeded 750-case comparison against the previous allocator preserves quota outputs, evidence assignments, and additional point fields. The real service preview creates no job or model call and its quota matches the saved one-pass run. Existing fake-model tests exercise staged planning and interrupted supplements. The uncached host retains six workspace dependency waves. Boot gzip changes from 8,602 to 8,609 bytes and the combined boot and workspace closure from 506,627 to 506,645 bytes.
 
+### Restore-point scanning, retention and shard protection
+
+From `ea29213b`, strict core checks the complete `lib/contexts/library/restore-points.js` module. The actual daily commit, listing, restore lookup and garbage collector all use it. String shard names are narrowed from parsed JSON before they enter the protected, pending-release and released sets. Scan results distinguish absent, unreadable, corrupt and valid files. A corrupt or unreadable scan still prevents collection until storage is readable, whereas a missing directory permits it.
+
+| Standalone root | Repository JS files | Diagnostics before / after |
+| --- | ---: | ---: |
+| `lib/contexts/library/restore-points.js` | 6 | 32 / 0 |
+| `lib/runtime/store-restore.js` | 7 | 75 / 43 |
+| `lib/store.js` | 86 | 2,285 / 2,253 |
+
+Strict core grows from 37 to 38 repository JavaScript files with zero diagnostics. The remaining restore diagnostics are in the orchestration itself, including its Store callbacks and assembled state.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/runtime/store-restore.js
+    node --test tests/restore-points.test.mjs tests/store-corrupt-restore.test.mjs tests/restore-sidecar-safety.test.mjs tests/crash-consistency.test.mjs
+
+Mutations in the actual reader, protection and write paths reject non-UTF-8 input, a numeric shard key, a shard map instead of a manifest, and a non-boolean newline option. Existing Store tests exercise fail-closed collection, corrupt manifest and shard quarantine, legacy sidecar restore, and real process crashes. A restore with a historical BOM and malformed summary matches the parent and preserves the point's bytes. Changing the scanner to coerce string figures fails that regression. The uncached host emits byte-identical browser assets and retains six workspace dependency waves.
+
 B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.

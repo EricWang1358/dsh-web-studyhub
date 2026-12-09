@@ -254,6 +254,24 @@ test('#892: deleting a deck today and restoring to yesterday recovers all end-of
   assert.equal(yesterday.summary.attempts, 2);
   assert.ok(yesterday.extraBytes > 0, 'reports extra bytes held by the deleted deck shard + manifest');
 
+  // Earlier point files could have missing or malformed summary fields. The summary
+  // is display data. The manifest and the actual shards still drive the restore.
+  const pointPath = join(root, 'restore-points', '2026-11-16.json');
+  const originalPoint = JSON.parse(await readFile(pointPath, 'utf8'));
+  const legacyPoint = '\uFEFF' + JSON.stringify({
+    ...originalPoint,
+    summary: { revision: '50', sources: -1, decks: null, cards: '700', attempts: 0 },
+  });
+  await writeFile(pointPath, legacyPoint, 'utf8');
+  const legacyListing = await service.call('library.restorePoints.list');
+  assert.deepEqual(legacyListing.points[0].summary, {
+    revision: originalPoint.manifest.revision,
+    courses: list.points[0].summary.courses,
+    sources: list.points[0].summary.sources,
+    decks: 2, cards: 0, attempts: 0,
+  });
+  assert.equal(await readFile(pointPath, 'utf8'), legacyPoint);
+
   // Restore to yesterday (`2026-11-16`).
   const restored = await service.call('library.restorePoints.restore', { id: '2026-11-16' });
   assert.equal(restored.id, '2026-11-16');
