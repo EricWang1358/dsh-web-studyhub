@@ -1,0 +1,26 @@
+diff --git a/ui/Manage.jsx b/ui/Manage.jsx
+index 0390971..442123e 100644
+--- a/ui/Manage.jsx
++++ b/ui/Manage.jsx
+@@ -21,0 +22,18 @@ import { deckCourseOf } from './deck-course.js';
++function ComparisonPages({ items, render }) {
++  const count = Math.max(1, Math.ceil(items.length / 120));
++  const [index, setIndex] = useState(0);
++  const page = Math.min(index, count - 1);
++  const show = (target) => {
++    if (target >= 0 && target < count && target !== page) setIndex(target);
++  };
++  return <>
++    {count > 1 && <nav aria-label="Question pages" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
++      <Button size="sm" variant="secondary" data-qa-manage-page="previous" aria-disabled={page === 0} onClick={() => show(page - 1)}>{ui("上一页")}</Button>
++      <Button size="sm" variant="secondary" data-qa-manage-page="next" aria-disabled={page === count - 1} onClick={() => show(page + 1)}>{ui("下一页")}</Button>
++      <Button size="sm" variant="secondary" data-qa-manage-page="last" aria-disabled={page === count - 1} onClick={() => show(count - 1)}>Last page</Button>
++      <span role="status" data-qa-manage-page-number={page + 1}>{uiFormat("第 {0} 页", [page + 1])} / {count}</span>
++    </nav>}
++    {items.slice(page * 120, (page + 1) * 120).map(render)}
++  </>;
++}
++
+@@ -293 +311 @@ export default function Manage({
+-        <ChunkedRows key={JSON.stringify([managedDeck.id, query, cardFilter, showing])} items={filteredCards} render={(card) => {
++        <ComparisonPages key={JSON.stringify([managedDeck.id, query, cardFilter, showing])} items={filteredCards} render={(card) => {

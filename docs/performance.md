@@ -296,6 +296,33 @@ Both builds found the final card through the same exact search, persisted pause 
 
 The comparison supports fixed pages as a bounded option for repeated deep browsing. Keep the current default while measuring how often that path occurs. A product trial should first verify page position and focus restoration with variable row heights, touch and screen readers. A scrolling window would also need height measurements for variable Markdown rows and a tested keyboard focus policy. Neither design addresses the cost of building the full host snapshot.
 
+For a detached replay, set `$repo` to a checkout containing the baseline Git object, `$modules` to an existing dependency directory matching its lockfile and `$patch` to the absolute path of the [pagination patch](evidence/2511-manage-fixed-pages.patch). In PowerShell 7, create a fresh scratch source tree and build the original preview.
+
+```powershell
+$scratch = New-Item -ItemType Directory (Join-Path $env:TEMP ("studyhub-manage-" + [guid]::NewGuid()))
+$archive = Join-Path $scratch.FullName 'source.tar'
+git -C $repo archive -o $archive 95aeb688454aa64946393f0a9fda668ed5580a2b
+$source = New-Item -ItemType Directory (Join-Path $scratch.FullName 'source')
+tar.exe -xf $archive -C $source.FullName
+New-Item -ItemType Junction (Join-Path $source.FullName 'node_modules') -Target $modules
+Set-Location $source.FullName
+$env:STUDY_BUILD_CACHE = '0'
+$env:STUDY_QA_REQUIRE_BROWSER = '1'
+node --input-type=module -e 'import {buildPreview} from "./scripts/build.mjs"; await buildPreview({production:true});'
+node --import ./scripts/qa/test-preload.mjs scripts/qa/perf-browser.mjs --manage-only --manage-depth --seed 600 --lang en --theme light --width 1440 --out (Join-Path $scratch.FullName 'append-results')
+```
+
+The stock probe drives the append sentinel and clears its results directory on startup, so use a fresh output subdirectory. To check fixed pages, apply the patch in that same scratch tree, rebuild and launch the fake-model preview with a separate, matching synthetic library.
+
+```powershell
+git apply --unidiff-zero --check $patch
+git apply --unidiff-zero $patch
+node --input-type=module -e 'import {buildPreview} from "./scripts/build.mjs"; await buildPreview({production:true});'
+node --import ./scripts/qa/test-preload.mjs --input-type=module -e 'import {join} from "node:path"; import {seedLibrary} from "./scripts/qa/perf-seed.mjs"; import {createPreviewServer} from "./scripts/preview-server.mjs"; import {createFakeModel} from "./scripts/fake-model.mjs"; const home = process.argv[1], libraryRoot = join(home, "library"); await seedLibrary(libraryRoot,{sources:600,decks:1,cards:10000}); const server = await createPreviewServer({home,libraryRoot,port:0,model:createFakeModel({latencyMs:0})}); console.log(server.url);' (Join-Path $scratch.FullName 'paged')
+```
+
+Open Manage in English and measure DOM size at pages 1, 10, 25, 50 and 84. Use Next for sequential traversal. Then return to page 1 and use Last for the direct jump. Check that Tab moves from the focused pager into the current page, then search for the last card, pause and resume it, and open the deck editor and Practice. The paired timings above use browser automation on both variants, so manual timings depend on the observer.
+
 ## Production host startup bundle (#2512-C)
 
 Run `node --test tests/bundle-heavy-deps-budget.test.mjs tests/client-bundle.test.mjs`. The guard uses the production DSH host build, follows static ES module edges from the host entry and workspace, and sums the level-9 gzip size of each individual chunk. The combined total counts shared chunks once.
