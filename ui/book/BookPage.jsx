@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, getUiLanguage, ui, uiFormat } from '../i18n.js';
-import { Button, Dialog, EmptyState, ErrorState, LoadingState } from '../components/index.js';
+import { Dialog, ErrorState, LoadingState } from '../components/index.js';
 import { deferredView } from '../deferred-view.jsx';
 import { usePersistentState, readText, removeKey } from '../storage.js';
 import { useStudy } from '../study-context.jsx';
@@ -10,10 +10,10 @@ import { openCompanionTarget } from '../companions/companion-ref.js';
 import { useRescueExperiments } from '../companions/use-rescue-experiments.js';
 import { useInjectCss } from '../shared.js';
 import { useNarrow } from '../use-narrow.js';
-import ModelSetupGate from '../ModelSetupGate.jsx';
 import { modelReadiness } from '../generation-status.js';
 import { BOOK_BUILD_KIND, runningBuild } from '../outline/model.js';
-import { bookCostTipText, writingText } from '../outline/words.js';
+import BookStart from './BookStart.jsx';
+import { bookBuildOutcome } from './first-read.js';
 import { ReadingBlock } from '../reading-settings/ReadingSettings.jsx';
 import BookHeader from './BookHeader.jsx';
 import BookBar from './BookBar.jsx';
@@ -83,7 +83,7 @@ export function handleBookFindShortcut(event, { view, ready, inOverlay, onOpen }
 
 /** data: the snapshot; onBack() (the 总纲); onPractice(scope, { resume, place }); onOpenSource(sourceId, quote); onCreate() (出题); onOpenTask(jobId);
     onExamRun(run): enters a mock exam started here (M7); onCourseSettings(courseId); theme: 'light' | 'dark' (the editor's); holdLeave(ask): the app's leave gate, held while the editor has unsaved text. */
-export default function BookPage({ data, onBack, backLabel = '', onReturnBack = null, onPractice, inlinePractice = null, onOpenSource, onCreate, onCreateFromPoint, onOpenTask, onExamRun, onCourseSettings, onBuildIndex, theme, holdLeave, paragraphIndex = null, searchQuery = '' }) {
+export default function BookPage({ data, onBack, onHome, onAddMaterial, backLabel = '', onReturnBack = null, onPractice, inlinePractice = null, onOpenSource, onCreate, onCreateFromPoint, onOpenTask, onExamRun, onCourseSettings, onBuildIndex, theme, holdLeave, paragraphIndex = null, searchQuery = '' }) {
   useInjectCss(css, 'study-book');
   useInjectCss(aiCss, 'study-book-ai');
   const { call, act, busy, notify, openModal, openSettings, host } = useStudy();
@@ -97,7 +97,8 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const [dialog, setDialog] = useState(null), [todayOpen, setTodayOpen] = useState(false), [structure, setStructure] = useState(null);
   const [dirty, setDirty] = useState(false), [leaving, setLeaving] = useState(null);
   const place = useRef(null);
-  const { book, error, setBook, reload } = useBookData({ call, course, paused: view === 'edit', onReplaced: () => place.current?.hold() });
+  const outcome = bookBuildOutcome(data?.jobs, course);
+  const { book, error, setBook, reload } = useBookData({ call, course, outcome: outcome && `${outcome.jobId}:${outcome.status}`, paused: view === 'edit', onReplaced: () => place.current?.hold() });
   const rows = useMemo(() => (book?.status === 'ok' ? bookRows(book.nodes) : []), [book]);
   const toc = useMemo(() => tocEntries(book), [book]);
   // The 速查表 (#710 S5) is offered in 更多 and in the export only when the book has cards, templates, comparisons or formulas to put on it.
@@ -326,12 +327,18 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const parts = bookParts(courseRecord), offerCheat = hasCheat && showsPart(parts, 'cheatSheet');
   const dateHint = book?.status === 'ok' && book.notes ? crunchDateHint(courseRecord?.exam, crunchWindow(data?.settings?.book)) : null;
   const writing = runningBuild(data?.jobs, course, BOOK_BUILD_KIND);
-  const rebuild = useBookRebuild({ call, course, notify, setBook, reload }), building = !!(writing || runningBuild(data?.jobs, course));
+  const organising = runningBuild(data?.jobs, course);
+  const rebuild = useBookRebuild({ call, course, notify, setBook, reload }), building = !!(writing || organising);
   const cardPass = useCardPass({ call, course, book, building });
   const header = <BookHeader data={data} course={course} courseName={courseName} book={book} writing={writing} switched={switched} onOpenTask={onOpenTask} onUndoRebuild={building || unsaved ? undefined : rebuild.undo}
     onUpdate={book?.sample ? undefined : modelReadiness(data).ready ? () => startBookBuild({ act, course, notify }) : onBack}
     backLabel={backLabel} onBack={onReturnBack ? () => guard(onReturnBack) : onBack} onCourse={next => guard(() => act('focus.set', { course: next }))} />;
   const step = steps[where.current] ?? null;
+  const sample = !building ? book?.sample : null;
+  const sampleCoverage = bookCoverage(data?.settings?.book);
+  const readSample = hid => where.goTo(hid, { focus: true });
+  const readHandlers = sample ? { ...handlers, sampleNext: { sample, coverage: sampleCoverage, off: !model.ready, lock: busy,
+    onAcceptSample: () => startBookBuild({ act, course, notify, extra: { sample: 'confirm', coverage: sampleCoverage, language: sample.language ?? book.language } }), onOpen: readSample } } : handlers;
   // 改名 / 移动到… / 删除这个知识点… act on the point being read; a delete goes to the point after it (or before it, at the end) once it is gone.
   const structureAt = where.current;
   const openStructure = useCallback(entry => {
@@ -375,23 +382,12 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   if (!book) return <section className="page book-page" ref={pageRef}>{header}<LoadingState label={ui('正在打开复习全书…')} /></section>;
   // A rebuilt outline that would move the learner's own text: nothing moved yet, the list comes first (#461).
   if (book.status === 'rebuild-pending') return <section className="page book-page" ref={pageRef}>{header}<BookRebuildPreview moves={book.moves} onApply={rebuild.apply} onDiscard={rebuild.discard} building={building} /></section>;
-  if (book.status !== 'ok') return <section className="page book-page" ref={pageRef}>{header}<EmptyState icon="book" title={ui('这门课还没有总纲')}
-    description={ui('复习全书按总纲的知识点排，先在总纲页生成总纲。')} primary={{ label: ui('回到总纲'), icon: 'arrow-left', onClick: onBack }} /></section>;
-  if (!book.notes) {
-    const model = modelReadiness(data);
-    const writeBook = () => startBookBuild({ act, course, notify });
-    return (
-      <section className="page book-page" ref={pageRef}>
-        {header}
-        {writing ? <p className="book-writing" role="status"><LoadingState inline label={writingText(writing)} />
-          {onOpenTask && <Button iconEnd="arrow-right" variant="link" size="sm" onClick={() => onOpenTask(writing.jobId)}>{ui('看进度')}</Button>}</p>
-          : <EmptyState icon="book" title={ui('还没有复习全书')} description={`${ui('「生成复习全书」给每个知识点写讲解；写好后在这里读，点题目链接就去练。')} ${bookCostTipText()}`}
-            primary={{ label: ui('生成复习全书'), icon: 'book', onClick: writeBook, disabled: !model.ready }}
-            secondary={onBack ? { label: ui('回到总纲'), icon: 'arrow-left', onClick: onBack } : undefined} />}
-        <ModelSetupGate variant="compact" feature="reviewBook" model={model} />
-      </section>
-    );
-  }
+  if (book.status !== 'ok' || !book.notes) return (
+    <section className="page book-page" ref={pageRef}>{header}
+      <BookStart data={data} course={course} writing={writing} organising={organising} outcome={outcome}
+        onHome={onHome} onAddMaterial={onAddMaterial} onOutline={onBack} onOpenTask={onOpenTask} onStarted={reload} />
+    </section>
+  );
   // The selection toolbar and the 问 AI panel (a new selection or title is a new panel, its box empty).
   const askPanel = <BookAskLayer ai={ai} rows={rows} book={book} course={course} model={modelReadiness(data)} pageRef={pageRef} />;
   const over = pages !== null && pageLimit && pages > pageLimit;
@@ -431,10 +427,8 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
         hid={step?.hid ?? null} tocOpen={tocOpen}
         onToc={() => (narrow ? setTocOver(value => !value) : setTocWide(!tocWide))} onPrev={where.current > 0 ? () => where.go(-1) : null}
         onNext={where.current < steps.length - 1 ? () => where.go(1) : null} more={menu} notice={notice} />
-      {/* The sample waits for the learner (#710): its points lead to their headings; 生成其余 / 重做样例 start the build like the 总纲's buttons. */}
-      {book.sample && !building && <BookSample sample={book.sample} coverage={bookCoverage(data?.settings?.book)} off={!modelReadiness(data).ready}
-        onRest={() => startBookBuild({ act, course, notify, extra: { sample: 'confirm' } })} onRedo={() => startBookBuild({ act, course, notify })}
-        onOpen={point => (point.hid ? where.goTo(point.hid) : undefined)} />}
+      {sample && <BookSample sample={sample} coverage={sampleCoverage} off={busy || !model.ready} inBook
+        onRedo={() => startBookBuild({ act, course, notify })} onOpen={readSample} />}
       <PlanSection plan={period.answer} course={course} windowDays={crunchWindow(data?.settings?.book)} open={planOpen} onToggle={setPlanOpen} onRefresh={period.refresh}
         onExamDate={courseRecord?.id && onCourseSettings ? () => onCourseSettings(courseRecord.id) : null} onToday={plan.day ? () => setTodayOpen(value => !value) : null} todayOpen={todayOpen}
         onRead={point => { if (period.answer?.schedule?.today?.mode === 'review') { openView('flip'); return; } where.goTo(point.id); }}
@@ -451,8 +445,8 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
         {tocOpen && <BookToc entries={toc} here={where.here} onGo={where.goTo} narrow={narrow} onClose={closeToc} returnRef={tocRef} coverage={book.coverage ?? null} book={book} query={findQuery} onQuery={onFindQuery} onFound={onFound} searchRef={tocSearchRef} showWeakLens={inlinePracticeOn} weakPoints={inlinePracticeOn ? wholeBookPoints : null} pointGaps={book.pointGaps ?? null} lens={tocLens} onLens={setTocLens} />}
         <ReadingBlock className="book-read" measure>
           <AiFoldContext.Provider value={aiFold}><BookAiContext.Provider value={ai.lines}><BookAskContext.Provider value={askState}><BookReadContext.Provider value={reading}>
-            {reading.mode === 'step' ? <BookStep steps={steps} at={where.stepAt} onGo={index => where.go(index - where.stepAt)} course={course} handlers={handlers} />
-              : chapters.map(chapter => <BookChapter key={chapter.hid} node={chapter} open={where.open.has(chapter.hid)} course={course} handlers={handlers}
+            {reading.mode === 'step' ? <BookStep steps={steps} at={where.stepAt} onGo={index => where.go(index - where.stepAt)} course={course} handlers={readHandlers} />
+              : chapters.map(chapter => <BookChapter key={chapter.hid} node={chapter} open={where.open.has(chapter.hid)} course={course} handlers={readHandlers}
                 onToggle={value => where.toggleChapter(chapter.hid, value)} />)}
           </BookReadContext.Provider></BookAskContext.Provider></BookAiContext.Provider></AiFoldContext.Provider>
         </ReadingBlock>

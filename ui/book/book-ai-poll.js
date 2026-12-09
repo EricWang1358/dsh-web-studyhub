@@ -6,6 +6,9 @@ export const BOOK_AI_POLL_INTERVAL_MS = 1500;
 export const MAX_CONCURRENT_POLLS = 4;
 export const MAX_CONSECUTIVE_POLL_FAILURES = 5;
 
+// The writing line reads the public job status; the explanation panel also sees paused states from its scoped job.
+export const isBookAiPending = status => isActiveJob({ status }) || status === 'paused' || status === 'pausing';
+
 const DEFAULT_FALLBACK_ERROR = '没有写成。';
 const SKIPPED = Object.freeze({ failed: false, retryableFailure: false, degraded: false, succeeded: false, polled: false });
 
@@ -43,7 +46,7 @@ function resolveErrorText(error, formatError, fallbackError) {
 
 function resolveJobOutcome(job, formatError, fallbackError) {
   const status = job?.status ?? job?.contract?.status;
-  if (!status || isActiveJob({ status })) return { action: 'keep' };
+  if (!status || isBookAiPending(status)) return { action: 'keep' };
   if (status === JOB_STATUS.CANCELLED) return { action: 'remove' };
   if (status === JOB_STATUS.FAILED || status === JOB_STATUS.INTERRUPTED) {
     const raw = job?.error?.message || job?.contract?.error?.message;

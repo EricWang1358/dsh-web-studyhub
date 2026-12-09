@@ -9,7 +9,7 @@ import { useLiveEffect } from '../use-async.js';
 const QUIET = 2000;
 
 /** -> { book, error, setBook(next), reload() }. onReplaced(next): the book read again on return (the page keeps the heading being read where it is). */
-export function useBookData({ call, course, paused, onReplaced }) {
+export function useBookData({ call, course, outcome, paused, onReplaced }) {
   const [state, setState] = useState({ book: null, error: null, ticket: 0 });
   const latest = useRef({});
   useLiveEffect(isLive => {
@@ -17,7 +17,7 @@ export function useBookData({ call, course, paused, onReplaced }) {
       if (isLive() && !(book?.status === 'rebuild-pending' && latest.current.paused)) setState(current => ({ ...current, book, error: null }));
     },
       error => { if (isLive()) setState(current => ({ ...current, error })); });
-  }, [call, course, state.ticket]);
+  }, [call, course, state.ticket, outcome]);
   const setBook = useCallback(next => setState(current => ({ ...current, book: next })), []);
   const reload = useCallback(() => setState(current => ({ ...current, ticket: current.ticket + 1 })), []);
   latest.current = { paused, onReplaced, revision: state.book?.revision };

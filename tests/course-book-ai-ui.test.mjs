@@ -214,8 +214,8 @@ test('问 AI: a quiet button at a point\'s title; the panel has one box, the fiv
   const over = render(h(ui.BookAsk, { target: { heading: 'h2', words: 'records each decision', anchor: null }, model: { ready: true }, onWrite: noop, onSend: noop, onClose: noop }));
   assert.match(over, /data-book-ask-panel="selection"/);
   assert.match(textOf(over), /「records each decision」/, 'the words it is about, on top');
-  assert.match(over, /data-book-ask="write"(?![^>]*disabled)/, 'over selected words an empty box is 弄懂: 写进 is on');
-  assert.match(over, /placeholder="想让它怎么讲？留空就是弄懂这几句"/);
+  assert.match(over, /disabled=""[^>]*data-book-ask="write"/, 'the explicit writing form waits for an instruction');
+  assert.match(over, /placeholder="想围绕这几句写点什么？"/);
 });
 
 test('without a model: the gate for 写进这个知识点 only; 发给主会话 and the box still work', () => {
@@ -325,7 +325,7 @@ test('the selection toolbar listens to selectionchange, strips .md-cite marks, r
         assert.equal(mounted.text(explainBtn), '弄懂');
 
         await mounted.act(() => { click(explainBtn); });
-        assert.deepEqual(explained, [{ heading: 'h2', words: 'The architect records each decision' }], 'clicking 弄懂 forwards the selection with .md-cite digits stripped');
+        assert.deepEqual(explained, [{ heading: 'h2', words: 'The architect records each decision', range: fakeRange }], 'clicking 弄懂 forwards the selection and its anchor with .md-cite digits stripped');
         assert.equal(mounted.find(n => n.props?.role === 'toolbar'), null, 'toolbar closes after triggering explain');
       } finally {
         mounted.unmount();

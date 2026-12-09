@@ -14,7 +14,7 @@ export default function BookHeader({ data, course, courseName, book, writing, sw
   const name = courses.length > 1 ? <Tooltip layer content={ui('会切换整个应用的当前课程')} anchorClassName="book-header__course">
     <CourseSwitch data={data} onFocus={next => onCourse(next.course)}>{courseName}</CourseSwitch></Tooltip> : courseName;
   return (
-    <PageHeader compact className="book-header" data-tour="book-head" back={{ label: backLabel || ui('回到总纲'), onClick: onBack }} title={<>{ui('复习全书')}<span className="book-header__dot" aria-hidden="true"> · </span>{name}</>}
+    <PageHeader compact className="book-header" data-tour="book-head" back={{ label: backLabel || ui('回到总纲'), onClick: onBack }} title={<>{ui('复习全书')}{course !== null && <><span className="book-header__dot" aria-hidden="true"> · </span>{name}</>}</>}
       titleProps={{ tabIndex: -1, 'data-context-heading': true }}>
       {writing && book?.status === 'ok' && book.notes && <p className="book-header__status" role="status">{ui('正在更新复习全书…')}
         {onOpenTask && <Button iconEnd="arrow-right" variant="link" size="sm" onClick={() => onOpenTask(writing.jobId)}>{ui('看进度')}</Button>}</p>}

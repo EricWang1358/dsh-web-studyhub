@@ -193,7 +193,7 @@ test('English: the receipts and the language sentence are English', async () => 
     assert.equal(notices[0].title, 'Your typed text is kept');
     assert.equal(notices[0].text, 'Copied: paste it where it fits');
     assert.equal(notices[0].action.label, 'Go to the main chat');
-    assert.equal(m.handOffTip('写进这个知识点，或发给主会话'), 'Write into this point, or send it to the main chat. Only fills the main chat’s input box and you press send; without a main chat it is copied to the clipboard.');
+    assert.equal(m.handOffTip('询问本节、写一段，或发给主会话'), 'Ask about this section, write a paragraph, or send to the main chat. Only fills the main chat’s input box and you press send; without a main chat it is copied to the clipboard.');
   } finally { m.setUiLanguage('zh'); }
 });
 
@@ -266,7 +266,7 @@ test('the full-text card: the message once, in a box: the learner\'s sentence, t
 });
 test('the Tooltip: a place\'s `what` without a sentence end gets one before the fixed rule; one that has it is left alone', () => {
   m.setUiLanguage('zh');
-  assert.equal(m.handOffTip('写进这个知识点，或发给主会话'), `写进这个知识点，或发给主会话。${m.HAND_OFF_RULE}`);
+  assert.equal(m.handOffTip('询问本节、写一段，或发给主会话'), `询问本节、写一段，或发给主会话。${m.HAND_OFF_RULE}`);
   assert.equal(m.handOffTip('写进这个知识点。'), `写进这个知识点。${m.HAND_OFF_RULE}`);
   assert.equal(m.handOffTip('要换个讲法？'), `要换个讲法？${m.HAND_OFF_RULE}`);
   assert.equal(m.handOffTip(), m.HAND_OFF_RULE);

@@ -120,6 +120,33 @@ test('弄懂: one visible Job, one call over the point\'s materials; a NEW block
   assert.equal(w.jobs().at(-1).contract.title, '复习全书 · 弄懂 · What architects do');
 });
 
+test('a temporary explanation checks its sources, leaves the book alone and can be saved once alongside concurrent edits', async t => {
+  const w = await world(t), file = w.point.files.mine, before = await w.open();
+  const { started, job } = await w.finish({ mode: 'explain', words: 'writes each decision down', preview: true });
+  assert.equal(job.status, 'complete');
+  const explanation = options => w.service.call('generation.courseBook.explanation', { jobId: started.jobId, ...options });
+  const answer = await explanation();
+  assert.equal(answer.status, 'complete');
+  assert.match(answer.body, /Answer 1 on writes each decision down/);
+  assert.match(answer.body, /资料原文/);
+  assert.doesNotMatch(answer.body, /in no material/);
+  assert.doesNotMatch(JSON.stringify(w.jobs().at(-1).contract), /Answer 1 on/, 'the job record cannot archive the answer');
+  const whileReading = await w.open();
+  assert.deepEqual(whileReading.files, before.files);
+  assert.equal(whileReading.revision, before.revision);
+
+  await w.service.call('course.book.save', { file, text: 'My concurrent note.', version: before.files[file].version });
+  assert.deepEqual(await Promise.all([explanation({ save: true }), explanation({ save: true })]), [{ status: 'saved' }, { status: 'saved' }]);
+  const after = await w.open();
+  assert.equal(w.fake.calls.length, 1, 'reading and saving finish with the original answer');
+  assert.equal(after.files[file].version, before.files[file].version + 2, 'only the editor change and a single append');
+  assert.match(mineOf(after), /^My concurrent note\./);
+  assert.deepEqual(aiBlocks(mineOf(after)).map(({ id, body, state }) => ({ id, body, state })), [
+    { id: started.blockId, body: answer.body, state: 'kept' },
+  ]);
+  assert.ok(after.history[file] >= 2);
+});
+
 test('an instruction, 加一段 under a heading, a follow-up under its block, 重新生成, 保留 and 删除', async t => {
   const w = await world(t);
   const first = await w.finish({ mode: 'write', words: 'writes each decision down', instruction: '加个例子' });
@@ -185,12 +212,13 @@ test('refusals cost nothing; a provider failure fails the Job with nothing writt
   const held = { at: 1, gate: gate() };
   t.after(() => held.gate.release());
   const s = await world(t, aiModel({ held }));
-  const run = await s.explain({ mode: 'explain', words: 'writes each decision down' });
+  const run = await s.explain({ mode: 'explain', words: 'writes each decision down', preview: true });
   await until(() => s.fake.calls.length === 1, 'the call');
   await s.service.call('job.control', { jobId: run.jobId, action: 'cancel' });
   held.gate.release();
   assert.equal((await settleJob(s.service, run.jobId)).status, 'cancelled');
   assert.equal(aiBlocks(mineOf(await s.open())).length, 0, 'a stop writes nothing');
+  assert.deepEqual(await s.service.call('generation.courseBook.explanation', { jobId: run.jobId, save: true }), { status: 'cancelled' });
 });
 
 test('an editor save of the own file that met a new block carries the block into the learner\'s text: both kept, no suggestion', async t => {

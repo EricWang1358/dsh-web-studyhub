@@ -9,6 +9,7 @@ import BookSuggestion from './BookSuggestion.jsx';
 import BookAiBlock from './BookAiBlock.jsx';
 import BookAiLine from './BookAiLine.jsx';
 import PointToolbar from './PointToolbar.jsx';
+import { BookSampleNext } from './BookSample.jsx';
 import RetellPanel from '../review/RetellPanel.jsx';
 import PointLayer from './PointLayer.jsx';
 import PointText from './PointText.jsx';
@@ -124,6 +125,7 @@ export default function PointBody({ node, course, handlers, level = 4 }) {
           shown={handlers.inlineShown ?? true} onClose={handlers.closeInlineRun} onComplete={handlers.refreshInlineRun} />
       </div>}
       {handlers.qaOpen(node.hid) && <BookQa course={course} nodeKey={node.key} onCard={ref => handlers.card(ref, node.hid)} onSource={handlers.source} onBookChanged={handlers.reload} />}
+      {handlers.sampleNext && <BookSampleNext hid={node.hid} {...handlers.sampleNext} />}
     </div>
   );
 }
