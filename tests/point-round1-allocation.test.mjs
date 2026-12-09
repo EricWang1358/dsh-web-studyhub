@@ -219,12 +219,20 @@ async function createPointService(t, { withOutline = true, roundLimit = 8 } = {}
 
 test('end-to-end one-pass Round 1 (lean): allocates Point A and Point B upfront on page 1, and top-up fills Point C cleanly', async t => {
   const { service, log } = await createPointService(t);
-  const started = await service.call('generate', { sourceIds: ['doc-p1', 'doc-p2'], coverageLevel: 'lean', kind: 'quiz', language: 'English', course: COURSE });
+  const args = { sourceIds: ['doc-p1', 'doc-p2'], coverageLevel: 'lean', kind: 'quiz', language: 'English', course: COURSE };
+  const jobsBefore = (await service.call('snapshot')).jobs.length;
+  const preview = await service.call('generate.preview', args);
+  assert.equal(preview.modelCalls, 0);
+  assert.equal(log.length, 0, 'the coverage preview makes no model calls');
+  assert.equal((await service.call('snapshot')).jobs.length, jobsBefore);
+
+  const started = await service.call('generate', args);
   const job = await settleJob(service, started.jobId);
   assert.equal(job.status, 'complete', job.stage);
 
   const draft = (await service.call('export')).drafts[0];
   assert.equal(draft.editorial.generation.performance.strategy, 'one-pass');
+  assert.equal(preview.summary.totalQuestions, draft.editorial.coverageSpec.goal, 'preview quota matches the saved run goal');
   assert.deepEqual(draft.editorial.coverageSpec.rounds[0].pointIds, ['pa', 'pb']);
   assert.equal(job.coverageRun.list[0].points, 2, 'task console row reports 2 knowledge points in Round 1');
 

@@ -1,6 +1,4 @@
-import { unescapeModelText } from '../lib/model-text.js';
-import { safeRasterDataUri } from '../lib/study-image-policy.js';
-import { formulaAt } from '../lib/math-scan.js';
+import { formulaAt, safeRasterDataUri, unescapeModelText } from '../lib/contracts/markdown-contract.js';
 
 export const STUDY_IMAGE_PATTERN = /!\[([^\]\n]*)\]\((?:<([^>\n]+)>|([^\s)]+))(?:\s+"[^"\n]*")?\)/;
 
