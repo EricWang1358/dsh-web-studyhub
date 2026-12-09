@@ -167,6 +167,7 @@
 | `lib/runtime/builtins.js`、`lib/runtime/domain-contracts.js` | — | 例外：误报（静态数组） | |
 | `lib/runtime/host-model.js:132,185,189,198,208,225,228,234` | 仍走 | 例外：provider 实现 | DSH `ctx.llm.stream` 与宿主子代理路由；网关经它到模型 |
 | `lib/runtime/models.js:30` | 仍走 | 例外：provider 实现 | 宿主模型适配 |
+| `lib/runtime/pipeline-tracer-store.js` | 追踪写入时使用 | 例外：存储缓冲 | 批量写入本地遥测归档 |
 | `lib/runtime/tasks.js:9` | 仍走 | 例外：公开 API | 扩展任务队列 |
 | `lib/runtime/work.js:11-30` | 仍走 | 例外：内核（`jobs`，控制台读的表）+ 领域单飞/队列表；`queues`/`settled` 仍被出题与翻译 Job 排队使用（S3-1 保留，S6-5 由内核调度取代） | |
 | `lib/translation.js:80` | 仍走 | 例外：共享流水线 | 读者直接翻译与翻译卡共用 |

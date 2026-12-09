@@ -35,6 +35,7 @@ const KEPT = {
   'lib/live.js#listSaved': 'the saved classes of a library with no live class in front; the live and audio suites list through it',
   'lib/mineru-history.js#pruneRecords': 'the history trim the suites call directly (the service trims through the same function)',
   'lib/retrieval-index.js#indexLockPath': 'returns the retrieval index lockfile path; docs-and-store-p0-fixes.test.mjs pins its location under retrievalHome()',
+  'lib/runtime/pipeline-tracer.js#createPipelineTracer': 'the offline trace contract and persistence tests use this factory before the opt-in generation integration (#2518 B)',
   'lib/shortfall.js#SHORTFALL_STATES': 'the vocabulary of shortfall states, pinned by a test',
 };
 
