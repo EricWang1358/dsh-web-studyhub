@@ -80,6 +80,7 @@ import nextStepCopy from './locales/en.next-step.json';
 import focusCopy from './locales/en.focus.json';
 import finderCopy from './locales/en.finder.json';
 import bookSampleCopy from './locales/en.book-sample.json';
+import bookFirstReadCopy from './locales/en.book-first-read.json';
 import bookPickCopy from './locales/en.book-pick.json';
 import trueFalseCopy from './locales/en.true-false.json';
 import customCopy from './locales/en.custom.json';
@@ -185,6 +186,7 @@ export const ENGLISH_SOURCES = {
   'en.focus.json': focusCopy,
   'en.finder.json': finderCopy,
   'en.book-sample.json': bookSampleCopy,
+  'en.book-first-read.json': bookFirstReadCopy,
   'en.book-pick.json': bookPickCopy,
   'en.true-false.json': trueFalseCopy,
   'en.custom.json': customCopy,

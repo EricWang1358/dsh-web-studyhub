@@ -9,6 +9,8 @@ import { privateRoot } from './helpers/model-family-baseline.mjs';
 import { switchOptions } from './helpers/runtime-switch.mjs';
 import { COURSE, outlineLibrary } from './helpers/course-outline-library.mjs';
 import { bookModel } from './helpers/course-book-model.mjs';
+import { courseOutlineMaterial, materialsFingerprint } from '../lib/course-outline-book.js';
+import { buildOutlineIndex, spanKey } from '../lib/course-outline-index.js';
 import { isCourseInventorySource, isCourseNotesSource, isCourseOutlineSource } from '../lib/exam-point-list.js';
 
 const KIND = 'course-book-build';
@@ -147,4 +149,82 @@ test('changed settings: the sample made again at the new level (the same points)
   const same = await w.build({ coverage: 'full' });
   assert.equal(w.fake.calls.length, refusedAt, 'the same settings again: the kept sample, no call');
   assert.deepEqual(same.record.courseNotes.sample, sample, 'and the same sample, its scale kept');
+});
+test('first reading estimates for free and waits after at most two points of a four-page lecture', async t => {
+  const root = await privateRoot(t, 'book-first-read-');
+  const fake = bookModel();
+  const service = new StudyService(root, { complete: fake.complete, ...switchOptions('runtime', { complete: fake.complete, paths: [] }) });
+  t.after(() => service.dispose());
+  const materials = outlineLibrary().sources.filter(source => source.document?.materialId === 'document-l1').slice(0, 4)
+    .map(source => ({ ...source, document: { ...source.document, totalPages: 4 },
+      text: Array.from({ length: 5 }, (_, i) => source.text.replaceAll('fact ', 'case ') + ' Example ' + i + '.').join('\n') }));
+  await service.store.update(state => { state.sources.push(...materials); state.focus = { mode: 'class', course: COURSE }; });
+  const args = { course: COURSE, language: 'zh', sample: 'preview' };
+  const quote = await service.call('generation.courseBook.build', { ...args, estimate: true });
+  assert.ok(quote.previewKey && quote.outline?.estimate?.calls > 0, 'the unbuilt outline is included in the free estimate');
+  assert.equal(fake.calls.length, 0);
+  assert.equal(service.runtime.work.jobs.size, 0);
+  await assert.rejects(service.call('generation.courseBook.build', { ...args, previewKey: 'stale' }),
+    error => error.code === 'course-book-preview-changed');
+  assert.equal(fake.calls.length, 0);
+
+  const started = await service.call('generation.courseBook.build', { ...args, previewKey: quote.previewKey });
+  const job = await settleJob(service, started.jobId);
+  assert.equal(job.status, 'complete');
+  const written = new Set(fake.of('write').map(call => call.data.point.title));
+  assert.ok(written.size > 0 && written.size <= 2, 'one or two readable explanations');
+  assert.equal(fake.of('kit').length + fake.of('confusables').length, 0);
+  const book = await service.call('course.book.open', { course: COURSE });
+  assert.equal(book.notes, true);
+  const state = await service.store.read();
+  assert.deepEqual([state.decks.length, state.drafts.length, state.attempts.length], [0, 0, 0]);
+});
+
+test('a one-point outline becomes readable immediately, and a five-point outline waits for a separate rest build', async t => {
+  const root = await privateRoot(t, 'book-first-read-kept-');
+  const fake = bookModel();
+  const service = new StudyService(root, { complete: fake.complete, ...switchOptions('runtime', { complete: fake.complete, paths: [] }) });
+  t.after(() => service.dispose());
+  const material = outlineLibrary().sources.find(source => source.id === 'document-l1-p1');
+  const starter = async course => {
+    const args = { course, language: 'en', sample: 'preview' };
+    const estimate = await service.call('generation.courseBook.build', { ...args, estimate: true });
+    const started = await service.call('generation.courseBook.build', { ...args, previewKey: estimate.previewKey });
+    assert.equal((await settleJob(service, started.jobId)).status, 'complete');
+    return estimate;
+  };
+  for (const pointCount of [1, 5]) {
+    const course = 'Reading ' + pointCount;
+    await service.store.update(state => {
+      const materialId = 'reading-' + pointCount;
+      const pages = Array.from({ length: pointCount }, (_, at) => ({ ...material,
+        id: materialId + '-' + at, courses: [course], text: material.text + ' Topic ' + (at + 1) + '.',
+        document: { ...material.document, materialId, page: at + 1, totalPages: pointCount } }));
+      state.sources.push(...pages);
+      const documents = buildOutlineIndex(state, { course }).allDocuments;
+      const children = Array.from({ length: pointCount }, (_, at) => ({ id: 'point-' + (at + 1),
+        title: 'Point ' + (at + 1), anchors: [spanKey(documents[0].key, 's', at, at)] }));
+      state.sources.push(courseOutlineMaterial({ title: 'Outline', course, language: 'en', from: 'inventory',
+        fingerprint: materialsFingerprint(documents), nodes: [{ id: 'introduction', title: 'Introduction', children }] }));
+    });
+    const mark = fake.of('write').length;
+    const estimate = await starter(course);
+    assert.equal(estimate.scale.points, Math.min(2, pointCount));
+    assert.deepEqual(fake.of('write').slice(mark).map(call => call.data.point.title).sort(), pointCount === 1 ? ['Point 1'] : ['Point 1', 'Point 2']);
+    const opened = await service.call('course.book.open', { course });
+    assert.equal(opened.notes, true);
+    if (pointCount === 1) {
+      assert.equal(opened.sample, undefined, 'every point has already been written');
+    } else {
+      assert.equal(opened.sample.estimate.points.rest, 3);
+      const redoAt = fake.of('write').length;
+      const redo = await service.call('generation.courseBook.build', { course, language: 'en', coverage: 'full' });
+      assert.equal((await settleJob(service, redo.jobId)).status, 'complete');
+      assert.deepEqual(fake.of('write').slice(redoAt).map(call => call.data.point.title).sort(), ['Point 1', 'Point 2']);
+      const restAt = fake.of('write').length;
+      const finish = await service.call('generation.courseBook.build', { course, language: 'en', coverage: 'full', sample: 'confirm' });
+      assert.equal((await settleJob(service, finish.jobId)).status, 'complete');
+      assert.deepEqual(fake.of('write').slice(restAt).map(call => call.data.point.title).sort(), ['Point 3', 'Point 4', 'Point 5']);
+    }
+  }
 });

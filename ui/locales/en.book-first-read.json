@@ -1,0 +1,18 @@
+{
+  "先读讲解": "Read first",
+  "暂时无法估算本次用量。": "The usage estimate is temporarily unavailable.",
+  "生成阅读样例？": "Generate a reading sample?",
+  "先生成最多 {0} 个知识点的讲解。其余讲解等你确认后再生成。": "Generate explanations for up to {0} knowledge points. You can confirm separately to generate the rest.",
+  "生成阅读样例": "Generate sample",
+  "没能估算本次用量": "Couldn’t estimate usage",
+  "当前总纲没有可生成讲解的知识点。": "The current outline has no points with material to explain.",
+  "本次会先读取课程资料并整理总纲。以下用量仅估算这一步，之后还会生成样例讲解。": "This will first read the course materials and organise the outline. The estimate below covers that step. Generating the explanations uses additional tokens.",
+  "先选择课程": "Choose a course first",
+  "在学习库选择课程，就能打开它的复习全书。": "Choose a course in the study library to open its review book.",
+  "这门课还没有可读资料": "This course has no readable materials",
+  "给这门课添加讲义、课件或笔记，就能从一小段讲解开始。": "Add a handout, slides or notes to start with a short explanation.",
+  "上次没能生成讲解": "The last build couldn’t generate explanations",
+  "从现有资料生成一小段讲解，写好后就在这里读。": "Generate a short explanation from the course materials and read it here when it’s ready.",
+  "先生成阅读样例": "Start with a reading sample",
+  "查看失败详情": "View failure details"
+}
