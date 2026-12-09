@@ -2,7 +2,7 @@ import { ui, uiFormat } from '../i18n.js';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Markdown from '../Markdown.jsx';
 import { Button, Dialog, Icon, IconButton, InlineMessage, SegmentedControl } from '../components/index.js';
-import { CHECKLIST_MAX_ITEMS, CHECKLIST_MAX_TEXT, checklistProgress, dueState, isMeaningfulTitle, isMemoCard, labelHue } from '../../lib/board-model.js';
+import { CHECKLIST_MAX_ITEMS, CHECKLIST_MAX_TEXT, checklistProgress, dueState, isMeaningfulTitle, isMemoCard, labelHue } from '../../lib/contracts/board.js';
 import DeleteCardDialog from './DeleteCardDialog.jsx';
 import { dueText, stamp, studyRefLabel } from './meta.js';
 import { boardStudySuggestions } from './study-suggestions.js';

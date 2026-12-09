@@ -1,7 +1,7 @@
 import { ui } from '../i18n.js';
 import React, { useId } from 'react';
 import { Button, Icon, IconButton } from '../components/index.js';
-import { isFiltering, labelHue } from '../../lib/board-model.js';
+import { isFiltering, labelHue } from '../../lib/contracts/board.js';
 import { cardsText } from './meta.js';
 
 const MAX_LABELS = 10;

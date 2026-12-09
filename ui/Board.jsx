@@ -7,7 +7,7 @@ import { combine } from "@atlaskit/pragmatic-drag-and-drop/utils/combine";
 import { useInjectCss } from "./shared.js";
 import { readJSON, writeJSON } from "./storage.js";
 import { Button, EmptyState, Icon, IconButton, InlineMessage, LoadingState, Menu, PageHeader, TabPanel, Tabs, useToast } from "./components/index.js";
-import { doneToggleTarget, filterCards, isFiltering, isMemoCard, labelCounts, localDate, locateCard, selectTodayBoard, taskCardCount } from "../lib/board-model.js";
+import { doneToggleTarget, filterCards, isFiltering, isMemoCard, labelCounts, localDate, locateCard, selectTodayBoard, taskCardCount } from "../lib/contracts/board.js";
 import BoardCard from "./board/Card.jsx";
 import Composer from "./board/Composer.jsx";
 import CardEditor from "./board/CardEditor.jsx";

@@ -1,4 +1,4 @@
-import { applyBoardAction } from '../../lib/board-model.js';
+import { applyBoardAction } from '../../lib/contracts/board.js';
 import { formatTransportFailure } from '../transport-error.js';
 
 /* The board store: one subscription serves the navigation badge and the board

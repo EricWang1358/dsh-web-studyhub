@@ -10,7 +10,7 @@ import {
   resolveTimerPrefs,
   selectTodayTimeLog,
   timerSnapshot,
-} from '../../lib/board-model.js';
+} from '../../lib/contracts/board.js';
 import { useBoardTimer } from '../board/use-board-timer.js';
 import { playTimerChime } from '../sound-effects.js';
 import {

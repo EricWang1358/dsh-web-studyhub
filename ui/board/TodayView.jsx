@@ -5,7 +5,7 @@ import { joinMeta } from '../format.js';
 import { Button, Icon, SegmentedControl } from '../components/index.js';
 import {
   TODAY_LANES, cardActualMinutes, cardTodaySource, isMeaningfulTitle, locateCard, selectTodayBoard, selectTodayMemos, splitMemoDraft,
-} from '../../lib/board-model.js';
+} from '../../lib/contracts/board.js';
 import { useAppearance } from '../use-appearance.js';
 import BoardCard from './Card.jsx';
 import TodayMemos from './TodayMemos.jsx';

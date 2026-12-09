@@ -43,7 +43,7 @@ import LazyRoundSealSection from "./seal-press/LazyRoundSealSection.jsx";
 import LetterpressNumber from "./letterpress/LetterpressNumber.jsx";
 import LazyReviewFocusPill from "./review/LazyReviewFocusPill.jsx";
 import { computeTodayPace, formatTodayPaceLine, useDailyGoal } from "./review/today-pace.js";
-import { resolveTimerPrefs } from "../lib/board-model.js";
+import { resolveTimerPrefs } from "../lib/contracts/board.js";
 import PaceMeta from "./pace/PaceMeta.jsx";
 import { buildSliceForecast } from "./pace/format-pace.js";
 

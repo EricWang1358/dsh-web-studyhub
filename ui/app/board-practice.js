@@ -1,5 +1,4 @@
-import { normalizeBoardRoot } from '../../lib/board-model.js';
-import { isBoardBindingTarget } from '../../lib/contexts/system/board-study-targets.js';
+import { isBoardBindingTarget, normalizeBoardRoot } from '../../lib/contracts/board.js';
 import { ROUND_SIZE_LIMITS } from '../../lib/contracts/store-contract.js';
 import { countsLine } from '../document-preview/practice/mastery-copy.js';
 import { ui, uiFormat } from '../i18n.js';

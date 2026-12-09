@@ -4,7 +4,7 @@ import { Button, InlineMessage, LoadingState } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { useInjectCss } from '../shared.js';
 import { useLiveEffect } from '../use-async.js';
-import { localDate } from '../../lib/board-model.js';
+import { localDate } from '../../lib/contracts/board.js';
 import CrunchDay from './CrunchDay.jsx';
 import { weekText } from './crunch-words.js';
 import { weeklyPoints } from './WeeklyDays.jsx';
