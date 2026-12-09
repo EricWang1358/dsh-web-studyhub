@@ -126,4 +126,22 @@ In the notation module, temporarily changing the fallback from `'auto'` to `42` 
 
 All 126 tests passed. These cover formula and code notation, legacy and current cloze shapes, import normalization and stable prompt prefixes.
 
-B remains partial. The domain root still reaches unchecked dependencies including `answer-card.js`, `focus-points.js`, `quote-match.js`, `sm2.js`, `translation-source.js` and the course closure. After those boundaries are checked, add `lib/domain.js`, then `lib/store.js` and the job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
+### Citation matching and location
+
+From `539672718`, `quote-match.js` enters as a strict root and its import checks `quote-locate.js` with the installed `approx-string-match` types. The checked contracts cover source fragments, page indexes, citation outcomes and diagnostics, and exact, normalized and approximate spans.
+
+Windows, Node 22.22.3 and TypeScript 5.9.3 with `approx-string-match` 2.0.3 and `ts-fsrs` 5.4.2. The commands below exit 0. `--listFilesOnly` reports seven repository JavaScript files, the five above plus `lib/quote-match.js` and `lib/quote-locate.js`.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+
+The domain trial above exits 2 before and after. It drops from 2,980 to 2,896 diagnostics. `lib/quote-match.js` goes from 46 to zero, `lib/quote-locate.js` from 38 to zero, and `lib/domain.js` itself stays at 58, including the missing Node crypto declaration.
+
+Changing the normalized locate result from `start: where[hit]` to `start: String(where[hit])` makes `npm run verify` exit 2 at the strict gate with TS2322 before lint, tests or build. The strict check exits 0 after restoring the numeric offset.
+
+    node --test tests/quote-grounding.test.mjs tests/quote-diagnostics.test.mjs tests/quote-footnote-mark.test.mjs tests/quote-jump-fallback.test.mjs tests/generation-repair.test.mjs tests/generation-generate-golden.test.mjs tests/generation-yield.test.mjs tests/draft-publish.test.mjs tests/quality-judge.test.mjs tests/architecture-boundaries.test.mjs tests/unified-runtime-layout.test.mjs
+
+The 116 tests passed. They cover quote normalization and location, citation diagnostics, the generation and publication entry points, and architecture checks. `npm run lint` also passed.
+
+B remains partial. Direct dependencies still outside the strict gate include `answer-card.js`, `focus-points.js`, `sm2.js` and `translation-source.js`. The domain trial also reaches the course dependency graph. After those boundaries are checked, add `lib/domain.js`, then `lib/store.js` and the job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
