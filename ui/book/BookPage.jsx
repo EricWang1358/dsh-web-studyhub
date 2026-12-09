@@ -336,7 +336,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const sampleCoverage = bookCoverage(data?.settings?.book);
   const readSample = hid => where.goTo(hid, { focus: true });
   const readHandlers = sample ? { ...handlers, sampleNext: { sample, coverage: sampleCoverage, off: !model.ready, lock: busy,
-    onRest: () => startBookBuild({ act, course, notify, extra: { sample: 'confirm', coverage: sampleCoverage, language: sample.language ?? book.language } }), onOpen: readSample } } : handlers;
+    onAcceptSample: () => startBookBuild({ act, course, notify, extra: { sample: 'confirm', coverage: sampleCoverage, language: sample.language ?? book.language } }), onOpen: readSample } } : handlers;
   // 改名 / 移动到… / 删除这个知识点… act on the point being read; a delete goes to the point after it (or before it, at the end) once it is gone.
   const structureAt = where.current;
   const openStructure = useCallback(entry => {

@@ -75,7 +75,7 @@ export default function BookSample({ sample, coverage = null, off = false, quiet
 }
 
 /** Beside the end of a readable sample point, with the remaining build's scope and use next to its button. */
-export function BookSampleNext({ sample, hid, coverage, off, lock, onRest, onOpen }) {
+export function BookSampleNext({ sample, hid, coverage, off, lock, onAcceptSample, onOpen }) {
   const readable = sample.points.filter(point => point.hid && pointWritten(sample, point));
   if (!readable.some(point => point.hid === hid)) return null;
   const rest = sample.estimate?.points.rest ?? null, depth = depthChange(sample, coverage);
@@ -95,7 +95,7 @@ export function BookSampleNext({ sample, hid, coverage, off, lock, onRest, onOpe
             </>}
           {sample.points.some(point => !pointWritten(sample, point)) && <p className="book-sample__line">{ui('生成时还会重试没写成的样例，用量可能增加。')}</p>}
           <p className="book-sample__tip">{bookCostTipText()}</p>
-          <div className="book-sample__actions"><Button variant="secondary" icon="sparkle" disabled={off} lock={lock} onClick={onRest}>
+          <div className="book-sample__actions"><Button variant="secondary" icon="sparkle" disabled={off} lock={lock} onClick={onAcceptSample}>
             {rest === null ? ui('生成其余知识点') : uiFormat('生成其余 {0} 个', [rest])}
           </Button></div>
         </>}

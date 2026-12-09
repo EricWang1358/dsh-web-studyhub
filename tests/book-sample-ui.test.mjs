@@ -41,7 +41,7 @@ const actions = { onBack: noop, onCreate: noop, onOpenSources: noop, onOpenTask:
 const page = (notes, extra = {}) => render(h(ui.CourseOutlineView, { course: 'SA', outline: outline(notes), details: {}, open: new Set(), pick: ui.emptyPick(), actions, coverage: 'standard', ...extra }));
 
 const decision = (value = sample(), extra = {}) => render(h(ui.BookSampleNext, {
-  sample: value, hid: 'h-1', coverage: 'standard', onRest: noop, onOpen: noop, ...extra,
+  sample: value, hid: 'h-1', coverage: 'standard', onAcceptSample: noop, onOpen: noop, ...extra,
 }));
 
 test('a waiting sample in the outline makes reading primary and preserves title navigation and redo', () => {
