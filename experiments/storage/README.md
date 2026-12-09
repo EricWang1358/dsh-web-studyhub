@@ -62,7 +62,7 @@ The cache tests verify immutable snapshots, own and external commits, and refusa
 
 | Check | JSON Store | SQLite experiment |
 | --- | --- | --- |
-| Legacy input | Reads a version 1 file and upgrades it on first successful write. | Explicitly seeds a new database from the same normalized JSON snapshot. The source file retains its original bytes. |
+| Legacy input | Reads a version 1 file and upgrades it on first successful write. | Explicitly seeds a new database from the same normalized JSON snapshot. The source file retains its original bytes. An existing empty library can seed SQLite. A missing library file leaves both directories untouched. |
 | Scoped mutation | Reads the declared fields, returns the same edit receipt and revises the snapshot once. A thrown mutation leaves the prior state intact. | The same operations yield the same state, including the untouched fields and saved extension keys. A revision advanced by another client refuses a stale write. |
 | Newer persistence | Refuses a newer JSON version before reading it into the adapter or writing over it. | Refuses both a newer SQLite schema and newer JSON library metadata inside a recognized SQLite schema. The main database file retains its bytes in each case. |
 | Simultaneous writers | Two child processes edit different decks and append separate notes. Both changes survive and revision advances twice. | Same result. |

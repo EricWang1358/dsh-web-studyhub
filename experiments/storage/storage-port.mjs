@@ -14,6 +14,9 @@ const jsonCommitStages = {
 export async function seedSqliteFromJson(jsonRoot, sqliteRoot) {
   const json = new Store(jsonRoot);
   const source = await json.load();
+  if (source.stamp === 'missing') {
+    throw Object.assign(new Error('JSON storage experiment source has no study-workspace.json'), { code: 'ENOENT' });
+  }
   json.assertWritable(source);
   const { createDatabase } = await import('./sqlite.mjs');
   await createDatabase(sqliteFile(sqliteRoot), source.state);

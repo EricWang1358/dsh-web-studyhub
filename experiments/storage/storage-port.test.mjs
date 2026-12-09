@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -132,6 +132,35 @@ test('newer JSON exports and SQLite containers or snapshot versions are refused 
   const futureContainer = await readFile(sqliteFile);
   await assert.rejects(openStorage(roots.sqlite, { backend: 'sqlite' }), /Unrecognized storage experiment database/);
   assert.deepEqual(await readFile(sqliteFile), futureContainer);
+});
+
+test('SQLite import leaves both folders untouched if the JSON file is missing and accepts an existing empty library', async t => {
+  const { restored: source } = await fixture(t);
+  const destination = join(dirname(source), 'import-target');
+  await mkdir(destination);
+  const sourceMarker = join(source, 'source.txt'), destinationMarker = join(destination, 'destination.txt');
+  await writeFile(sourceMarker, 'Keep the source');
+  await writeFile(destinationMarker, 'Keep the destination');
+
+  await assert.rejects(seedSqliteFromJson(source, destination), { code: 'ENOENT', message: /study-workspace\.json/ });
+  assert.deepEqual(await readdir(source), ['source.txt']);
+  assert.deepEqual(await readdir(destination), ['destination.txt']);
+  assert.equal(await readFile(sourceMarker, 'utf8'), 'Keep the source');
+  assert.equal(await readFile(destinationMarker, 'utf8'), 'Keep the destination');
+
+  const sourceFile = join(source, 'study-workspace.json');
+  await writeFile(sourceFile, '{}\n');
+  await seedSqliteFromJson(source, destination);
+  const storage = await openStorage(destination, { backend: 'sqlite' });
+  try {
+    const state = await storage.read();
+    assert.equal(state.version, LATEST_VERSION);
+    assert.equal(state.revision, 0);
+    assert.deepEqual(state.decks, []);
+  } finally {
+    storage.close();
+  }
+  assert.equal(await readFile(sourceFile, 'utf8'), '{}\n');
 });
 
 test('SQLite scratch storage refuses unsupported hints and never overwrites a newer committed snapshot', async t => {
