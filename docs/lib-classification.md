@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 22 |
+| Used by ui | 21 |
 | Used by several contexts | 109 |
 | Used by exactly one context | 160 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 128 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 129 |
 
-## Used by ui (22)
+## Used by ui (21)
 
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
@@ -27,8 +27,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 19 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
 - `lib/inbox-kinds.js`: 2 ui files; context library; 3 other lib files
-- `lib/job-contract.js`: 4 ui files; contexts audio, generation, jobs; 3 other lib files
-- `lib/job-timing.js`: 1 ui file
+- `lib/job-contract.js`: 1 ui file; contexts audio, generation, jobs; 3 other lib files
 - `lib/learner.js`: 1 ui file; context coach; 5 other lib files
 - `lib/question-voice.js`: 3 ui files; 3 other lib files
 - `lib/release-notes.js`: 1 ui file; 1 other lib file
@@ -314,7 +313,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (128)
+## Used by none of these (other lib files, entry points, scripts and tests only) (129)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -386,6 +385,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/jev-triage.js`: 2 other lib files
 - `lib/jev-usage.js`: 2 other lib files
 - `lib/jev.js`: 6 other lib files
+- `lib/job-timing.js`: 1 other lib file
 - `lib/library-usage.js`: 1 other lib file
 - `lib/live-correction-agent.js`: 1 other lib file
 - `lib/live-local-files.js`: 2 other lib files

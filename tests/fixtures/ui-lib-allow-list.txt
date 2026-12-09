@@ -24,7 +24,7 @@ lib/contracts/exam-run.js | Written exams and mock papers share the host count r
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
 lib/contracts/jev-contract.js | Experimental Jev controls share provider choices and status wording with the host.
-lib/contracts/job-contract.js | The UI reads the job status and stage vocabulary and displays recorded model token and cache usage.
+lib/contracts/job-contract.js | Browser jobs share status, stages, archive identity and usage. The task console loads the timing projection when it opens.
 lib/contracts/live-transcript.js | Live Class shares transcript excerpt selection and Chinese-display rules with the host.
 lib/contracts/local-tool-progress.js | The local transcription, loopback and PDF converter cards use the stage names reported by their installers.
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
@@ -45,8 +45,7 @@ lib/draft-fields.js | The draft editor normalizes editable fields consistently w
 lib/focus-points.js | Focus intake uses the existing topic matching and cleanup rules.
 lib/generation-path.js | The local path planner stays isolated to keep the Host workspace within six dependency waves.
 lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds the host records.
-lib/job-contract.js | Task actions and summaries consume the job projection used by host compatibility readers.
-lib/job-timing.js | Task usage shows time to first token and output speed with the shared timing projection.
+lib/job-contract.js | The task console adapts legacy snapshots which lack an embedded job contract.
 lib/learner.js | Coach settings display the available learner preference vocabulary.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
