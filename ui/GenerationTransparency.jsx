@@ -6,7 +6,7 @@ import { useStudy } from './study-context.jsx';
 import { customCountOf, kindsOfForm } from './generate-form.js';
 import { FormRow } from './generate-rows.jsx';
 import { EXTRA_REQUIREMENTS, previewRows } from './generation-preview.js';
-import { splitCount } from '../lib/generation-settings.js';
+import { splitCount } from '../lib/contracts/generation-contract.js';
 import { MODULE_INSTRUCTION_MAX, TEMPLATE_NAME_MAX, detectRequirementConflicts, normalizeModuleOverrides, withCourseRules } from '../lib/generation-modules.js';
 import transparencyCss from './generation-transparency.css';
 

@@ -1,5 +1,5 @@
 import { ui, uiFormat, uiIsEnglish } from '../i18n.js';
-import { GENERATION_LEARNER_LEVELS, GENERATION_SETTINGS_DEFAULTS, kindsOfLegacyKind, legacyKindOf } from '../../lib/generation-settings.js';
+import { GENERATION_LEARNER_LEVELS, GENERATION_SETTINGS_DEFAULTS, kindsOfLegacyKind, legacyKindOf } from '../../lib/contracts/generation-contract.js';
 import { DEPTHS, depthApplies } from '../../lib/contexts/generation/presets.js';
 import { isLevel } from '../../lib/coverage-strength.js';
 import { formatList } from '../format.js';

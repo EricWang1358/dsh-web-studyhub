@@ -68,6 +68,7 @@ test('a run and a 待出题 batch from Chinese material with English chosen: eve
     assert.ok(sent.every((call) => call.text.includes(ENGLISH)), `every ${stage} call carries the English rule`);
   }
   assert.equal(draft.editorial.generation.language, 'English');
+  assert.equal(draft.course, '数据库', 'the untargeted reader request inherits the material’s course');
   assert.ok(draft.cards.length > 0);
   assert.deepEqual(languageIssues(draft, 'English'), []);
 });

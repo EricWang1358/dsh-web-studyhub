@@ -4,7 +4,7 @@
 import { ui, uiFormat } from './i18n.js';
 import { kinds as kindNames } from './shared.js';
 import { customCountOf, DIFFICULTIES, languageLabel, learnerLevelLabel, NOTATION_CHOICES, kindsOfForm } from './generate-form.js';
-import { splitCount } from '../lib/generation-settings.js';
+import { splitCount } from '../lib/contracts/generation-contract.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { displayTitle } from '../lib/document-title.js';
 import { normalizeModuleOverrides } from '../lib/generation-modules.js';

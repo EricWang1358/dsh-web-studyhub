@@ -1,4 +1,4 @@
-import { normalizeGenerationSettings } from '../../lib/generation-settings.js';
+import { normalizeGenerationSettings } from '../../lib/contracts/generation-contract.js';
 import { browserStorage, readJSON, writeJSON } from '../storage.js';
 import { isDeckMergeTarget } from '../deck-destinations.js';
 
