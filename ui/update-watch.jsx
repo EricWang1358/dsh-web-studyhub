@@ -1,6 +1,6 @@
 /* WP15 · lightweight update watcher, store and sidebar chip. Kept decoupled from
    ui/UpdateCenter.jsx so initial workspace/desktop load avoids ExtensionPanel,
-   Markdown, release notes and the upgrade dialog until the chip is clicked or
+   Markdown-rendered release notes and the upgrade dialog until the chip is clicked or
    Settings › 关于与更新 opens. */
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ui, uiFormat, errorMessage, useUiLanguage } from './i18n.js';
