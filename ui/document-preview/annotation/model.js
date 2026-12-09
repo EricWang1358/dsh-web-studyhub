@@ -1,7 +1,7 @@
 /* The reader's annotations, as plain data (the translation's translation/model.js is the pattern): the 阅读 / 批注 mode and how it is
    remembered, a kept thread turned back into the thread the panel works on, the nodes to keep, and the marks of annotated passages
    as links (so the reader marks them with the same [n] layer as the passages linked to questions). Pure, so it runs under node:test. */
-import { passageKey } from '../../../lib/annotation.js';
+import { annotationPassageKey } from '../../../lib/contracts/reader-passage-contract.js';
 import { browserStorage } from '../../storage.js';
 import { childrenOf, nodeOf } from '../ask-thread.js';
 
@@ -17,7 +17,7 @@ export function saveAnnotationMode(mode, storage = browserStorage()) {
 }
 
 /** The key of the passage a selection is (the backend's key for its thread). */
-export const keyOfSelection = selection => (selection && Number.isInteger(selection.start) && Number.isInteger(selection.end) ? passageKey(selection) : '');
+export const keyOfSelection = selection => (selection && Number.isInteger(selection.start) && Number.isInteger(selection.end) ? annotationPassageKey(selection) : '');
 
 /** The kept items of one passage, parents before children (the order the panel adds them in). */
 export function itemsOfPassage(items, selection) {

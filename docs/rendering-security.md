@@ -1,17 +1,17 @@
 # Rendering security map
 
-This page records the data source, format, and current defense for every `dangerouslySetInnerHTML` call in `ui/`. It records issue #2522 step A at commit b7c60e580.
+This page records the source, format, and defense for the eight `dangerouslySetInnerHTML` calls in `ui/` and the adjacent HTML frame and file boundaries. The initial matrix was recorded in step A at `b7c60e580`. The current paths below were checked at `adc0973e8491253df13e8aa97a612b8746e5d5fe`.
 
 ## Injection-point matrix
 
 | Entry | File | Data source | Format | Can external data control it? | Current boundary |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `ui/StudyDiagram.jsx:103` | Diagram fence text from user or model Markdown | SVG string produced by local renderer | Yes, the text can carry arbitrary characters, but not arbitrary SVG markup | `ui/study-diagram-render.js` builds a fixed SVG and escapes labels with `escXml` |
+| 1 | `ui/StudyDiagram.jsx:103` | Diagram fence text from user or model Markdown | SVG string produced by local renderer | Yes, the text can carry arbitrary characters, but not arbitrary SVG markup | `ui/study-diagram-render.js` builds fixed SVG and escapes labels. The browser applies `safeDiagramSvg` from `safe-html.js` before caching or inserting the diagram. |
 | 2 | `ui/StudyMath.jsx:102` | Formula source from user or model Markdown | KaTeX HTML + MathML string | Yes, the source is arbitrary math text | `ui/study-math-render.js` uses KaTeX with `trust: false`, `strict: 'ignore'`, and bounded expansion |
-| 3 | `ui/WorkflowLesson.jsx:11` | Live and archived teaching and help content from the learner or model | Markdown-rendered HTML | Yes, arbitrary Markdown can be stored | `renderNoteMarkdown` uses MarkdownIt with `html: false`, `linkify: true`, `breaks: true`; raw HTML is escaped. Its extensions also render KaTeX HTML/MathML through markdown-it-texmath, diagram SVG and filtered images |
-| 4 | `ui/BlogNotes.jsx:396` | Saved note markdown, potentially model-generated | Markdown with rendered math or diagram SVG | Yes | `renderNoteMarkdown` with `html: false`; `safeStudyImage` constrains image URLs |
-| 5 | `ui/BlogNotes.jsx:434` | Live preview of the current note editor | Markdown with rendered math or diagram SVG | Yes, the learner and the model can influence it | `renderNoteMarkdown` with `html: false`; `safeStudyImage` constrains image URLs |
-| 6 | `ui/document-preview/DocumentViewer.jsx:1074` | Reader body from imported or previewed material | Markdown or HTML projection | Yes, an imported document can carry HTML | `safeDocumentHtml` is applied before this line, with HTML and MathML profiles and SVG disabled |
+| 3 | `ui/WorkflowLesson.jsx:11` | Live and archived teaching and help content from the learner or model | Markdown-rendered HTML | Yes, arbitrary Markdown can be stored | `renderNoteMarkdown` uses MarkdownIt with `html: false`, `linkify: true`, `breaks: true`; raw HTML is escaped. Its extensions also render KaTeX HTML/MathML through markdown-it-texmath, diagram SVG through `safeDiagramSvg`, plus filtered images |
+| 4 | `ui/BlogNotes.jsx:396` | Saved note markdown, potentially model-generated | Markdown with rendered math or diagram SVG | Yes | `renderNoteMarkdown` disables raw HTML, sanitizes diagram SVG, and constrains image URLs with `safeStudyImage`. |
+| 5 | `ui/BlogNotes.jsx:434` | Live preview of the current note editor | Markdown with rendered math or diagram SVG | Yes, the learner and the model can influence it | `renderNoteMarkdown` disables raw HTML, sanitizes diagram SVG, and constrains image URLs with `safeStudyImage`. |
+| 6 | `ui/document-preview/DocumentViewer.jsx:1073` | Reader body from imported or previewed material | Markdown or HTML projection | Yes, an imported document can carry HTML | `safeDocumentHtml` is applied before this line, with HTML and MathML profiles and SVG disabled |
 | 7 | `ui/document-preview/native.jsx:118` | DSH preview document content | Sanitized HTML from the host's text preview | Yes, a host-provided preview document can carry markup | `safeDocumentHtml` is applied before this line, with HTML and MathML profiles and SVG disabled |
 | 8 | `ui/document-preview/reader/ReadingSections.jsx:24` | Formula text from converted book or Markdown | KaTeX HTML and MathML, or escaped source and label | Yes, arbitrary math text can be stored | `formulaDrawing` delegates to `formulaViewHtml`, which uses the local KaTeX renderer with `trust: false` |
 
@@ -27,26 +27,30 @@ The embedded preview runs in a frame with an opaque origin:
 - a CSP injected into the document, with `connect-src 'none'`, `form-action 'none'`, `object-src 'none'`, and `base-uri 'none'`;
 - for companions, `COMPANION_META_CSP` also restricts the document to inline script/style, data/blob images, data fonts, and blocks network requests from those resource directives.
 
-The viewer also saves the original lesson HTML directly as a downloaded file. The frame sandbox and frame-injected policy apply only to in-app preview. For a compiled lesson, standalone export relies on template validation, escaped embedded JSON and the template's rendering logic. For a managed or linked external document, the download is the original HTML blob and has the controls present in that HTML.
+On Desktop, Tauri provides a nonce on its app entry script. `DiagramFrame` applies it to the frame's inline scripts so the lesson can run under the inherited Desktop policy. The frame still has an opaque origin and its own content policy. `SkeletonDiagrams.jsx` uses the same frame for external interactive diagrams, with the general `FRAME_CSP` policy and without the Companion bridge.
 
-## Current gaps
+The viewer's download saves the lesson document as HTML. Standalone compiled lessons rely on the template's validation, escaped JSON, and rendering logic. Imported or linked HTML retains the controls in the original file. On Desktop the explicit open and reveal actions go through `openCompanionFile`. Opening requires an existing absolute `.html` or `.htm` file and hands its local file URL to the OS opener. Reveal selects the file in its containing folder. A browser opened through that action applies its own policy, like a browser opening a downloaded HTML file.
 
-- Only `ui/document-preview/safe-html.js` calls DOMPurify directly. The Markdown and formula paths rely on renderer constraints rather than a shared sanitization call.
-- The three `renderNoteMarkdown` paths are known to use `html: false`, but they do not yet pass through `safeDocumentHtml`.
-- The diagram and formula renderers escape or reject unsafe markup locally; they do not yet have a shared regression matrix that proves the same payload classes are blocked at every entry.
+## Review Book cheat sheet
+
+`BookCheatSheet.jsx` uses `srcDoc` for a page generated by `cheat-sheet-file.js` and `cheat-sheet-html.js` from the book API result. The template escapes book text and attributes, generates local fragment links, and uses the same constrained KaTeX renderer for formulas. Its sandbox grants same-origin access for the host's in-sheet navigation and allows print dialogs. Scripts have no sandbox permission. The downloadable sheet uses the same template with in-app navigation links disabled.
+
+## Policy scope
+
+Imported Reader HTML and generated browser diagram SVG go through the corresponding DOMPurify policies in `safe-html.js`. The teaching and note Markdown parser disables raw HTML and validates links, then applies the SVG policy to diagram fences. Formula output stays within the constrained KaTeX generator. The [diagram rendering boundary](rendering-security-diagrams.md) records which tests verify legitimate output and the separate Companion file boundary.
 
 ## Verification command
 
 ```powershell
 git rev-parse HEAD
-rg -n "dangerouslySetInnerHTML" ui
-rg -n "safeDocumentHtml" ui/document-preview
+git grep -n -E 'dangerouslySetInnerHTML|\.innerHTML\s*=|srcDoc|createContextualFragment' -- ui
+git grep -n -E 'safeDocumentHtml|safeDiagramSvg|openCompanionFile' -- ui
 ```
-
-The eight entries and Companion export boundary were rechecked on 2026-12-09 at commit b7c60e580a0d2adecc884f45a55d665c60c2c0be.
 
 ## Source references
 
 - [Markdown renderers](../ui/note-markdown.js), [diagram renderer](../ui/study-diagram-render.js), and [math renderer](../ui/study-math-render.js)
 - [Reader sanitizer](../ui/document-preview/safe-html.js) and [reader formula markup](../ui/document-preview/reader/formula.js)
 - [Companion compiler](../lib/companion-template/render-html.js), [companion document resolution](../lib/companion/companion-operations.js), [preview and export](../ui/companions/CompanionViewer.jsx), and [frame boundary](../ui/diagram-frame.js)
+- [Desktop entry nonce](../packages/studyhub-desktop/scripts/build-ui.mjs) and [native Companion file actions](../packages/studyhub-desktop/src-tauri/src/lib.rs)
+- [Cheat sheet frame](../ui/book/BookCheatSheet.jsx) and [HTML template](../ui/book/cheat-sheet-html.js)

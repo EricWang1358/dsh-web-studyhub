@@ -9,7 +9,7 @@ import { foldJobsByDraft, isActiveJob } from '../job-visibility.js';
 import { useQuickActions } from '../quick-actions.js';
 import { useToast } from '../components/Feedback.jsx';
 import { archiveAllWithUndo } from '../tasks/archive-all.js';
-import { reviewedCardStatus } from '../../lib/review-integrity.js';
+import { reviewedCardStatus } from '../../lib/contracts/coverage-resume.js';
 import { draftWork } from '../draft-shortfall.js';
 import JobCard from './JobCard.jsx';
 import { useStudy } from '../study-context.jsx';
