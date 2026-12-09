@@ -16,10 +16,10 @@ const measure = async work => {
   return { ms: performance.now() - start, value };
 };
 
-async function adapter(backend, root, readOnly) {
+async function adapter(backend, root, readOnly, snapshotCache = false) {
   if (backend === 'sqlite') {
     const { openDatabase } = await import('./sqlite.mjs');
-    return openDatabase(sqlitePath(root), { readOnly });
+    return openDatabase(sqlitePath(root), { readOnly, snapshotCache });
   }
   const store = new Store(root);
   return {
@@ -68,7 +68,7 @@ async function work(backend, root, action, id, title) {
   }
 }
 
-async function runBackend(backend, root, rounds, initial) {
+async function runBackend(backend, root, rounds, initial, snapshotCache = false) {
   const cold = [];
   for (let run = 0; run < rounds; run++) {
     const processRead = await measure(() => worker(backend, root, 'read'));
@@ -76,12 +76,19 @@ async function runBackend(backend, root, rounds, initial) {
     assert.equal(processRead.value.revision, initial.revision);
     cold.push({ openAndReadMs: processRead.value.ms, processWallMs: processRead.ms });
   }
-  const storage = await adapter(backend, root, false);
-  const reads = [], writes = [];
+  const storage = await adapter(backend, root, false, snapshotCache);
+  const reads = [], writes = [], refreshSnapshotMs = [];
+  let primingSnapshotMs;
   try {
+    primingSnapshotMs = (await measure(() => storage.read())).ms;
     for (let run = 0; run < rounds; run++) reads.push((await measure(() => storage.read())).ms);
     for (let run = 0; run < rounds; run++) {
-      writes.push((await measure(() => storage.changeTitle(initial.decks[0].id, 'Single ' + run))).ms);
+      const title = 'Single ' + run;
+      writes.push((await measure(() => storage.changeTitle(initial.decks[0].id, title))).ms);
+      const refresh = await measure(() => storage.read());
+      assert.equal(refresh.value.revision, initial.revision + run + 1);
+      assert.equal(refresh.value.decks[0].title, title);
+      refreshSnapshotMs.push(refresh.ms);
     }
   } finally {
     storage.close();
@@ -103,15 +110,17 @@ async function runBackend(backend, root, rounds, initial) {
   } finally {
     final.close();
   }
-  return { cold, snapshotMs: reads, singleWriteMs: writes, concurrent };
+  return { cold, primingSnapshotMs, snapshotMs: reads, refreshSnapshotMs, singleWriteMs: writes, concurrent };
 }
 
 async function main() {
   const { values } = parseArgs({ options: {
     backend: { type: 'string', default: 'json' }, rounds: { type: 'string', default: '3' }, cards: { type: 'string', default: '1000,5000,10000' },
+    'sqlite-cache': { type: 'boolean', default: false },
   } });
   const rounds = Number(values.rounds), sizes = values.cards.split(',').map(Number);
   if (!['json', 'sqlite', 'compare'].includes(values.backend) || !Number.isSafeInteger(rounds) || rounds < 1 || rounds > 10 ||
+      (values.backend === 'json' && values['sqlite-cache']) ||
       !sizes.length || sizes.some(size => ![1000, 5000, 10000].includes(size))) throw new Error('Invalid benchmark options');
   const tempRoot = resolve(tmpdir());
   const temporary = await mkdtemp(join(tempRoot, 'studyhub-storage-experiment-'));
@@ -128,10 +137,11 @@ async function main() {
         await createDatabase(sqlitePath(root), initial);
       }
       if (values.backend !== 'sqlite') backends.json = await runBackend('json', root, rounds, initial);
-      if (values.backend !== 'json') backends.sqlite = await runBackend('sqlite', root, rounds, initial);
+      if (values.backend !== 'json') backends.sqlite = await runBackend('sqlite', root, rounds, initial, values['sqlite-cache']);
       results.push({ cards: size, backends });
     }
-    console.log(JSON.stringify({ platform: process.platform, node: process.version, date: new Date().toISOString(), rounds, results }, null, 2));
+    console.log(JSON.stringify({ platform: process.platform, node: process.version, date: new Date().toISOString(),
+      rounds, sqliteSnapshotCache: values['sqlite-cache'], results }, null, 2));
   } finally {
     if (dirname(temporary) !== tempRoot) throw new Error('Unexpected scratch directory');
     await rm(temporary, { recursive: true, force: true });

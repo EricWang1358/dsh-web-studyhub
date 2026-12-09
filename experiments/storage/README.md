@@ -34,4 +34,24 @@ Run from a checkout with dependencies:
     node experiments/storage/bench.mjs --backend compare --rounds 3
     node --test experiments/storage/storage.test.mjs tests/unified-runtime-store-contract.test.mjs tests/stored-version-checks.test.mjs
 
-The separate tests check JSON round trip, failure rollback, refusal of a newer SQLite schema without rewriting bytes, and recovery by a new reader after terminating a writer before commit. The existing JSON runtime and version suites run alongside them. The experiment does not yet implement the full runtime Store port, historic SQLite migrations, installed Desktop integration or recovery after a committed SQLite write.
+The first experiment checked JSON round trip, failure rollback, refusal of a newer SQLite schema without rewriting bytes, and recovery by a new reader after terminating a writer before commit. The existing JSON runtime and version suites run alongside the scratch tests.
+
+## Optional snapshot cache
+
+The scratch adapter can keep one deeply frozen snapshot per connection. SQLite's connection-local `PRAGMA data_version` invalidates it on commits made by other connections. The adapter invalidates it after committing its own writes. A refresh reads the header and decks in one transaction and verifies the format again. Readers holding an earlier snapshot keep that immutable view. The cache is off unless the benchmark explicitly requests it.
+
+Windows 11, Node 22.22.3, SQLite 3.51.3, 2026-12-09. Each run used the same seeded 20-deck scratch layout and five repeats at each size. A warm read follows a priming read without an intervening commit. A refresh is the first read after a single, synchronous title update. Times are in milliseconds.
+
+| Cards | JSON warm | SQLite warm, cache off | SQLite warm, cache on | JSON refresh | SQLite refresh, cache on |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.271 | 7.889 | 0.012 | 0.300 | 11.083 |
+| 5,000 | 0.362 | 43.591 | 0.012 | 0.468 | 57.384 |
+| 10,000 | 0.350 | 99.434 | 0.011 | 0.363 | 100.200 |
+
+The runs were sequential, with the cache-off run first. The table uses the second run's JSON control. Both raw reports include cold open, first retained read, write, refresh and dual-writer timings. Fresh read-only workers and write-only workers use the standard adapter without the cache. The cache reduces unchanged-snapshot latency. JSON can construct and reuse its snapshot at commit. At 10,000 cards, the next SQLite read after a commit still parses and freezes the entire snapshot. Keep SQLite scoped to the scratch experiment, pending a way to refresh only changed data and evidence for the runtime contract, migration and packaging. [Cache off](windows-2026-12-09-cache-off.json) · [Cache on](windows-2026-12-09-cache-on.json)
+
+    node experiments/storage/bench.mjs --backend compare --rounds 5
+    node experiments/storage/bench.mjs --backend compare --rounds 5 --sqlite-cache
+    node --test experiments/storage/storage.test.mjs tests/unified-runtime-store-contract.test.mjs tests/stored-version-checks.test.mjs
+
+The cache tests verify immutable snapshots, own and external commits, and refusal of an unsupported format in an already-open connection. Fresh and retained readers also agree after a writer process is killed immediately before or after commit.
