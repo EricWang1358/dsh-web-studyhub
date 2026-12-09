@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { modelKey } from '../lib/job-model.js';
+import { modelKey } from '../lib/contracts/model-options.js';
 import { useLiveEffect } from './use-async.js';
 
 /**
