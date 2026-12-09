@@ -26,12 +26,13 @@ lib/contexts/generation/paper-selection.js
 lib/contexts/materials/material-folders.js
 lib/contexts/materials/material-practice.js
 lib/contexts/materials/unread-visuals.js
-lib/contexts/notes/markdown-fences.js
 lib/contexts/notes/note-links.js
 lib/contexts/study/fsrs-read.js
 lib/contexts/system/board-study-targets.js
 lib/contracts/generation-contract.js
 lib/contracts/job-contract.js
+lib/contracts/markdown-contract.js
+lib/contracts/page-footnotes-contract.js
 lib/contracts/store-contract.js
 lib/contracts/study-contract.js
 lib/converted-document.js
@@ -65,8 +66,6 @@ lib/exam-prep-settings.js
 lib/exam-timing.js
 lib/fix-phrases.js
 lib/focus-points.js
-lib/footnote-html.js
-lib/footnote-syntax.js
 lib/generation-failure.js
 lib/generation-path.js
 lib/import-errors.js

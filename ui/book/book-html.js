@@ -1,8 +1,7 @@
 import { BASE_CSS, esc, staticPage } from '../static-page.js';
 import { MARKDOWN_CSS, contentsList, renderMarkdown } from '../markdown-page.js';
-import { DEFINITION, QUOTE_PAIRS, isLabelLine } from '../../lib/footnote-syntax.js';
+import { DEFINITION, QUOTE_PAIRS, fenceMask, isLabelLine } from '../../lib/contracts/markdown-contract.js';
 import { answerCardWords } from '../../lib/answer-card.js';
-import { fenceMask } from '../../lib/contexts/notes/markdown-fences.js';
 
 /* The 复习全书 as ONE self-contained HTML page (#896): the Markdown of the export (lib/course-book-export.js, the text the dialog already holds) made into a
    page that opens offline and prints cleanly, with no Pandoc. Everything general (footnotes at the end of their chapter, heading anchors, maths, links that

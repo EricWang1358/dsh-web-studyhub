@@ -121,6 +121,10 @@ The checked form request builder in `ui/generate-form.js` prepares the payload f
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
 
+## Browser Markdown reading contract
+
+The note, document and Review Book readers use [lib/contracts/markdown-contract.js](../lib/contracts/markdown-contract.js) for fences and citation marks. The document and math readers use [lib/contracts/page-footnotes-contract.js](../lib/contracts/page-footnotes-contract.js) for converted page footnotes. The document reader uses the typed slices to draw the footnote while retaining the stored text for passage selection. Host callers keep using the same parser implementations for quote matching and evidence extraction. The two browser entry points preserve the page-footnote parser's lazy loading.
+
 ## Browser Study scheduling contract
 
 The review scheduling form uses [`lib/contracts/study-contract.js`](../lib/contracts/study-contract.js) for limits and its preview. `fsrs-read.js` owns the settings type, defaults and limits. `sm2.js` owns the calculation used by the checked `ui/settings/schedule-preview.js` caller. The initial workspace keeps its direct import of the defaults from `fsrs-read.js`. Routing that import through the preview contract caused the host build to load `ts-fsrs` in the workspace's first-load chunks.
