@@ -161,4 +161,23 @@ The two typecheck commands and lint exit 0 on Windows with Node 22.22.3 and Type
 
 The 180 tests cover the scheduler, ts-fsrs parity, same-day and local-day behavior, pace forecasts, settings round trips, exam bounds, review integrity and host and architecture checks. The scheduler test includes a fixed-clock StudyService and Desktop review of a legacy card without a due date and compares all four FSRS rating outcomes, their interval previews and stored results. The first-load fixture uses local times for its same-day assertion. Its previous UTC literals fell on different local days in Asia/Taipei. An additional offline comparison produced 2,541 equal results against the parent in each of Asia/Taipei and America/New_York, including both Date and ISO inputs, DST, legacy records and injected times.
 
-B remains partial. Direct dependencies still outside the strict gate include `answer-card.js`, `focus-points.js` and `translation-source.js`. The domain trial also reaches the course dependency graph. After those boundaries are checked, add `lib/domain.js`, then `lib/store.js` and the job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
+### Translation source and generation content language
+
+From `7a0dedd97876ea230ca69dfd31981de17ef39f4a`, `lib/translation-source.js` and `lib/contexts/generation/content-language.js` enter as strict roots. They reuse the stored card, option and cloze shapes in `lib/cloze-text.js`. The strict Program has twelve repository JavaScript files, the ten above and these two new roots.
+
+The translation source graph covers five repository JavaScript files, four already checked, and goes from 15 diagnostics to zero. Generation content language adds only its own file after reusing the stored card types and goes from 29 to zero. The domain-only trial still exits 2. Its diagnostic count drops from 2,830 to 2,786. The domain entry itself remains at 58.
+
+Other roots were measured at the same parent with the strict compiler options. `translation.js` reaches 96 repository JavaScript files and produces 4,049 diagnostics, `answer-card.js` reaches 65 files and produces 2,619, and `focus-points.js` reaches 66 files and produces 2,416. Those roots bring in the generation or course graphs.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+
+The two typechecks and lint exit 0 on Windows with Node 22.22.3 and TypeScript 5.9.3. Temporarily making the translation source language `'es'` stops `npm run verify` at TS2322. Temporarily changing a language-issue field name to a number stops the same gate at TS2345. The strict check exits 0 after restoration.
+
+    node --test tests/translation.test.mjs tests/translation-cloze-options.test.mjs tests/card-current-answers.test.mjs tests/cloze-older-shapes.test.mjs tests/generation-content-language.test.mjs tests/generation-content-language-paths.test.mjs tests/prompt-cache-prefix.test.mjs tests/architecture-boundaries.test.mjs tests/unified-runtime-layout.test.mjs tests/generation-generate-golden.test.mjs
+
+All 96 tests pass on the candidate and with the parent versions of the three touched production modules loaded via the Node module loader in the same service and generation paths. It covers translation persistence and cached re-reads, reveal-gated projections, cloze and option formats, English and bilingual generation, repair and prompts. The legacy fixture checks byte-for-byte cloze and choice digests and that returning a stored translation preserves its original record.
+
+B remains partial. Direct dependencies still outside the strict gate include `answer-card.js` and `focus-points.js`, which reach the course dependency graph. Add `lib/domain.js` after addressing that graph and the other trial diagnostics, then `lib/store.js` and the wider job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
