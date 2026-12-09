@@ -266,6 +266,56 @@ describe('Round 2 P1: AudioView results, BoardView read-only lock, Unified /quit
     }
   });
 
+  test('AudioView sends one local recording import per submit, preserves the provider error, and releases capture on cancel', async () => {
+    const box = await temps.make('audio-recording-import');
+    const recording = join(box, 'lecture.wav');
+    // RIFF/WAVE containing one silent 16-bit PCM sample at 8 kHz.
+    const wave = Buffer.from('524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000', 'hex');
+    await writeFile(recording, wave);
+    const submitted = [];
+    const host = createMockHost(box, {
+      call: async (action, args) => {
+        if (action !== 'audio.import') return undefined;
+        submitted.push(args);
+        if (submitted.length === 1) return { ok: false, error: { message: 'Test audio provider unavailable' } };
+        return { ok: true, value: { jobId: 'audio-recording-job' } };
+      },
+    });
+    const app = await mountApp(host, { initialPage: 'audio' });
+    const dialog = '导入本地音频转写';
+    try {
+      await app.tty.waitFor(/纯终端模式已禁用/, { label: 'terminal capture limitation' });
+      app.tty.send('i');
+      await app.tty.waitFor((screen) => screen.includes(dialog), { label: 'audio import modal opened' });
+      assert.equal(useTuiStore.getState().inputCaptured, true);
+      app.tty.send('\x1b');
+      await app.tty.waitFor((screen) => !screen.includes(dialog) && !useTuiStore.getState().inputCaptured, { label: 'first import discarded' });
+      assert.deepEqual(submitted, []);
+
+      app.tty.send('i');
+      await app.tty.waitFor((screen) => screen.includes(dialog), { label: 'audio import reopened' });
+      app.tty.send(recording);
+      await app.tty.waitFor(/lecture\.wav/, { label: 'local WAV path entered' });
+      app.tty.send('\x13');
+      await app.tty.waitFor((screen) => screen.includes(dialog)
+        && useTuiStore.getState().toasts.some((toast) => toast.text.includes('Test audio provider unavailable')),
+      { label: 'audio import failure shown with modal open' });
+      assert.equal(submitted.length, 1);
+      assert.equal(submitted[0].path, recording);
+
+      app.tty.send('\x13');
+      await app.tty.waitFor(() => useTuiStore.getState().page === 'tasks' && !useTuiStore.getState().inputCaptured,
+        { label: 'accepted audio import handed to Tasks' });
+      assert.equal(submitted.length, 2);
+      assert.equal(submitted[1].path, recording);
+      assert.equal(useTuiStore.getState().navContext.jobId, 'audio-recording-job');
+      assert.deepEqual(await readFile(recording), wave);
+    } finally {
+      app.unmount();
+      await host.dispose();
+    }
+  });
+
   test('P1 #3b: AudioView displays actionable error & empty states (never silent blank)', async () => {
     const box = await temps.make('audio-empty-err');
     const libRoot = join(box, 'lib');
