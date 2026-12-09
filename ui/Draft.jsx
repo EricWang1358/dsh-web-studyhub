@@ -7,7 +7,7 @@ import { formatNumber } from "./format.js";
 import { isActiveJob, isCancellable } from "./job-visibility.js";
 import { JOB_STATUS, JOB_TYPES } from "../lib/contracts/job-contract.js";
 import { kinds } from "./shared.js";
-import { cardMatchesReview, reviewedCardStatus } from "../lib/review-integrity.js";
+import { cardMatchesReview, reviewedCardStatus } from "../lib/contracts/coverage-resume.js";
 import { draftCourseRulesChanged } from "../lib/courses.js";
 import { cardIssueDetail, readableQualityIssue } from "./quality.js";
 import { JevCardBadge, JevCardSignals, JevDecidedBadge, JevDecidedNote } from "./JevBadge.jsx";
