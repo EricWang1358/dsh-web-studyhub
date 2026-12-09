@@ -105,6 +105,13 @@ The strict project currently checks:
 - [lib/contexts/system/preserve-unknown-keys.js](../lib/contexts/system/preserve-unknown-keys.js) for preserving settings extensions while retaining the validated fields.
 - [lib/translation-source.js](../lib/translation-source.js) for translation source fields and persisted digest matching.
 - [lib/contexts/generation/content-language.js](../lib/contexts/generation/content-language.js) for question language selection, prompt rules and learner-facing field checks.
+- [lib/contexts/generation/case-key-points.js](../lib/contexts/generation/case-key-points.js) for stored rubric point identifiers used by the case grader and answer-card prompts.
+- [lib/answer-card.js](../lib/answer-card.js) for normalized answer cards, source quote ranges, checks, and saved review state.
+- [lib/review-integrity.js](../lib/review-integrity.js) for review fingerprints and the review status of stored drafts.
+- [lib/course-rules.js](../lib/course-rules.js) for course generation rule matching and checked lists.
+- [lib/fix-phrases.js](../lib/fix-phrases.js) for the library’s saved repair phrases.
+- [lib/short-text-list.js](../lib/short-text-list.js) for the shared normalization and validation of both lists.
+- [lib/shared/primitives.js](../lib/shared/primitives.js) for pure shared primitives including normalized course keys.
 
 The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
