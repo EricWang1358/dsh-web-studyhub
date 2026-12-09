@@ -112,3 +112,20 @@ test('what a kind does not have is not read from it, and an empty field falls ba
   assert.equal(emptyCloze.prompt, '回退题干');
   assert.equal(emptyCloze.answer, '回退答案');
 });
+
+test('stored translations keep their byte-for-byte digest for older cloze and choice shapes', () => {
+  const oldCloze = { kind: 'cloze', cloze: { text: 'Use {{b1}} then {{b2}}.', answers: ['set', { id: 'b2', text: 'reset' }] } };
+  const oldChoice = { kind: 'quiz', prompt: 'Which one?', answer: 'old', options: ['other', { id: 'b', text: 'right', correct: true }] };
+  const olderCards = [
+    [oldCloze, { lang: 'en', kind: 'cloze', prompt: 'Use {{b1}} then {{b2}}.', answer: 'set / reset', explanation: '',
+      clozeText: 'Use {{b1}} then {{b2}}.', blanks: [{ id: '', value: '' }, { id: 'b2', value: '' }] }],
+    [oldChoice, { lang: 'en', kind: 'quiz', prompt: 'Which one?', answer: 'right', explanation: '',
+      options: [{ id: '', text: '', explanation: '' }, { id: 'b', text: 'right', explanation: '' }] }],
+  ];
+  for (const [card, fields] of olderCards) {
+    const translation = { digest: JSON.stringify(fields), prompt: 'Cached', explanation: 'Keep the saved explanation.' };
+    assert.equal(translateSource(card).digest, translation.digest);
+    assert.equal(currentTranslation({ ...card, translation }), translation);
+    assert.equal(currentTranslation({ ...card, explanation: 'Changed', translation }), null);
+  }
+});

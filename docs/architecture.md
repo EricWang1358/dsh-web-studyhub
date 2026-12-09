@@ -88,6 +88,8 @@ The strict project currently checks:
 - [lib/sm2.js](../lib/sm2.js) for review scheduling, interval previews and persisted FSRS results.
 - [lib/contexts/study/fsrs-read.js](../lib/contexts/study/fsrs-read.js) for modern and legacy review input, local-calendar dates and recall projections.
 - [lib/contexts/system/preserve-unknown-keys.js](../lib/contexts/system/preserve-unknown-keys.js) for preserving settings extensions while retaining the validated fields.
+- [lib/translation-source.js](../lib/translation-source.js) for translation source fields and persisted digest matching.
+- [lib/contexts/generation/content-language.js](../lib/contexts/generation/content-language.js) for question language selection, prompt rules and learner-facing field checks.
 
 The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
