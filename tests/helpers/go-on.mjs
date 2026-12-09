@@ -164,7 +164,7 @@ const LEAVE_PATH = /(?:^|\.)(?:nav|router|history)\.|\.show\.|^wayBack\.go$/;
 const VIEW_MODAL = /\b(?:openModal|setModal)\(\s*\{\s*type:\s*(['"])(?:source|companion)\1/;
 /** A window outside StudyHub (the system browser, DSH's plugin manager, a DSH chat, the host's own file preview, the desktop edition's local CLI in a command-line window of its own): it leads with the `external` mark, never the
     go-on arrow. StudyHub's own reader is not one: it is a place in StudyHub, and a control that opens it ends in → (round 7). */
-export const EXTERNAL = /^(?:openFile|openExternal|openUrl|openPluginManager|openDocument|openAgent|hostPreview|openCli)$/;
+export const EXTERNAL = /^(?:openFile|openCompanionFile|openExternal|openUrl|openPluginManager|openDocument|openAgent|hostPreview|openCli)$/;
 /** The hand-off to the DSH main chat (ui/hand-off): `handOff.send(…)` / `handOff.action(…)` of `useHandOff()`, and the custom-interview start of the course book
     (`startCustom`, which sends `custom.start`). The main chat is DSH's, not StudyHub's: it leads with the same `external` mark as a link to a DSH chat (round 10). */
 export const HANDS_OFF = /^(?:handOff\.(?:send|action)|(?:actions\.)?startCustom)$/;
