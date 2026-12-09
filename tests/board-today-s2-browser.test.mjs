@@ -75,6 +75,15 @@ test('Browser E2E (#856): AM/PM lanes, per-lane quick-add, drag & keyboard reord
 
   const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   const laneTitles = (page, lane) => page.locator(`.board-today__lane[data-lane="${lane}"] .board-card__title`).allInnerTexts();
+  const confirmMove = async (page, move) => {
+    const [response] = await Promise.all([
+      page.waitForResponse((reply) => reply.url().endsWith('/api/call')
+        && reply.request().postDataJSON()?.action === 'board.today.move', { timeout: 15000 }),
+      move(),
+    ]);
+    const result = await response.json();
+    assert.equal(result.ok, true, result.error?.message || 'Today board accepted the move');
+  };
 
   const planBefore = await running.api('daily.plan.get', { date: today });
   const snapBefore = await running.api('snapshot');
@@ -111,7 +120,7 @@ test('Browser E2E (#856): AM/PM lanes, per-lane quick-add, drag & keyboard reord
   if (shots) await page.screenshot({ path: join(shots, 's2-both-lanes-1280-dark.png') });
 
   // Drag "晨间默写核心公式" from AM to top of PM using HTML5 DataTransfer drag events.
-  await page.evaluate(() => {
+  await confirmMove(page, () => page.evaluate(() => {
     const source = [...document.querySelectorAll('.board-today__lane[data-lane="am"] .board-card')]
       .find((el) => el.textContent.includes('晨间默写核心公式'));
     const targetLane = document.querySelector('.board-today__lane[data-lane="pm"]');
@@ -127,14 +136,15 @@ test('Browser E2E (#856): AM/PM lanes, per-lane quick-add, drag & keyboard reord
       new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: rect.left + 20, clientY: rect.top + 2 }),
     );
     source.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
-  });
+  }));
   await pmLane.locator('.board-card__title', { hasText: '晨间默写核心公式' }).waitFor({ timeout: 15000 });
   assert.equal((await laneTitles(page, 'pm'))[0], '晨间默写核心公式', 'dropped at top of PM');
 
   // Keyboard move within PM: Alt+ArrowDown moves "晨间默写核心公式" from index 0 to index 1.
   const movedCard = pmLane.locator('.board-card', { hasText: '晨间默写核心公式' });
   await movedCard.focus();
-  await page.keyboard.press('Alt+ArrowDown');
+  // The visible reorder is optimistic. Confirm the write before testing persistence by reloading.
+  await confirmMove(page, () => page.keyboard.press('Alt+ArrowDown'));
   await page.waitForFunction(() => {
     const titles = [...document.querySelectorAll('.board-today__lane[data-lane="pm"] .board-card__title')].map((el) => el.textContent);
     return titles[1] === '晨间默写核心公式';
