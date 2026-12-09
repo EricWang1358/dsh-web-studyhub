@@ -277,6 +277,25 @@ The accelerated run recorded 151 long tasks and a longest task of 937 ms. In a s
 
 Keep the 120-row entry budget and the current chunking. Deep traversal can reach the same DOM size as eager rendering. If that path becomes frequent, compare a bounded window that preserves focus and position with the current direct search and incremental rendering. Address cold-start targets separately using the host snapshot measurements.
 
+### Fixed-page comparison in an isolated preview
+
+At `95aeb688454aa64946393f0a9fda668ed5580a2b`, two paired production-mode Chromium previews opened byte-identical copies of the synthetic 10,000-card deck. The temporary pagination variant rendered the same Manage cards and actions, 120 per page, with Previous, Next and Last controls. The standard build used progressive append. Both ran in English at 1440 × 900, with a separate functional pass at 420 px. The [measurements](evidence/2026-12-10-manage-pagination-windows.json) use Node 22.22.3 and Chromium 151.0.7922.34 on Windows.
+
+| Desktop metric | Progressive append | Fixed pagination |
+| --- | ---: | ---: |
+| First question after Manage navigation | 662–782 ms | 917–1,043 ms |
+| DOM nodes on a full initial page | 1,538 | 1,542 |
+| DOM nodes at the end | 100,337 | 742 |
+| Heap at the end after GC | 137.2 MiB | 33.0 MiB |
+| Accelerated traversal across all 84 ranges | 36.5–37.0 s | 4.4–5.6 s |
+| Long tasks during accelerated traversal | 112–114 | 0 |
+
+The last page contained 40 cards. The traversal uses different controls and includes automation and measurement time. It characterizes rendering growth during sequential access. Opening the last page directly took 44 ms in both desktop trials and 28 ms at 420 px. Full traversal was measured at 1440 px.
+
+Both builds found the final card through the same exact search, persisted pause and resume, returned focus to Search when the row left the paused filter, and opened the draft editor and practice. With append, the old row kept keyboard focus and the next Tab entered the appended rows. With pagination, the pager kept focus and Tab entered the new page. Returning to the prior page recovered its order. The paged prototype replaces the visible rows on navigation, so restoring a previously focused card on return would need its own interaction test.
+
+The comparison supports fixed pages as a bounded option for repeated deep browsing. Keep the current default while measuring how often that path occurs. A product trial should first verify page position and focus restoration with variable row heights, touch and screen readers. A scrolling window would also need height measurements for variable Markdown rows and a tested keyboard focus policy. Neither design addresses the cost of building the full host snapshot.
+
 ## Production host startup bundle (#2512-C)
 
 Run `node --test tests/bundle-heavy-deps-budget.test.mjs tests/client-bundle.test.mjs`. The guard uses the production DSH host build, follows static ES module edges from the host entry and workspace, and sums the level-9 gzip size of each individual chunk. The combined total counts shared chunks once.

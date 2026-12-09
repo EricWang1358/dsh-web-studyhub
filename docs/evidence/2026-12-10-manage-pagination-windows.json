@@ -1,0 +1,326 @@
+{
+  "base": "95aeb688454aa64946393f0a9fda668ed5580a2b",
+  "fixtureDigest": "6ca0b5468a5b5f374a3faac84cdb208858f5b8e02499f20e8adb9c28cd32914a",
+  "node": "v22.22.3",
+  "platform": "win32",
+  "results": [
+    {
+      "mode": "progressive",
+      "index": 1,
+      "width": 1440,
+      "fullTraversal": true,
+      "samples": [
+        {
+          "label": "entry",
+          "pageNumber": 1,
+          "renderedCards": 120,
+          "domNodes": 1538,
+          "heapMiB": 35.4
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 10,
+          "renderedCards": 1200,
+          "domNodes": 12338,
+          "heapMiB": 46.4
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 25,
+          "renderedCards": 3000,
+          "domNodes": 30338,
+          "heapMiB": 65
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 50,
+          "renderedCards": 6000,
+          "domNodes": 60338,
+          "heapMiB": 95.8
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 84,
+          "renderedCards": 10000,
+          "domNodes": 100337,
+          "heapMiB": 137.2
+        }
+      ],
+      "flow": {
+        "boundaryFocus": "original row retained; next Tab enters first appended row",
+        "reachedTail": true,
+        "searchAndStatus": true,
+        "tailSuspendAndResume": true,
+        "draftAndReviewEntry": true
+      },
+      "chromium": "151.0.7922.34",
+      "bootMs": 2943,
+      "openMs": 662,
+      "traversalMs": 37024,
+      "longTasks": {
+        "count": 112,
+        "ms": 19454,
+        "worstMs": 382
+      },
+      "errors": [],
+      "modelCalls": 0
+    },
+    {
+      "mode": "paged",
+      "index": 1,
+      "width": 1440,
+      "fullTraversal": true,
+      "samples": [
+        {
+          "label": "entry",
+          "pageNumber": 1,
+          "renderedCards": 120,
+          "domNodes": 1542,
+          "heapMiB": 35.4
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 10,
+          "renderedCards": 120,
+          "domNodes": 1542,
+          "heapMiB": 35.1
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 25,
+          "renderedCards": 120,
+          "domNodes": 1542,
+          "heapMiB": 34.8
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 50,
+          "renderedCards": 120,
+          "domNodes": 1542,
+          "heapMiB": 34.2
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 84,
+          "renderedCards": 40,
+          "domNodes": 742,
+          "heapMiB": 33
+        }
+      ],
+      "flow": {
+        "boundaryFocus": "pager retains focus; Tab enters new page",
+        "reachedTail": true,
+        "searchAndStatus": true,
+        "tailSuspendAndResume": true,
+        "directLastFocus": true,
+        "draftAndReviewEntry": true
+      },
+      "chromium": "151.0.7922.34",
+      "bootMs": 1815,
+      "openMs": 1043,
+      "traversalMs": 5614,
+      "longTasks": {
+        "count": 0,
+        "ms": 0,
+        "worstMs": 0
+      },
+      "directLastMs": 44,
+      "errors": [],
+      "modelCalls": 0
+    },
+    {
+      "mode": "paged",
+      "index": 3,
+      "width": 1440,
+      "fullTraversal": true,
+      "samples": [
+        {
+          "label": "entry",
+          "pageNumber": 1,
+          "renderedCards": 120,
+          "domNodes": 1542,
+          "heapMiB": 35.4
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 10,
+          "renderedCards": 120,
+          "domNodes": 1542,
+          "heapMiB": 35.1
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 25,
+          "renderedCards": 120,
+          "domNodes": 1542,
+          "heapMiB": 34.8
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 50,
+          "renderedCards": 120,
+          "domNodes": 1542,
+          "heapMiB": 34.3
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 84,
+          "renderedCards": 40,
+          "domNodes": 742,
+          "heapMiB": 33
+        }
+      ],
+      "flow": {
+        "boundaryFocus": "pager retains focus; Tab enters new page",
+        "reachedTail": true,
+        "searchAndStatus": true,
+        "tailSuspendAndResume": true,
+        "directLastFocus": true,
+        "draftAndReviewEntry": true
+      },
+      "chromium": "151.0.7922.34",
+      "bootMs": 3683,
+      "openMs": 917,
+      "traversalMs": 4362,
+      "longTasks": {
+        "count": 0,
+        "ms": 0,
+        "worstMs": 0
+      },
+      "directLastMs": 44,
+      "errors": [],
+      "modelCalls": 0
+    },
+    {
+      "mode": "progressive",
+      "index": 3,
+      "width": 1440,
+      "fullTraversal": true,
+      "samples": [
+        {
+          "label": "entry",
+          "pageNumber": 1,
+          "renderedCards": 120,
+          "domNodes": 1538,
+          "heapMiB": 35.3
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 10,
+          "renderedCards": 1200,
+          "domNodes": 12338,
+          "heapMiB": 46.2
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 25,
+          "renderedCards": 3000,
+          "domNodes": 30338,
+          "heapMiB": 64.9
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 50,
+          "renderedCards": 6000,
+          "domNodes": 60338,
+          "heapMiB": 95.8
+        },
+        {
+          "label": "progressive traversal",
+          "pageNumber": 84,
+          "renderedCards": 10000,
+          "domNodes": 100337,
+          "heapMiB": 137.2
+        }
+      ],
+      "flow": {
+        "boundaryFocus": "original row retained; next Tab enters first appended row",
+        "reachedTail": true,
+        "searchAndStatus": true,
+        "tailSuspendAndResume": true,
+        "draftAndReviewEntry": true
+      },
+      "chromium": "151.0.7922.34",
+      "bootMs": 1604,
+      "openMs": 782,
+      "traversalMs": 36474,
+      "longTasks": {
+        "count": 114,
+        "ms": 19502,
+        "worstMs": 535
+      },
+      "errors": [],
+      "modelCalls": 0
+    },
+    {
+      "mode": "paged",
+      "index": "narrow",
+      "width": 420,
+      "fullTraversal": false,
+      "samples": [
+        {
+          "label": "entry",
+          "pageNumber": 1,
+          "renderedCards": 120,
+          "domNodes": 1357,
+          "heapMiB": 35.1
+        }
+      ],
+      "flow": {
+        "searchAndStatus": true,
+        "tailSuspendAndResume": true,
+        "directLastFocus": true,
+        "draftAndReviewEntry": true
+      },
+      "chromium": "151.0.7922.34",
+      "bootMs": 1558,
+      "openMs": 1033,
+      "directLastMs": 28,
+      "errors": [],
+      "modelCalls": 0
+    },
+    {
+      "mode": "progressive",
+      "index": "narrow",
+      "width": 420,
+      "fullTraversal": false,
+      "samples": [
+        {
+          "label": "entry",
+          "pageNumber": 1,
+          "renderedCards": 120,
+          "domNodes": 1353,
+          "heapMiB": 35.1
+        }
+      ],
+      "flow": {
+        "searchAndStatus": true,
+        "tailSuspendAndResume": true,
+        "draftAndReviewEntry": true
+      },
+      "chromium": "151.0.7922.34",
+      "bootMs": 1529,
+      "openMs": 984,
+      "errors": [],
+      "modelCalls": 0
+    }
+  ],
+  "fixture": {
+    "cards": 10000,
+    "decks": 1,
+    "sources": 600,
+    "runs": 40,
+    "attempts": 2500,
+    "seed": 7
+  },
+  "settings": {
+    "build": "production preview",
+    "lang": "en",
+    "theme": "light",
+    "height": 900,
+    "viewport": [
+      1440,
+      420
+    ]
+  }
+}
