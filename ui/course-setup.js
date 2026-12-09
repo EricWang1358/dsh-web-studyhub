@@ -9,8 +9,7 @@
 
    Containment is the same as everywhere else (lib/course-tree.js): the current course takes in the materials and
    questions of the courses inside it, and a name that merely starts the same does not belong. Pure, isomorphic. */
-import { courseScope } from '../lib/course-tree.js';
-import { knownCourseNames, sourceMatchesCourse } from '../lib/contracts/materials/source-course.js';
+import { courseScope, knownCourseNames, sourceMatchesCourse } from '../lib/contracts/course-scope.js';
 import { groupSourcesByDocument } from '../lib/contracts/materials/document-groups.js';
 import { bigDocuments } from '../lib/contracts/materials/document-file.js';
 

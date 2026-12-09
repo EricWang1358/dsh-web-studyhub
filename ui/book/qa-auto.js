@@ -12,7 +12,7 @@ export function seeFollowups(state, key, ids, ready) {
   return { state: fresh.length ? { key, ids: new Set([...state.ids, ...fresh]) } : state, fresh };
 }
 
-import { courseParent } from '../../lib/course-tree.js';
+import { courseParent } from '../../lib/contracts/course-scope.js';
 
 /** Whether `course` (or any ancestor course via "Parent / Child" or "Parent/Child") has a review book in `bookCourses` (#1367-11). */
 export function hasCourseBook(bookCourses, course) {

@@ -1,6 +1,6 @@
 import { isExamPointListSource, isExamPointPlace } from '../../lib/contracts/exam-prep-contract.js';
 import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
-import { sourceMatchesCourse } from '../../lib/contracts/materials/source-course.js';
+import { sourceMatchesCourse } from '../../lib/contracts/course-scope.js';
 import { contractOf, isRunningTask, taskId } from '../tasks/task-model.js';
 import { ROLES } from './input-roles.js';
 

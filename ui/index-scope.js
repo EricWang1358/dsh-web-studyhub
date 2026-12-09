@@ -1,7 +1,7 @@
 import { ui, uiFormat } from './i18n.js';
 import { formatNumber } from './format.js';
 import { displayTitle } from '../lib/contracts/materials/document-groups.js';
-import { courseScope } from '../lib/course-tree.js';
+import { courseScope } from '../lib/contracts/course-scope.js';
 import { LARGE_DOCUMENT_LIMITS } from '../lib/contracts/materials/document-file.js';
 
 /* The words that say WHAT a page number counts (the 资料 page used to show 404, 422 and 588 about one book, each right, none saying whose pages it was).

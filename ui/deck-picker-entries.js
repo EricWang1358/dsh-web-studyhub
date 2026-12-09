@@ -6,7 +6,7 @@
    most recently used, then by name (Chinese-aware); inside a group the most recently changed deck first. Archived, system and case-study decks are
    not offered. Pure: no React, no I/O. */
 import { ui, uiFormat } from './i18n.js';
-import { courseKnown, courseSegments } from '../lib/course-tree.js';
+import { courseKnown, courseSegments } from '../lib/contracts/course-scope.js';
 import { isDeckMergeTarget } from './deck-destinations.js';
 
 const squash = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();

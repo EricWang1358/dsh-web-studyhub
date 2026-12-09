@@ -3,7 +3,7 @@
    pickers show the tree; names that only differ in spacing, character width or
    the spacing around "/" are flagged as possible duplicates so the learner can
    merge them with a confirmation. */
-import { courseSegments, courseTree } from '../lib/course-tree.js';
+import { courseSegments, courseTree } from '../lib/contracts/course-scope.js';
 
 const nameOf = course => typeof course === 'string' ? course : String(course?.name || '');
 const PUNCTUATION = /\s*([/:;,.!?|·()[\]{}<>+&\-–—、，。：；！？（）【】《》])\s*/g;

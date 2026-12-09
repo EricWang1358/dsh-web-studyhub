@@ -17,7 +17,7 @@ import {
   resolveMaterialFolders,
 } from './material-facets.js';
 import { groupSourcesByDocument, isLegacyExtraction, sourceFormat, isAiDraftedSource, displayTitle } from '../lib/contracts/materials/document-groups.js';
-import { courseScope } from '../lib/course-tree.js';
+import { courseScope } from '../lib/contracts/course-scope.js';
 import { bigDocuments, isPagedFormat, isSlideFormat } from '../lib/contracts/materials/document-file.js';
 import { materialRelations } from './source-relations.js';
 import IndexBadge, { IndexGapLine } from './IndexBadge.jsx';

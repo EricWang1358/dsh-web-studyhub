@@ -2,7 +2,7 @@ import React, { useContext, useId, useState } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { browserSession, readJSON, removeKey, writeJSON } from './storage.js';
 import { AppContext } from './app/app-context.js';
-import { courseScope, courseTree } from '../lib/course-tree.js';
+import { courseScope, courseTree } from '../lib/contracts/course-scope.js';
 import { isParked, parkedWithin, useCourseActive } from './CourseActive.jsx';
 import { useInjectCss } from './shared.js';
 import { Button, Combobox, Icon, Tooltip } from './components/index.js';

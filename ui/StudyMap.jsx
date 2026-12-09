@@ -1,6 +1,6 @@
 import { ui, uiFormat } from "./i18n.js";
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { courseScope } from "../lib/course-tree.js";
+import { courseScope } from "../lib/contracts/course-scope.js";
 import { Button, Icon, useToast } from "./components/index.js";
 import { useStudy } from "./study-context.jsx";
 import { ModelSettingsContext, useModelSettingsLabel } from "./ModelErrorNote.jsx";

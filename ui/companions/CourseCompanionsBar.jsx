@@ -5,7 +5,7 @@ import { useStudy } from '../study-context.jsx';
 import { useInjectCss } from '../shared.js';
 import { useUndoable } from '../use-undoable.js';
 import { AppContext } from '../app/app-context.js';
-import { courseScope } from '../../lib/course-tree.js';
+import { courseScope } from '../../lib/contracts/course-scope.js';
 import { companionDeckRefsMap } from './companion-cards.js';
 import { Badge, Button, SegmentedControl, TextInput } from '../components/index.js';
 import css from './companions.css';
