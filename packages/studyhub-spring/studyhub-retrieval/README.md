@@ -69,6 +69,39 @@ Each query has ten positive labels and ten available output slots, so the theore
 
 For each size, the benchmark measures the baseline's first search after the scope graph becomes stale, warms both variants through all 200 queries, and then alternates variant order by query. Warm p95 uses 200 timings per variant. A timed call includes encoding, search, fusion and fetching the returned text. A separate call captures candidate membership. JFR samples the JVM working set after the paired query block. First search and working set are shared-graph process measurements. Both include JVM and native inference resources as applicable. They support reporting the absolute thresholds, while estimating a candidate-depth memory delta would require isolated processes.
 
+## Compare wider candidate depths on the frozen 10,000-passage index
+
+The opt-in `depth` mode reuses the existing SQLite index and the exact embeddings of its 200 queries. It holds the HNSW graph, BM25 query, RRF scoring and final ten slots fixed while testing per-lane depths of 10, 60, 120, 300 and 600. It warms every depth on every query, then rotates which depth goes first and reverses the cycle in the second JVM. The timed search uses a cached query embedding and includes both candidate searches, fusion and fetching the ten returned bodies. A separate untimed call records lane membership and checks that it returned the same ranking. These times exclude ONNX encoding and do not measure cold queries or a depth-specific RSS cost.
+
+Use the JDK, classpath and cached `candidate.sqlite` described in the rebuild profiler commands below. Set `$queries` to the `queries.f32` produced by its `onnx` mode with the pinned model, or reuse the saved file from the same fixture. The query vector file includes model identity and dimensions. The probe reads the 10,000-row fixture revision and runs on a separate SQLite copy per JVM.
+
+```powershell
+foreach ($reverse in 'false','true') {
+  $trial = New-Item -ItemType Directory (Join-Path $reports "depth-$reverse")
+  $copy = Join-Path $trial.FullName 'candidate.sqlite'
+  Copy-Item -LiteralPath $database -Destination $copy
+  Copy-Item -LiteralPath $queries -Destination (Join-Path $trial.FullName 'queries.f32')
+  & $java --enable-preview "-Dstudyhub.profile.reverseDepthOrder=$reverse" -cp $classpath io.studyhub.retrieval.HnswRebuildProfile depth $copy unused $trial.FullName
+  if ($LASTEXITCODE -ne 0) { throw "Candidate depth trial failed" }
+}
+```
+
+Each `candidate-depth.tsv` contains 1,000 rows with per-query timings, lane and union label counts, the union's relevant IDs and the ordered top ten. Divide the union hits by 2,000 to get the maximum Recall@10 permitted by the measured shortlist, because this fixture has ten labels and ten final slots per query. Compare the final label total and ordered result IDs separately. Labels are applied only when scoring each query's result.
+
+On Windows x64 with Oracle JDK 21.0.4, two separate JVMs measured the fixture from `944d591a9c23e3927e029c2024d0e5ef97379803` plus this test-only probe. Both used the SQLite SHA-256 `7f598771e5ab04229f9e79482d2a110045cfdc862ab3c77c8478fc93e43570f4` and query vector SHA-256 `b556bd6619368344eca84824bbb7c6d5c1760ad3534bec85eb3a98b7ce276ed7`.
+
+| Per-lane depth | Union Recall@10 ceiling | Final Recall@10 | Depth-10 results retained, of 2,000 | Cached-query p95, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 0.2260 | 0.1425 | 2,000 | 34.86–35.60 |
+| 60 | 0.4840 | 0.1550 | 1,343 | 35.22–35.94 |
+| 120 | 0.5960 | 0.1520–0.1525 | 979–980 | 35.63–35.83 |
+| 300 | 0.6995–0.7000 | 0.1610 | 893 | 36.33–37.20 |
+| 600 | 0.8140 | 0.1660 | 887 | 39.18–39.19 |
+
+Results retained counts ID overlap with depth 10 regardless of rank. Both JVMs agreed on the entire ordering for all 200 queries at depths 10, 60 and 600, for 198 queries at depth 120 and 199 at depth 300. Depth 600 reached 1,628 labels in its shortlist, enough to allow the 0.75 target on this fixture. Fusion put 332 in the ten returned results, leaving 1,296 out. Compared with depth 10, final hits fell from 105 to 88 for English, rose from 118 to 153 for Chinese and rose from 62 to 91 for mixed queries.
+
+Keep the current depth. The 600-candidate setting exceeds the 30 ms warm limit even with cached embeddings. The shortlist gives a fixed pool for evaluating fusion. This fixture leaves the background unjudged, so a ranking comparison should also check relevance beyond its topical labels.
+
 ## Reproduce the BM25 query term ablation
 
 From the Spring package root:

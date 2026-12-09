@@ -18,6 +18,8 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -70,6 +72,7 @@ public final class HnswRebuildProfile {
             case "graph-save" -> profile.profileRestart(database, null);
             case "graph-reload" -> profile.profileRestart(database, args[4]);
             case "integrated" -> profile.integrated(database, model);
+            case "depth" -> profile.candidateDepths(database);
             default -> throw new IllegalArgumentException("Unknown mode " + args[0]);
         }
     }
@@ -288,6 +291,69 @@ public final class HnswRebuildProfile {
             }
             return graph;
         }
+    }
+
+    private void candidateDepths(Path database) throws Exception {
+        try (var connection = openReadOnly(database)) { requireFixtureRevision(connection); }
+        var probes = CandidatePoolBenchmarkTest.profileProbes();
+        var vectors = readQueries(Function.identity());
+        var vectorsByQuery = new HashMap<String, float[]>();
+        for (int i = 0; i < probes.size(); i++) {
+            if (vectorsByQuery.put(probes.get(i).query(), vectors.get(i)) != null) {
+                throw new IllegalStateException("Duplicate query in the frozen fixture");
+            }
+        }
+        var encoder = new SentenceEncoder() {
+            @Override public String identity() { return modelIdentity; }
+            @Override public int dimensions() { return DIMENSIONS; }
+            @Override public float[] encode(String text) {
+                var vector = vectorsByQuery.get(text);
+                if (vector == null) throw new IllegalArgumentException("Query outside the frozen fixture");
+                return vector;
+            }
+        };
+
+        int[] depths = {10, 60, 120, 300, 600};
+        boolean reverse = Boolean.getBoolean("studyhub.profile.reverseDepthOrder");
+        var scope = new HybridIndex.Scope(LIBRARY, COURSE);
+        var rows = new ArrayList<String>();
+        rows.add("probe\tgroup\tdepth\tms\tlexicalHits\tvectorHits\tunionHits\ttop10Hits\tunionRelevant\torderedTop10");
+        try (var index = new HybridIndex(database, encoder)) {
+            for (var probe : probes) {
+                for (int depth : depths) index.search(scope, probe.query(), LIMIT, depth, null);
+            }
+            for (int row = 0; row < probes.size(); row++) {
+                var probe = probes.get(row);
+                for (int offset = 0; offset < depths.length; offset++) {
+                    int lane = Math.floorMod(row + (reverse ? -offset : offset), depths.length);
+                    rows.add(depthRow(index, scope, probe, depths[lane]));
+                }
+            }
+        }
+        Files.write(reports.resolve("candidate-depth.tsv"), rows);
+    }
+
+    private static String depthRow(HybridIndex index, HybridIndex.Scope scope, CandidatePoolBenchmarkTest.Probe probe,
+                                   int depth) throws Exception {
+        long start = System.nanoTime();
+        var hits = index.search(scope, probe.query(), LIMIT, depth, null);
+        double millis = elapsed(start);
+        var relevant = probe.relevant();
+        var union = new HashSet<String>();
+        var laneHits = new int[2];
+        var observed = index.search(scope, probe.query(), LIMIT, depth, (lexical, vector) -> {
+            laneHits[0] = (int) lexical.stream().filter(relevant::contains).count();
+            laneHits[1] = (int) vector.stream().filter(relevant::contains).count();
+            union.addAll(lexical);
+            union.addAll(vector);
+        });
+        if (!hits.equals(observed)) throw new IllegalStateException("Candidate observer changed the result");
+        var unionRelevant = relevant.stream().filter(union::contains).sorted().toList();
+        var ordered = hits.stream().map(HybridIndex.Hit::sourceId).toList();
+        int returned = (int) ordered.stream().distinct().filter(relevant::contains).count();
+        return String.format(Locale.ROOT, "%s\t%s\t%d\t%.3f\t%d\t%d\t%d\t%d\t%s\t%s",
+                probe.id(), probe.group(), depth, millis, laneHits[0], laneHits[1], unionRelevant.size(),
+                returned, String.join(",", unionRelevant), String.join(",", ordered));
     }
 
     private void integrated(Path database, Path model) throws Exception {
