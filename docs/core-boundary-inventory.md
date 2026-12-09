@@ -28,7 +28,30 @@ The parity test runs the same Bank reads, append receipts and conflicts through 
 
 Full CI runs the isolated check after the regular install warms the npm cache. The check copies tracked inputs into a temporary directory outside the checkout, installs only locked production dependencies, verifies no DSH peer packages were installed, and records the example's resolved import edges. The Windows run from base `5172fe58dd93e08fdfe881d06057d73a81eb52b4` plus the D changes installed 29 packages, completed one import, generation, publication, review and repetition, and recorded four fake model calls, 3,077 edges and 736 resolved modules. The last two counts describe the observed runtime and can vary with Node and platform.
 
-This graph covers the imports taken by the example, including lazy imports reached in that run. The Host comparison uses its production handler with an in-process session, so native DSH activation, the registered panel transport and browser UI still need an end-to-end comparison. A separate package and a portable snapshot contract remain open.
+This graph covers the imports taken by the example, including lazy imports reached in that run. At `589beed7e54bf1c8f6dcba8a0ee6ba8e20c2f79d`, a second Windows run used a physical copy of 29 locked runtime dependencies with the DSH peers omitted. It completed the same flow with four deterministic in-process model replies and recorded 3,130 import edges across 759 resolved modules, including no `lib/host.js`. The experiment calls `StudyService` directly. A separately installable Core package and a portable snapshot contract remain open.
+
+## Native Host activation
+
+A separate Windows rehearsal at the same commit built the StudyHub 5.7.0 Host client from source and registered it as a locally linked bundle in the official DSH `0.2.1-rc.2` Web template. It used a fresh DSH home, a synthetic workspace and library, and a dummy local provider. Clicking StudyHub in Chromium mounted the app. The first run captured 11 panel RPC responses with HTTP 200. One fresh-profile run captured no responses in a two-second window. A repeat with an eight-second window captured 14 HTTP 200 responses, including panel-originated `snapshot`, `board.get` and `binding.get`. The dummy provider received zero connections.
+
+The native `session/list` and `session/create` routes established a session for direct calls to the registered `/api/study-workspace/call` route. Responses echoed the request ID. `runtime.capabilities` returned 19 contexts, `snapshot` returned the synthetic deck and an unchanged response on the next poll, and `bank.get` returned the same payload as direct `StudyService`. A bad session ID returned a `STUDY_ERROR` in the response envelope. The browser check covered panel startup and transport. Rendering the seeded card in Manage, the release tarball installer path, and native write and review flows still need separate evidence. The fixed-clock review and Bank write parity above use the in-process Host handler.
+
+Use a disposable checkout at the recorded commit with QA dependencies and Chromium available. Point the existing QA runner at an already installed official CLI and use free loopback ports. The runner builds and packs the plugin, generates a private DSH home from the Web template, and runs a fuller browser walk against its own local fake model.
+
+```powershell
+node --test tests/core-boundary-parity.test.mjs tests/host-boot-lazy-browser.test.mjs
+node scripts/qa/dsh-e2e.mjs --lang en --dsh-version 0.2.1-rc.2 --dsh-bin $DshBin --port 3190 --model-port 4194
+```
+
+For a narrower source-linked rehearsal, open a disposable shell and generate a fresh private template with the official CLI. In the resulting profile manifest, add the built checkout as a local dependency and append its package name to `dsh.profile.bundles`. Resolve the dependency from that profile's `node_modules`. Reuse `dshPatch`, `bootDsh` and `openDsh` from [the native QA runner](../scripts/qa/dsh-e2e.mjs) with temporary documents and a loopback-only dummy provider. Set `STUDYHUB_QA_FAKE_KEY` to a synthetic sentinel for the test overlay and point `daily-flashcard` at a temporary `libraryRoot` seeded through `StudyService`.
+
+```powershell
+$env:DSH_HOME = Join-Path ([System.IO.Path]::GetTempPath()) ("studyhub-core-" + [guid]::NewGuid())
+node $DshBin --profile studyhub-e2e --from-default-profile web --dump-config
+node --input-type=module -e "import { buildHostClient } from './scripts/build.mjs'; await buildHostClient()"
+```
+
+After opening the private host in Chromium, create a session with `session/create` and `args.request.cwd` set to the synthetic workspace. POST a JSON envelope with `type: "client-request"`, a unique `rpcId`, `method: "study-workspace/call"` and `payload: { sessionId, action, args }` to the registered route. Compare the returned Bank payload to `StudyService.call` for the same ID and verify the snapshot's unchanged response by passing back its fingerprint as `since`. Click StudyHub in the native UI to check panel mount separately.
 
 ## Rollback
 
