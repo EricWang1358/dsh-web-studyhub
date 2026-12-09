@@ -83,7 +83,7 @@ For each payload, the probe set a disposable `USERPROFILE` and `DSH_HOME`, left 
 
 To stage and exercise the current Windows runtime, use `node packages/studyhub-desktop/scripts/stage-runtime.mjs` in a disposable checkout and `node packages/studyhub-desktop/scripts/smoke-staged-runtime.mjs`. The latter passed on the same source and separately exercises build staging, the authenticated Desktop sidecar, its offline draft CLI, and clean shutdown.
 
-This receipt covers the released MSI payload and the default storage path used by both sidecars. A regular Windows installation, a packaged frontend write and restart on the exact current commit, and downgrade remain unverified. The local Windows machine could resolve the locked Rust dependencies offline but could not link even a minimal MSVC-target executable because `link.exe` was unavailable.
+This receipt covers the released MSI payload and the default storage path used by both sidecars. The local Windows machine could resolve the locked Rust dependencies offline but could not link even a minimal MSVC-target executable because `link.exe` was unavailable. The hosted check below exercised a separate build-only MSI through its installed sidecar.
 
 ### Normal Windows MSI installation and rollback probe
 
@@ -91,7 +91,9 @@ This receipt covers the released MSI payload and the default storage path used b
 
 The job installs the current MSI, writes a synthetic flashcard to a temporary default JSON library and reopens it through its bundled sidecar. It then installs the v5.6.1 MSI over the current product and requires that release to read the same revision, card and unchanged manifest and shard bytes. Finally it reinstalls the current MSI, checks the same library and uninstalls the remaining product. The pinned older MSI is configured to replace related products. A failed or refused install produces a failing stage with MSI logs and the observed registration. It cannot stand in for a previous-reader result.
 
-Use the default run, commit and hash for the first dispatch. When the build artifact expires, supply those three values from a new successful manual build-only release-desktop run in this repository. Before dispatch, the PowerShell probe's `-InspectOnly` mode can read the two verified local MSI files and check their product family and executable component without running Windows Installer actions. A read-only preparation run used the two administratively extracted payloads to check the actual sidecar protocol. The candidate wrote a schema 5 revision-1 JSON library. The v5.6.1 sidecar reopened its default path with the same card and exact manifest and shard digests. A hosted run is still needed to verify normal MSI registration and replacement.
+On 2026-12-10 Taipei time, the hosted Windows job installed build-only 5.7.0 from `9c917cfe9c246bd091ad078c2475f6932a522374`, replaced it with the published 5.6.1, restored 5.7.0 and uninstalled it. Windows Installer returned zero for all four operations. The registered executable resolved to the default Program Files location on each install. All three reopens matched the original card, schema 5, revision 1 and the SHA-256 digests of the manifest and shard. The final receipt confirmed that the product registration and executable were gone. The job exercised the two installed sidecars with disposable JSON data. Opening the app window and migration from SQLite are outside this check. [Hosted run and MSI receipts](https://github.com/EricWang1358/dsh-web-studyhub/actions/runs/48429523169).
+
+Use the default run, commit and hash while its build artifact is available. When it expires, supply those values from a new successful manual build-only release-desktop run in this repository. The PowerShell probe's `-InspectOnly` mode reads the verified local MSI files and checks their product family and executable component without running Windows Installer actions.
 
 ## Full-snapshot performance
 
