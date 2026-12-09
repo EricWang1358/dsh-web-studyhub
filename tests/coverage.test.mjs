@@ -201,6 +201,19 @@ test('PDF pages: a page is covered by a question that cites it, with or without 
   assert.equal(found.recorded, true);
 });
 
+test('a missing citation on a one-section source does not build a quote locator', () => {
+  const material = { id: 'short-note', text: 'The bird was resting among the branches of the oak tree.' };
+  const sections = sectionsOf([material]);
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].leaf, true);
+  let textReads = 0;
+  const source = { id: material.id, get text() { textReads += 1; return material.text; } };
+  const cards = [{ id: 'legacy', citations: [{ sourceId: material.id, quote: 'a different sentence saved by an earlier version' }] }];
+  const found = coverageOf({ sources: [source], sections, cards });
+  assert.deepEqual([found.covered, found.unplaced, found.sections[0].cards], [1, 0, 1]);
+  assert.ok(textReads <= 1, `Only the direct quote lookup may read the text, read ${textReads} times`);
+});
+
 test('Markdown headings: the leaf headings are the sections; a parent that holds only its own heading is not counted', () => {
   const text = ['# Manual', '', ...['Install', 'Configure', 'Run', 'Debug'].flatMap((title, index) => [`## ${index + 1} ${title}`, '', `Heading ${title} body sentence number one is distinct. `.repeat(30), ''])].join('\n');
   const source = { id: 'md', title: 'Manual', text };

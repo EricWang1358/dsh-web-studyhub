@@ -341,6 +341,23 @@ Manage keeps progressive append below 1,200 matches. At or above that count it d
 
 Build the production preview with `node --input-type=module -e "import { buildPreview } from './scripts/build.mjs'; await buildPreview({production:true})"`. Run `node scripts/qa/perf-browser.mjs --manage-only --manage-depth --lang en --theme light --width 1440 --out <fresh-scratch-directory>`. Add `--library <seeded-library-copy>` to compare the same saved fixture in two checkouts. The depth report distinguishes the number of cards reached from the number drawn at that moment. Run `node --test tests/manage-scale.test.mjs tests/manage-scale-browser.test.mjs` to check the entry budget, stock small-list path and keyboard boundary. Reverting the window change restores progressive rendering. These measurements cover Manage and leave the separate cold host snapshot target open.
 
+### Cold first snapshot with unmatched citations
+
+The default 10,000-card seed creates synthetic quoted text independently of the cited material. In seed 7 with 20 decks and 600 sources, none of the 10,000 quotes matched verbatim. Of those citations, 9,930 point to sources with one section. In the CPU profile of the first full snapshot, document coverage took 646–751 ms, mostly in approximate quote lookup. This measures a library with many unmatched citations. A separate control used the same seed and source text, consumed the same random draws and used the first twelve words of each source as the citation. The seed recomputed the review fingerprints from those cards.
+
+The coverage calculation now skips approximate lookup for a card that cites a source with exactly one section and that section is a leaf. That citation already credits the leaf without an offset. Multi-section and nested sources still use the location, as do failed plan targets. The earlier coverage memoization applies after this first calculation. The following independent fresh-process Windows preview runs used the full snapshot, alternating baseline, changed, changed, baseline. The same fixture was copied for every process. [Raw Windows measurements](evidence/2026-12-10-cold-snapshot-citations-windows.json).
+
+| Quote fixture | First snapshot on the host before | First snapshot on the host after |
+| --- | ---: | ---: |
+| Default seed, 0 of 10,000 verbatim | 1,395–1,590 ms | 909–1,007 ms |
+| Exact excerpt control, 10,000 of 10,000 verbatim | 662–673 ms | 666–682 ms |
+
+For each fixture the full response bytes and the library manifest matched across all four runs. The coverage checks exercise multiple sections, nested headings, older document revisions, merged recordings and failed plan targets. The one-section regression counts source text reads. Removing the lookup guard makes that test fail on its second read.
+
+Four Chromium 158 production preview runs used the default seed and the same browser build for both host variants. The sidebar became interactive in 2,615–2,692 ms before and 2,293–2,465 ms after. The HTTP snapshot's host action took 1,317–1,347 ms before and 909–1,014 ms after, measured independently of serialization. All four runs drew 120 Manage cards at entry and had zero page or console errors. The measured cold host action still took more than 300 ms.
+
+Build the production preview with `node --input-type=module -e "import { buildPreview } from './scripts/build.mjs'; await buildPreview({production:true})"`. For the default fixture, run `node scripts/qa/perf-browser.mjs --catalogue-only --cards 10000 --decks 20 --out <fresh-scratch-directory>` on the baseline and changed checkout. Pass `--library <seeded-library-copy>` to replay the same files. Keep the first snapshot's host and serialization timings separate from sidebar readiness. Use `node --test tests/coverage.test.mjs tests/coverage-state.test.mjs tests/coverage-topup.test.mjs` for the coverage regression tests.
+
 ## Production host startup bundle (#2512-C)
 
 Run `node --test tests/bundle-heavy-deps-budget.test.mjs tests/client-bundle.test.mjs`. The guard uses the production DSH host build, follows static ES module edges from the host entry and workspace, and sums the level-9 gzip size of each individual chunk. The combined total counts shared chunks once.
