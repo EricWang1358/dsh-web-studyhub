@@ -83,6 +83,7 @@ test('host workspace and desktop static closures keep material organization and 
     'ui/use-material-classify.js',
     'lib/contexts/materials/material-organization.js',
     'ui/document-preview/selection.js',
+    'lib/contracts/reader-passage-contract.js',
     'ui/document-preview/selection-job.js',
   ];
 
