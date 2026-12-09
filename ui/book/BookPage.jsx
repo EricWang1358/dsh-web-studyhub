@@ -327,16 +327,16 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const dateHint = book?.status === 'ok' && book.notes ? crunchDateHint(courseRecord?.exam, crunchWindow(data?.settings?.book)) : null;
   const writing = runningBuild(data?.jobs, course, BOOK_BUILD_KIND);
   const rebuild = useBookRebuild({ call, course, notify, setBook, reload }), building = !!(writing || runningBuild(data?.jobs, course));
-  const sample = !building ? book?.sample : null;
-  const sampleCoverage = bookCoverage(data?.settings?.book);
-  const readSample = hid => where.goTo(hid, { focus: true });
-  const readHandlers = sample ? { ...handlers, sampleNext: { sample, coverage: sampleCoverage, off: !model.ready, lock: busy,
-    onRest: () => startBookBuild({ act, course, notify, extra: { sample: 'confirm', coverage: sampleCoverage, language: sample.language ?? book.language } }), onOpen: readSample } } : handlers;
   const cardPass = useCardPass({ call, course, book, building });
   const header = <BookHeader data={data} course={course} courseName={courseName} book={book} writing={writing} switched={switched} onOpenTask={onOpenTask} onUndoRebuild={building || unsaved ? undefined : rebuild.undo}
     onUpdate={book?.sample ? undefined : modelReadiness(data).ready ? () => startBookBuild({ act, course, notify }) : onBack}
     backLabel={backLabel} onBack={onReturnBack ? () => guard(onReturnBack) : onBack} onCourse={next => guard(() => act('focus.set', { course: next }))} />;
   const step = steps[where.current] ?? null;
+  const sample = !building ? book?.sample : null;
+  const sampleCoverage = bookCoverage(data?.settings?.book);
+  const readSample = hid => where.goTo(hid, { focus: true });
+  const readHandlers = sample ? { ...handlers, sampleNext: { sample, coverage: sampleCoverage, off: !model.ready, lock: busy,
+    onRest: () => startBookBuild({ act, course, notify, extra: { sample: 'confirm', coverage: sampleCoverage, language: sample.language ?? book.language } }), onOpen: readSample } } : handlers;
   // 改名 / 移动到… / 删除这个知识点… act on the point being read; a delete goes to the point after it (or before it, at the end) once it is gone.
   const structureAt = where.current;
   const openStructure = useCallback(entry => {
