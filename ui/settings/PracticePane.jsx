@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { Button, Field, Hint, Select, SettingsSection, Switch, useToast } from '../components/index.js';
-import { NEW_CARD_ORDERS, PRACTICE_DEFAULTS, freshRoundCount, resolvePracticeSettings } from '../../lib/contracts/store-contract.js';
+import {
+  BOOK_DEFAULTS, COVERAGE_DEFAULT, CRUNCH_MINUTES, CRUNCH_WINDOW, NEW_CARD_ORDERS, PRACTICE_DEFAULTS, bookConfusableDrill,
+  bookCoverage, bookInlinePractice, crunchMinutes, crunchWindow, freshRoundCount, resolveBookSettings, resolvePracticeSettings,
+} from '../../lib/contracts/store-contract.js';
 import { leechMisses } from '../../lib/leech.js';
-import { BOOK_DEFAULTS, COVERAGE_DEFAULT, CRUNCH_MINUTES, CRUNCH_WINDOW, bookConfusableDrill, bookCoverage, bookInlinePractice, crunchMinutes, crunchWindow, resolveBookSettings } from '../../lib/book-settings.js';
 import { levelHint, levelOptions, levelTip } from '../outline/words.js';
 import { AUTO_ADVANCE_MS, RESULT_COUNTDOWN_SECONDS } from '../review/session-logic.js';
 import { useStudy } from '../study-context.jsx';

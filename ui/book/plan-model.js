@@ -2,7 +2,7 @@
    The plan (course.plan, lib/course-plan.js) covers the whole period up to the exam; 期末一周 (book.crunch, lib/crunch-plan.js) covers the last days. The page
    shows each day once: the plan lists its days up to the day the final week begins, and from then on the daily part is 期末一周's.
    Ported from BAXUIE's StudyHub for ZCode 0.4.8 (MIT). */
-import { addDays } from '../../lib/crunch-plan.js';
+import { addDays } from '../../lib/contracts/book/plan.js';
 
 /** What the section draws for a course.plan answer: 'plan' (a schedule), 'invite' (no plan yet: draft one in the chat), 'need-exam' (no exam date: a plan has no days
     without it), 'past' (the exam is over), or null (nothing: not asked yet, no book, no course, an error). */

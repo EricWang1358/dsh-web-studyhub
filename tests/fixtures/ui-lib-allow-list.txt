@@ -11,13 +11,11 @@ lib/ask-prompt.js | Reader range controls share page and evidence limits with th
 lib/assist-contract.js | Assist surfaces construct requests and interpret summaries using the shared action contract.
 lib/board-model.js | Dashboard and study-board controls read and edit the same board shapes as the host.
 lib/book-flip.js | The book's flip mode uses the same question projection as saved review content.
-lib/book-settings.js | Book, Practice settings and outline read the same defaults and optional fields the host persists.
 lib/card-kinds.js | Practice and task UI use the shared card-kind identifiers and option rules.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
 lib/cloze-text.js | Review, voice and display views read the same stored cloze markers as grading.
 lib/contexts/audio/live-excerpt-selection.js | Live Class submits excerpts in the same selection format as its host action.
-lib/contexts/generation/book/plan-parts.js | Book export and lookup display the parts selected by the saved generation plan.
 lib/contexts/generation/paper-selection.js | Course paper rules display the selected sample source using host selection logic.
 lib/contexts/materials/material-practice.js | Sources filters and orders material practice using the host's review urgency rules.
 lib/contexts/materials/unread-visuals.js | The reader and Sources render unread visual markers interpreted by material coverage.
@@ -27,6 +25,7 @@ lib/contexts/system/board-study-targets.js | Board shortcut suggestions and quic
 lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
 lib/contracts/book/link.js | Review Book interprets typed study links without loading its navigation index.
 lib/contracts/book/navigation.js | Book contents, lookup and quick reference use the shared index in the lazy reading view.
+lib/contracts/book/plan.js | Book plans show the shared weekly range, exam handover and the selected custom book parts.
 lib/contracts/course-method-card.js | The card requests the host stage view and falls back to the same progress, readiness and schedule for full state.
 lib/contracts/course-method-contract.js | Course methods and guided practice share stage options and grading with the host.
 lib/contracts/coverage-resume.js | The generation form, draft, materials view and task console share coverage counts, saved round state and whether a draft can continue.
@@ -51,8 +50,6 @@ lib/course-book-qa-text.js | The book and practice view share the persisted Q&A 
 lib/course-setup.js | The setup checklist uses the same completion conditions as the saved course setup.
 lib/course-tree.js | Course and deck selectors need stable paths and inherited scope matching.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
-lib/crunch-plan.js | The book shows the same exam-week plan computed for the current material.
-lib/custom-plan.js | The plan editor presents and edits the shared customized study plan structure.
 lib/deck-format.js | The import prompt describes the deck format the host accepts.
 lib/document-title.js | Source picker and reader show stable names for the same imported document.
 lib/draft-fields.js | The draft editor normalizes editable fields consistently with validation and save.
@@ -80,7 +77,6 @@ lib/math-scan.js | The UI renders the same formula boundaries recognized in stor
 lib/mineru-install-text.js | Conversion setup presents recovery and installation messages from the local importer.
 lib/model-effort.js | Effort controls prepare provider and effort options accepted by the host.
 lib/model-text.js | Study text renders the same sanitized presentation of model content as the backend.
-lib/plan-weekly.js | The book's exam-week view presents the shared plan sequence.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
 lib/recommend-text.js | Wrong Book shows the same recommendation text interpreted by study logic.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
