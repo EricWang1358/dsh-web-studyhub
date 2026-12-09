@@ -245,7 +245,8 @@ test('本轮设置: never opened it changes nothing; opened, a 10-question 错�
     await pickChapter(page, 'New chapter');
     assert.equal(await panel(page).isVisible(), true, `${where}: choosing a chapter does not close the popover`);
     // 到期 inside a chapter with nothing due: the refusal is said in the open popover, nothing is remembered, and a second press is not needed to see it.
-    await panel(page).getByRole('button', { name: words.due, exact: true }).waitFor();
+    await panel(page).getByRole('combobox').filter({ hasText: 'New chapter' }).waitFor();
+    await panel(page).getByRole('button', { name: words.due, exact: true, pressed: true }).waitFor();
     sent.length = 0;
     await panel(page).locator('[data-usage="round.setup.start"]').click();
     await panel(page).locator('[role="alert"]').waitFor();

@@ -134,7 +134,7 @@ export function dockedScrollDelta(target, { ceiling, floor, preferTop = 96, mini
 /** The spotlight box around a target, padded and kept inside the layer. */
 export function spotlightBox(target, bounds, pad = 6) {
   if (!target) return null;
-  const left = Math.max(2, target.left - pad), top = Math.max(2, target.top - pad);
+  const left = Math.max(2, target.left - pad), top = Math.max(bounds.top ?? 2, target.top - pad);
   const right = Math.min(bounds.width - 2, target.left + target.width + pad);
   const bottom = Math.min(bounds.height - 2, target.top + target.height + pad);
   if (right <= left || bottom <= top) return null;
