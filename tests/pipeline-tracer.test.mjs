@@ -35,3 +35,23 @@ test('span stages and statuses are closed enums', () => {
   assert.deepEqual([...SPAN_STAGES], ['plan', 'blueprint', 'author', 'review', 'patch', 'publish_gate']);
   assert.deepEqual([...SPAN_STATUSES], ['executed', 'skipped', 'failed', 'canceled', 'retried']);
 });
+
+test('missing positive token prices stay unknown while explicit zero rates stay known', () => {
+  const setup = { traceId: 'trace-1', jobId: 'job-1', attemptId: 'attempt-1' };
+  const usage = { uncachedInputTokens: 10, cacheReadTokens: 2, cacheWriteTokens: 3, outputTokens: 5 };
+  const incomplete = createPipelineTracer({ ...setup, price: { inputPerMillion: 1, outputPerMillion: 2 } });
+  incomplete.record('author', { usage });
+  assert.equal(incomplete.state.spans[0].estimatedCostUsd, null);
+  const full = createPipelineTracer({ ...setup, price: {
+    inputPerMillion: 1, cacheReadPerMillion: 0, cacheWritePerMillion: 2, outputPerMillion: 2,
+  } });
+  full.record('author', { usage });
+  assert.equal(full.state.spans[0].estimatedCostUsd, 0.000026);
+});
+
+test('a falsy thrown value remains an error and records a failed span', async () => {
+  const tracer = createPipelineTracer({ traceId: 'trace-1', jobId: 'job-1', attemptId: 'attempt-1' });
+  await tracer.withSpan('author', {}, () => { throw null; })
+    .then(() => assert.fail('successful span after rejected work'), error => assert.equal(error, null));
+  assert.equal(tracer.state.spans[0].status, 'failed');
+});

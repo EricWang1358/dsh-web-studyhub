@@ -1,20 +1,19 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { SPAN_STAGES } from '../lib/runtime/pipeline-tracer.js';
+import { SPAN_STAGES, TRACE_USAGE_FIELDS, traceCostOf } from '../lib/runtime/pipeline-tracer.js';
 import { readPipelineTraces } from '../lib/runtime/pipeline-tracer-store.js';
 
-const BUCKETS = ['uncachedInputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens'];
 const known = value => Number.isFinite(value) && value >= 0;
+const tokenCount = value => Number.isSafeInteger(value) && value >= 0;
 const ratio = (numerator, denominator) => denominator ? numerator / denominator : null;
 const select = (sorted, percentile) => sorted[Math.ceil(sorted.length * percentile) - 1] ?? null;
 const modelCall = span => span.stage !== 'publish_gate' && span.status !== 'skipped';
 
 function priceOf(span, prices) {
-  if (known(span.estimatedCostUsd)) return span.estimatedCostUsd;
-  const rate = span.model && Object.hasOwn(prices, span.model) ? prices[span.model] : null;
-  if (!rate || !BUCKETS.every(key => known(span.usage?.[key]) && (span.usage[key] === 0 || known(rate[key])))) return null;
-  return BUCKETS.reduce((total, key) => total + span.usage[key] * (rate[key] ?? 0), 0) / 1_000_000;
+  if (span.model && Object.hasOwn(prices, span.model)) return traceCostOf(span.usage, prices[span.model]);
+  if (known(span.estimatedCostUsd) && TRACE_USAGE_FIELDS.every(field => tokenCount(span.usage?.[field]))) return span.estimatedCostUsd;
+  return null;
 }
 
 function deduplicate(spans) {
@@ -27,7 +26,7 @@ function deduplicate(spans) {
   return [...records.values()];
 }
 
-function summarize(spans, prices) {
+function summarize(spans, prices, damagedLines) {
   const calls = spans.filter(modelCall);
   const stages = Object.fromEntries(SPAN_STAGES.map(stage => {
     const matches = spans.filter(span => span.stage === stage);
@@ -37,8 +36,14 @@ function summarize(spans, prices) {
 
   let cacheRead = 0, uncachedInput = 0, cacheSamples = 0, knownCostUsd = 0, unknownCostCalls = 0;
   let firstAttemptJson = 0, firstPassJson = 0, unknownJsonCalls = 0, retries = 0;
+  const usage = Object.fromEntries(TRACE_USAGE_FIELDS.map(field => [field, { total: 0, samples: 0 }]));
   for (const span of calls) {
-    if (known(span.usage?.cacheReadTokens) && known(span.usage?.uncachedInputTokens)) {
+    for (const field of TRACE_USAGE_FIELDS) {
+      if (!tokenCount(span.usage?.[field])) continue;
+      usage[field].total += span.usage[field];
+      usage[field].samples++;
+    }
+    if (tokenCount(span.usage?.cacheReadTokens) && tokenCount(span.usage?.uncachedInputTokens)) {
       cacheRead += span.usage.cacheReadTokens;
       uncachedInput += span.usage.uncachedInputTokens;
       cacheSamples++;
@@ -55,11 +60,15 @@ function summarize(spans, prices) {
   }
   const receipts = spans.filter(span => span.stage === 'publish_gate' && span.status === 'executed' && known(span.approvedCards));
   const approvedCards = receipts.reduce((total, span) => total + span.approvedCards, 0);
-  return { spans: spans.length, modelCalls: calls.length, retries, stages,
+  const jobsWithCalls = new Set(calls.map(span => span.jobId));
+  const publicationsWithoutCalls = receipts.filter(span => span.approvedCards > 0 && !jobsWithCalls.has(span.jobId)).length;
+  return { spans: spans.length, modelCalls: calls.length, retries, stages, usage,
     cache: { cacheRead, uncachedInput, samples: cacheSamples, hitRate: ratio(cacheRead, cacheRead + uncachedInput) },
     json: { firstPass: firstPassJson, firstAttemptsWithReply: firstAttemptJson, unknown: unknownJsonCalls, firstPassRate: ratio(firstPassJson, firstAttemptJson) },
-    cost: { approvedCards, publications: receipts.length, knownCostUsd, unknownCostCalls,
-      usdPerApprovedCard: unknownCostCalls || !calls.length ? null : ratio(knownCostUsd, approvedCards) } };
+    cost: { scope: 'observed-window', approvedCards, publications: receipts.length, publicationsWithoutCalls,
+      knownCostUsd, unknownCostCalls,
+      usdPerApprovedCard: unknownCostCalls || publicationsWithoutCalls || damagedLines || !calls.length
+        ? null : ratio(knownCostUsd, approvedCards) } };
 }
 
 export function telemetryReport({ spans: input, damagedLines = 0, archives = [] }, prices = {}) {
@@ -79,8 +88,8 @@ export function telemetryReport({ spans: input, damagedLines = 0, archives = [] 
     add('model', model, records);
     add('course', course, records);
   }
-  return { archives, damagedLines, duplicates: input.length - spans.length, ...summarize(spans, prices),
-    groups: [...groups.values()].map(({ kind, key, records }) => ({ kind, key, ...summarize(records, prices) })) };
+  return { archives, damagedLines, duplicates: input.length - spans.length, ...summarize(spans, prices, damagedLines),
+    groups: [...groups.values()].map(({ kind, key, records }) => ({ kind, key, ...summarize(records, prices, damagedLines) })) };
 }
 
 async function main() {

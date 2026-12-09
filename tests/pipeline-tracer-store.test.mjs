@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appendFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createPipelineTraceStore, readTraceFile, sanitizeTraceSpan } from '../lib/runtime/pipeline-tracer-store.js';
+import { createPipelineTraceStore, readPipelineTraces, readTraceFile, sanitizeTraceSpan } from '../lib/runtime/pipeline-tracer-store.js';
 
 import { createPipelineTracer } from '../lib/runtime/pipeline-tracer.js';
 
@@ -25,17 +25,53 @@ const span = {
   blockerCount: 0,
 };
 
-test('sanitizeTraceSpan keeps only allow-listed fields and redacts text', () => {
+test('sanitizeTraceSpan keeps only approved identifiers and token fields', () => {
   const clean = sanitizeTraceSpan({
     ...span, model: 'Bearer synthetic-fixture-secret', prompt: 'secret', localPath: 'C:/private',
     usage: { ...span.usage, token: 'secret', calls: 1 },
   });
   assert.equal(Object.hasOwn(clean, 'prompt'), false);
   assert.equal(Object.hasOwn(clean, 'localPath'), false);
-  assert.equal(clean.model, 'Bearer ***');
+  assert.equal(clean.model, undefined);
   assert.deepEqual(clean.usage, span.usage);
   assert.equal(sanitizeTraceSpan({ ...span, stage: 'prompt text' }), null);
   assert.equal(sanitizeTraceSpan({ ...span, traceId: { secret: 'value' } }), null);
+  assert.equal(sanitizeTraceSpan({ ...span, traceId: 'C:/private/course' }), null);
+  assert.equal(sanitizeTraceSpan({ ...span, attemptId: 'file:private' }), null);
+  const opaqueCourse = 'ceaf0b3c0111822944a1fa34f9fb458c';
+  const allowed = sanitizeTraceSpan({ ...span, model: 'provider/model', courseKey: opaqueCourse, spanId: 'r1:p2:author' });
+  assert.equal(allowed.model, 'provider/model');
+  assert.equal(allowed.courseKey, opaqueCourse);
+  assert.equal(allowed.spanId, 'r1:p2:author');
+  const unsafe = sanitizeTraceSpan({ ...span, model: './private', courseKey: 'Private Course', parentId: '/Users/private' });
+  assert.equal(unsafe.model, undefined);
+  assert.equal(unsafe.courseKey, undefined);
+  assert.equal(unsafe.parentId, undefined);
+});
+
+test('a non-directory at the archive root refuses processing and keeps its bytes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pipeline-trace-boundary-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'telemetry');
+  await writeFile(directory, 'not telemetry data');
+  const store = createPipelineTraceStore({ root, now: () => endMs, logger: () => {} });
+  assert.equal((await store.recordSpan(span)).ok, false);
+  await store.flush();
+  await assert.rejects(store.prune(), /not a library directory/);
+  await assert.rejects(readPipelineTraces(root), /not a library directory/);
+  assert.equal(await readFile(directory, 'utf8'), 'not telemetry data');
+});
+
+test('a nonregular archive is never opened for reading or passed to the append sink', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pipeline-trace-archive-kind-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const archive = join(root, 'telemetry', 'traces-2026-12.jsonl');
+  await mkdir(archive, { recursive: true });
+  let writes = 0;
+  const store = createPipelineTraceStore({ root, now: () => endMs, logger: () => {}, append: () => { writes += 1; } });
+  assert.equal((await store.recordSpan(span)).ok, false);
+  await assert.rejects(readTraceFile(archive), /regular file without aliases/);
+  assert.equal(writes, 0);
 });
 
 test('trace store appends JSONL by month and serializes concurrent writes', async t => {

@@ -14,16 +14,10 @@ const span = {
   traceId: 'perf-job', jobId: 'perf-job', attemptId: 'perf-attempt',
   stage: 'plan', status: 'executed', startMs: endMs - 20, endMs, durationMs: 20,
 };
-const appends = [];
 const lockRoot = join(root, 'lock-only');
-const store = createPipelineTraceStore({
-  root, now: () => endMs,
-  async append(...args) {
-    const started = performance.now();
-    await appendFile(...args);
-    appends.push(performance.now() - started);
-  },
-});
+const appendPath = join(root, 'append-only.jsonl');
+const appendLine = JSON.stringify(span) + '\n';
+const store = createPipelineTraceStore({ root, now: () => endMs });
 
 async function sample() {
   const started = performance.now();
@@ -31,7 +25,13 @@ async function sample() {
   const enqueueMs = performance.now() - started;
   const result = await pending;
   if (!result.ok) throw new Error('Could not write benchmark span: ' + result.reason);
-  return { enqueueMs, writeMs: result.durationMs, appendFileMs: appends.at(-1) };
+  return { enqueueMs, writeMs: result.durationMs };
+}
+
+async function sampleAppend() {
+  const started = performance.now();
+  await appendFile(appendPath, appendLine);
+  return performance.now() - started;
 }
 
 async function sampleLock() {
@@ -75,13 +75,17 @@ try {
   await sampleLock();
   const lockSamples = [];
   for (let index = 0; index < sampleCount; index++) lockSamples.push({ lockMs: await sampleLock() });
+  await sampleAppend();
+  const appendSamples = [];
+  for (let index = 0; index < sampleCount; index++) appendSamples.push({ appendFileMs: await sampleAppend() });
   const summary = Object.fromEntries(Object.keys(warmup).map(key => [key, percentiles(samples, key)]));
+  summary.appendFileMs = percentiles(appendSamples, 'appendFileMs');
   summary.lockMs = percentiles(lockSamples, 'lockMs');
   summary.burstAmortizedMsPerSpan = percentiles(bursts, 'amortizedMsPerSpan');
   summary.burstSpanLatencyP50Ms = percentiles(bursts, 'spanLatencyP50Ms');
   summary.burstSpanLatencyP95Ms = percentiles(bursts, 'spanLatencyP95Ms');
   console.log(JSON.stringify({ date: new Date(endMs).toISOString(), node: process.version, platform: process.platform,
-    warmup, summary, samples, bursts, lockSamples }, null, 2));
+    warmup, summary, samples, bursts, lockSamples, appendSamples }, null, 2));
 } finally {
   await rm(root, { recursive: true, force: true });
 }

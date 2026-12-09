@@ -7,8 +7,9 @@ import { createPipelineTraceStore, readPipelineTraces } from '../lib/runtime/pip
 import { telemetryReport } from '../scripts/telemetry-report.mjs';
 
 const usage = (uncachedInputTokens, cacheReadTokens, cacheWriteTokens, outputTokens) => ({ uncachedInputTokens, cacheReadTokens, cacheWriteTokens, outputTokens });
+const courseKey = 'ceaf0b3c0111822944a1fa34f9fb458c';
 const span = (spanId, patch = {}) => ({
-  traceId: 'job-' + spanId, spanId, jobId: 'job-' + spanId, attemptId: 'attempt-1', parentId: null, courseKey: 'course-key',
+  traceId: 'job-' + spanId, spanId, jobId: 'job-' + spanId, attemptId: 'attempt-1', parentId: null, courseKey,
   stage: 'author', status: 'executed', startMs: Date.now() - 10, endMs: Date.now(), durationMs: 10,
   model: 'provider/model', usage: usage(100, 50, 0, 20), retry: 0, jsonRepairTier: 0, ...patch,
 });
@@ -39,7 +40,7 @@ test('report uses hand-calculated cache, JSON, cost and stage percentiles', () =
   assert.ok(Math.abs(result.cost.knownCostUsd - 0.000455) < 1e-12);
   assert.equal(result.cost.unknownCostCalls, 1);
   assert.equal(result.cost.usdPerApprovedCard, null);
-  assert.equal(result.groups.find(group => group.kind === 'course').key, 'course-key');
+  assert.equal(result.groups.find(group => group.kind === 'course').key, courseKey);
 });
 
 test('report reads month archives, counts damaged lines and deduplicates a recovered receipt', async t => {
@@ -69,4 +70,21 @@ test('missing prices and zero approved cards stay explicitly unknown', () => {
   assert.equal(result.cost.unknownCostCalls, 1);
   assert.equal(result.cost.usdPerApprovedCard, null);
   assert.equal(result.cache.hitRate, 1 / 3);
+});
+
+test('explicit prices override estimates without filling missing buckets, and a publication needs observed calls', () => {
+  const call = span('call', { jobId: 'same-job', estimatedCostUsd: 0 });
+  const publish = span('pub', { jobId: 'same-job', stage: 'publish_gate', approvedCards: 2, usage: null });
+  const prices = { 'provider/model': { uncachedInputTokens: 1, cacheReadTokens: 1, outputTokens: 1 } };
+  const report = telemetryReport({ spans: [call, publish] }, prices);
+  assert.equal(report.cost.scope, 'observed-window');
+  assert.equal(report.cost.knownCostUsd, 0.00017);
+  assert.equal(report.cost.usdPerApprovedCard, 0.000085);
+  assert.deepEqual(report.usage.outputTokens, { total: 20, samples: 1 });
+  assert.equal(telemetryReport({ spans: [call, publish], damagedLines: 1 }, prices).cost.usdPerApprovedCard, null);
+  const unpaired = telemetryReport({ spans: [call, { ...publish, jobId: 'different-job' }] }, prices);
+  assert.equal(unpaired.cost.publicationsWithoutCalls, 1);
+  assert.equal(unpaired.cost.usdPerApprovedCard, null);
+  assert.equal(telemetryReport({ spans: [call, publish] }, { 'provider/model': { uncachedInputTokens: 1 } })
+    .cost.unknownCostCalls, 1);
 });
