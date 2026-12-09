@@ -311,4 +311,18 @@ The strict Program grows from 30 to 31 repository JavaScript files. The lock-onl
 
 The checks cover ordered writes in one process, 30 writes from two real workers, lease refresh while an operation is held, release, cleanup when a process exits inside the callback, takeover of a pre-existing stale lock, and crash recovery. The uncached host build remains at six workspace dependency waves.
 
+### Jobs attempt timers and owner checks
+
+From `29ea077a1`, strict core checks the timer operations installed by the real Job lifecycle and the owner marker read by Job visibility, cancellation and restore. The timer set carries actual Node timeout handles. Only queue, execution and request deadlines can call the timer's stop callback. Removing an absent deadline is a no-op. The owner marker stays non-enumerable and compares the original opaque identity. Failed admission, cancellation, restarts and the persisted record format retain their existing behavior.
+
+Strict core grows from 31 to 33 repository JavaScript files with zero diagnostics. The standalone trial for both files falls from 11 diagnostics to zero. A standalone trial rooted at `lib/jobs/lifecycle.js` still reaches 46 repository JavaScript files and falls from 1,287 diagnostics to 1,276, with 45 in the entry itself. Its lazy assembly, kernel state and durable record validation remain outside the gate.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/jobs/lifecycle.js
+    node --test tests/unified-runtime-lifecycle.test.mjs tests/unified-runtime-cancel-pause-race.test.mjs tests/unified-runtime-recovery.test.mjs tests/multi-library-lifecycle.test.mjs
+
+The strict compiler rejects adding a string to the real timeout set, passing an unsupported stop reason, scheduling a string delay and returning the owner instead of the marked work record. Lifecycle tests cover queue, execution and request expiry, an absent and an invalid request deadline, cancellation cleanup, owner isolation, cold restore with an authorized executor, and injected native-admission and binding-write failures. The uncached production host emits byte-identical browser assets and stays at six workspace dependency waves.
+
 B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.
