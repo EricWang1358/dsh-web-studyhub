@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ui } from '../i18n.js';
 import { friendlyErrorMessage } from '../use-async.js';
 import { usePolling } from '../use-polling.js';
-import { isActiveJob } from '../../lib/job-status.js';
-import { BOOK_AI_POLL_INTERVAL_MS, isTransientBookAiPollError, MAX_CONSECUTIVE_POLL_FAILURES } from './book-ai-poll.js';
+import { BOOK_AI_POLL_INTERVAL_MS, isBookAiPending, isTransientBookAiPollError, MAX_CONSECUTIVE_POLL_FAILURES } from './book-ai-poll.js';
 
 const ACTION = 'generation.courseBook.explanation';
 
@@ -58,7 +57,7 @@ export default function useBookExplanation({ call, course, target, onSaved }) {
     try {
       const answer = await call(ACTION, { jobId: request.jobId });
       if (active.current !== request) return;
-      if (isActiveJob(answer) || ['paused', 'pausing'].includes(answer?.status)) {
+      if (isBookAiPending(answer?.status)) {
         request.failures = 0;
         return;
       }

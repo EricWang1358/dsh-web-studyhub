@@ -8,10 +8,10 @@ import { ui } from '../i18n.js';
 export default function BookExplanation({ target, model, explanation, onSend, onClose, onWrite }) {
   const [question, setQuestion] = useState(''), [sending, setSending] = useState(false);
   const { state, start, retry, save } = explanation;
-  const ask = () => {
+  const createExplanation = () => {
     if (model?.ready) void start(target, question.trim() || (target.words ? '' : ui('讲细点')));
   };
-  const example = () => {
+  const addExample = () => {
     if (model?.ready) void start(target, ui('加个例子'), true);
   };
   const send = async () => {
@@ -36,20 +36,20 @@ export default function BookExplanation({ target, model, explanation, onSend, on
     </div>
     {state.saveError && <p className="book-explanation__status" role="alert">{state.saveError}</p>}
     <div className="book-ask__send">
-      {!state.example && model?.ready && <Button size="sm" variant="quiet" disabled={state.phase === 'saving'} onClick={example}>{ui('加个例子')}</Button>}
+      {!state.example && model?.ready && <Button size="sm" variant="quiet" disabled={state.phase === 'saving'} onClick={addExample}>{ui('加个例子')}</Button>}
       <Button size="sm" variant="secondary" busy={state.phase === 'saving'} onClick={save}>{ui('存进本节')}</Button>
     </div>
   </div>;
 
-  return <form className="book-ask__form" onSubmit={event => { event.preventDefault(); ask(); }}>
+  return <form className="book-ask__form" onSubmit={event => { event.preventDefault(); createExplanation(); }}>
     <TextArea className="book-ask__input" rows={2} maxLength={600} value={question} onChange={event => setQuestion(event.target.value)}
       aria-label={ui('你想问什么？')} placeholder={ui('你想问什么？')}
       onKeyDown={event => {
-        if (!isImeComposing(event) && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); ask(); }
+        if (!isImeComposing(event) && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); createExplanation(); }
       }} />
     <div className="book-ask__send">
       <Button size="sm" variant="secondary" type="submit" icon="sparkle" disabled={!model?.ready}>{ui('弄懂')}</Button>
-      <Button size="sm" variant="quiet" type="button" disabled={!model?.ready} onClick={example}>{ui('加个例子')}</Button>
+      <Button size="sm" variant="quiet" type="button" disabled={!model?.ready} onClick={addExample}>{ui('加个例子')}</Button>
     </div>
     <div className="book-ask__send">
       {onWrite && <Button size="sm" variant="quiet" type="button" data-book-ask="compose" onClick={() => onWrite(question)}>{ui('写一段…')}</Button>}
