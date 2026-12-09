@@ -23,6 +23,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const SHARED_MUST_EXCLUDE = [
+  'lib/contexts/generation/paper-selection.js',
   'lib/contracts/audio-setup-contract.js',
   'lib/contracts/local-tool-progress.js',
   'lib/contracts/book/content.js',
@@ -33,6 +34,7 @@ const SHARED_MUST_EXCLUDE = [
   'lib/course-method-gate.js',
   'lib/course-method-schedule.js',
   'lib/exam-prep-settings.js',
+  'lib/exam-timing.js',
   'lib/import-errors.js',
   'lib/job-timing.js',
   'lib/contracts/jev-contract.js',

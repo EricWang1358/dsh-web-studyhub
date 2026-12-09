@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 39 |
-| Used by several contexts | 102 |
+| Used by ui | 38 |
+| Used by several contexts | 103 |
 | Used by exactly one context | 156 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 123 |
 
-## Used by ui (39)
+## Used by ui (38)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -31,7 +31,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/courses.js`: 16 ui files; contexts authoring, coach, courses, generation, library, study; 17 other lib files
 - `lib/deck-format.js`: 1 ui file; 1 other lib file
 - `lib/draft-fields.js`: 1 ui file; contexts authoring, bank, generation; 4 other lib files
-- `lib/exam-point-list.js`: 4 ui files; contexts generation, library, materials, study; 21 other lib files
 - `lib/exam-timing.js`: 3 ui files; context study; 3 other lib files
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 19 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
@@ -56,7 +55,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/symbolic-proof.js`: 1 ui file
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (102)
+## Used by several contexts (103)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 38 other lib files
@@ -101,6 +100,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/draft-continuation.js`: contexts generation, jobs, library; 4 other lib files
 - `lib/estimate-calibration.js`: contexts generation, library; 1 other lib file
 - `lib/exam-alignment.js`: contexts courses, library
+- `lib/exam-point-list.js`: contexts generation, library, materials, study; 23 other lib files
 - `lib/exam-prep-settings.js`: contexts generation, system; 3 other lib files
 - `lib/experimental.js`: contexts generation, library, system
 - `lib/focus-progress.js`: contexts generation, library; 4 other lib files

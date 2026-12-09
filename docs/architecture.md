@@ -154,6 +154,8 @@ The [document groups contract](../lib/contracts/materials/document-groups.js) ex
 
 Exam Prep, the course outline and exam-prep settings use [lib/contracts/exam-prep-contract.js](../lib/contracts/exam-prep-contract.js) for document role suggestions and personal defaults. The role classifier still owns its typed suggestion, and the settings module still validates and preserves saved preferences. The first-load UI imports only the outline target cache and build status helpers. The outline model and exam-prep defaults stay in the deferred pages.
 
+Exam Prep reads saved point lists and evidence roles through that contract. The course rules form uses it for the sample papers a course may select. Reader practice uses the [document grouping contract](../lib/contracts/materials/document-groups.js) to exclude generated lists from readable materials. The original point-list and paper selection exports remain available to host callers.
+
 ## Browser Markdown reading contract
 
 The note, document and Review Book readers use [lib/contracts/markdown-contract.js](../lib/contracts/markdown-contract.js) for fences and citation marks. The document and math readers use [lib/contracts/page-footnotes-contract.js](../lib/contracts/page-footnotes-contract.js) for converted page footnotes. The document reader uses the typed slices to draw the footnote while retaining the stored text for passage selection. Host callers keep using the same parser implementations for quote matching and evidence extraction. The two browser entry points preserve the page-footnote parser's lazy loading.
