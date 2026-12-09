@@ -69,6 +69,18 @@ Each query has ten positive labels and ten available output slots, so the theore
 
 For each size, the benchmark measures the baseline's first search after the scope graph becomes stale, warms both variants through all 200 queries, and then alternates variant order by query. Warm p95 uses 200 timings per variant. A timed call includes encoding, search, fusion and fetching the returned text. A separate call captures candidate membership. JFR samples the JVM working set after the paired query block. First search and working set are shared-graph process measurements. Both include JVM and native inference resources as applicable. They support reporting the absolute thresholds, while estimating a candidate-depth memory delta would require isolated processes.
 
+## Reproduce the BM25 query term ablation
+
+From the Spring package root:
+
+```powershell
+mvn -o -B -ntp -pl studyhub-retrieval -Dtest=CandidatePoolBenchmarkTest "-Dstudyhub.lexical-benchmark=true" "-Dstudyhub.lexical-output=target/lexical-v1.csv" test
+```
+
+This uses the same v1 fixture and the 10,000-passage prefix. Both sides share the same scoped FTS5 postings, BM25 score and source-ID tie break. The probe removes a CJK single-character query term when an adjacent two-character term already contains it anywhere in the query. It keeps other terms, including single characters that have no covering bigram in the query. The fixture covers English and Chinese and stays below the 128-term cap.
+
+The variants warm up and then take turns going first. The measured call fetches 60 lexical IDs and recall also uses its first ten. It excludes query token construction, query encoding, HNSW, fusion and result body retrieval. No model files are needed. The normal runtime keeps its current tokenizer output and search path. [Results](../README.md#中文词元对照)
+
 ## Implementation receipt
 
 WP-S4 reads the existing Node isolation cases in `tests/retrieval-library-isolation.test.mjs`. Documents belong to a library, course and source together. The search index is derived data. Reindexing and deletion target an exact key, and the source library remains the owner of each page. Tests exercise colliding IDs and text across both scope coordinates (C18/C20/C22/C51/C58).

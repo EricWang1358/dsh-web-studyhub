@@ -227,7 +227,7 @@ public final class HybridIndex implements AutoCloseable {
             // The graph, lexical ranking and returned text all see the same WAL snapshot.
             transaction.execute("BEGIN");
             try {
-                Map<String, Integer> lexical = lexical(scope, query, candidateLimit);
+                Map<String, Integer> lexical = lexical(scope, Terms.match(query), candidateLimit);
                 var graph = graph(scope);
                 Map<String, Integer> semantic = new HashMap<>();
                 for (var result : graph.findNearest(vector, candidateLimit)) {
@@ -264,14 +264,18 @@ public final class HybridIndex implements AutoCloseable {
 
     /** Lexical control for evaluating the embedding contribution on identical postings. */
     List<String> lexicalIds(Scope scope, String query, int limit) throws SQLException {
+        return lexicalMatchIds(scope, Terms.match(query), limit);
+    }
+
+    /** Benchmark query variants on the same scoped postings and BM25 ordering. */
+    List<String> lexicalMatchIds(Scope scope, String match, int limit) throws SQLException {
         lock.lock();
-        try { return List.copyOf(lexical(scope, query, limit).keySet()); }
+        try { return List.copyOf(lexical(scope, match, limit).keySet()); }
         finally { lock.unlock(); }
     }
 
-    private Map<String, Integer> lexical(Scope scope, String query, int limit) throws SQLException {
+    private Map<String, Integer> lexical(Scope scope, String match, int limit) throws SQLException {
         Map<String, Integer> ranks = new LinkedHashMap<>();
-        String match = Terms.match(query);
         if (match.isBlank()) return ranks;
         try (var statement = db.prepareStatement("""
                 SELECT pages.source FROM postings JOIN pages ON pages.id=postings.rowid
