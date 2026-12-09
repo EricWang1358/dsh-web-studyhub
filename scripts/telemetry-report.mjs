@@ -19,7 +19,8 @@ function priceOf(span, prices) {
 function deduplicate(spans) {
   const records = new Map();
   for (const span of spans) {
-    const key = span.spanId ? JSON.stringify([span.jobId, span.spanId]) : span;
+    const publicationAttempt = span.stage === 'publish_gate' && span.status !== 'executed' ? span.attemptId : null;
+    const key = span.spanId ? JSON.stringify([span.jobId, span.spanId, publicationAttempt]) : span;
     const previous = records.get(key);
     if (!previous || (previous.recovered && !span.recovered)) records.set(key, span);
   }

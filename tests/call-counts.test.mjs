@@ -82,3 +82,17 @@ test('a one-pass review reply counts its verdicts', () => {
   assert.deepEqual(replyCounts('review', reply), { reviewed: 2, passed: 1, flagged: 1 });
   assert.equal(replyCounts('review', JSON.stringify({ reviews: [] })), undefined);
 });
+
+test('reply parsing reports strict, repaired and unreadable JSON tiers', () => {
+  const cases = [
+    ['{"deck":{"cards":[{}]}}', 0],
+    ['{"deck":{"cards":[{"front":"line\nbreak"}]}}', 1],
+    ['{"deck":{"cards":[{},],}}', 2],
+    ['not json', undefined],
+  ];
+  for (const [reply, expected] of cases) {
+    let tier;
+    replyCounts('author', reply, value => { tier = value; });
+    assert.equal(tier, expected, reply);
+  }
+});
