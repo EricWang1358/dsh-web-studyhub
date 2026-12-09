@@ -108,17 +108,18 @@ export function parseCliArgs(argv, env = process.env) {
   };
 }
 
-function runGit(args, cwd) {
+export function runGit(args, cwd, { encoding = 'utf8', input, maxBuffer = GIT_MAX_BUFFER } = {}) {
   const result = spawnSync('git', args, {
     cwd,
-    encoding: 'utf8',
-    maxBuffer: GIT_MAX_BUFFER,
+    encoding,
+    input,
+    maxBuffer,
   });
   if (result.error) throw result.error;
   return result;
 }
 
-function resolveCommit(ref, cwd) {
+export function resolveCommit(ref, cwd) {
   const res = runGit(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], cwd);
   if (res.status !== 0) return null;
   return res.stdout.trim();

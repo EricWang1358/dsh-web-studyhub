@@ -47,4 +47,17 @@ Offline verification:
 
     node --test tests/quality-runner.test.mjs tests/quality-judge.test.mjs
 
-See the [first matched live pilot](report-2026-12-09.md). Human calibration on 30 outputs, a larger real comparison and scheduled smoke remain pending.
+See the [first matched live pilot](report-2026-12-09.md). Human calibration on 30 outputs and a larger real comparison remain pending.
+
+## Nightly smoke and archive
+
+The `citation-quality-nightly` workflow runs on `main` at 03:23 UTC or on manual dispatch. It uses all 20 frozen smoke targets and all three arms. It produces a job summary and an artifact named `citation-quality-<run-id>-<attempt>` with `nightly.md`, `nightly.json` and, when the live runner starts, `runner.json`. The runner report includes revision, model, samples, per-arm scores, the raw generated cards from the public fixtures, and usage receipts. GitHub keeps artifacts for 14 days.
+
+The workflow starts disabled. The repository owner can enable it with these Actions settings:
+
+- Variable `QUALITY_NIGHTLY_ENABLED` set to `true` and an authorized variable `QUALITY_NIGHTLY_BUDGET_USD` holding the per-run USD shadow ceiling. The fixed input and output reserve rates are each $1 per million tokens. A single request reserves up to $0.04096.
+- Variable `QUALITY_NIGHTLY_REQUEST_CAP` holding a positive maximum number of inference requests per run. The workflow also interrupts the live command after 45 minutes and terminates it 15 seconds later if it has not exited. GitHub serializes runs for this workflow. A manual rerun starts a new measurement under the same bounds.
+- Variable `QUALITY_NIGHTLY_MIN_RATES` holding a JSON object with `precision`, `recall`, `originalValidRate`, `repairedValidRate`, and `negativeRefusalRate` as numbers from 0 through 1. Choose floors using comparable live measurements with the full smoke set. Every arm is evaluated against the floors. The one-target pilot does not establish these thresholds.
+- Secret `QUALITY_NIGHTLY_GO_API_KEY` containing a credential explicitly authorized for hosted CI. Use a Go account with extra usage disabled for subscription-only runs. The workflow maps it to the runner's key variable only for preflight and inference.
+
+Disabled runs publish a status without inference. Enabled runs fail on missing configuration, incomplete or stopped measurement, timeout, missing Go receipts, an unavailable rate, or a rate below its floor. The gate treats a measured zero as a value and a rate without a denominator as unavailable. Check the job summary for the gate outcome and the runner report for spend and partial metrics. Full runs remain manual. Use the same live flags with `--config all --subset full --budget-usd <authorized-amount>` and an explicitly authorized larger request cap if needed.
