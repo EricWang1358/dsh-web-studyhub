@@ -85,6 +85,9 @@ The strict project currently checks:
 - [lib/math-scan.js](../lib/math-scan.js) for formula boundaries and raw and display text.
 - [lib/quote-match.js](../lib/quote-match.js) for citation validation, page attribution and structured failure diagnostics.
 - [lib/quote-locate.js](../lib/quote-locate.js) for citation spans, match statuses and approximate-match scores.
+- [lib/sm2.js](../lib/sm2.js) for review scheduling, interval previews and persisted FSRS results.
+- [lib/contexts/study/fsrs-read.js](../lib/contexts/study/fsrs-read.js) for modern and legacy review input, local-calendar dates and recall projections.
+- [lib/contexts/system/preserve-unknown-keys.js](../lib/contexts/system/preserve-unknown-keys.js) for preserving settings extensions while retaining the validated fields.
 
 The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 

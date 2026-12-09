@@ -115,11 +115,11 @@ test('focusTargetRetention, cardScheduleSettings, schedule, mastery, and point-e
   assert.equal(derived.settings.customNote, 'keep-me');
   assert.equal('minimum_ease_factor' in derived.settings, false);
 
-  const scheduled = sm2.schedule(sm2.initialReview(), 4, '2026-06-01T08:00:00.000Z', derived.settings);
+  const scheduled = sm2.schedule(sm2.initialReview(), 4, new Date(2026, 5, 1, 8), derived.settings);
   assert.equal(scheduled.algorithm, 'fsrs-6');
   assert.equal(fsrsRead.spacedRepsOf(scheduled), 1);
-  assert.equal(fsrsRead.isPassedToday(scheduled, '2026-06-01T20:00:00.000Z'), true);
-  assert.equal(fsrsRead.isPassedToday(scheduled, '2026-06-02T08:00:00.000Z'), false);
+  assert.equal(fsrsRead.isPassedToday(scheduled, new Date(2026, 5, 1, 20)), true);
+  assert.equal(fsrsRead.isPassedToday(scheduled, new Date(2026, 5, 2, 8)), false);
 
   const synced = syncScheduleSettings({}, undefined, { ...fsrsRead.defaults, maximum_interval: 180 });
   assert.deepEqual(synced, { request_retention: 0.9, maximum_interval: 180 });
