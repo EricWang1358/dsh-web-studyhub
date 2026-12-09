@@ -55,3 +55,22 @@ The runs were sequential, with the cache-off run first. The table uses the secon
     node --test experiments/storage/storage.test.mjs tests/unified-runtime-store-contract.test.mjs tests/stored-version-checks.test.mjs
 
 The cache tests verify immutable snapshots, own and external commits, and refusal of an unsupported format in an already-open connection. Fresh and retained readers also agree after a writer process is killed immediately before or after commit.
+
+## Opt-in storage contract matrix
+
+`storage-port.mjs` selects the real JSON `Store` by default. It dynamically loads `node:sqlite` when SQLite is selected for a separate temporary directory. The default is exercised in a child with SQLite disabled. Both implementations run the same `StudyRuntime` test operations through its scoped state port. SQLite uses the JSON library's normalizer and course-reference sync, then commits the entire snapshot in one WAL transaction. Its writer uses the existing cross-process store lock and checks the current revision again inside that transaction. The title-only benchmark still uses the earlier, narrower SQLite write path.
+
+| Check | JSON Store | SQLite experiment |
+| --- | --- | --- |
+| Legacy input | Reads a version 1 file and upgrades it on first successful write. | Explicitly seeds a new database from the same normalized JSON snapshot. The source file retains its original bytes. |
+| Scoped mutation | Reads the declared fields, returns the same edit receipt and revises the snapshot once. A thrown mutation leaves the prior state intact. | The same operations yield the same state, including the untouched fields and saved extension keys. A revision advanced by another client refuses a stale write. |
+| Newer persistence | Refuses a newer JSON version before reading it into the adapter or writing over it. | Refuses both a newer SQLite schema and newer JSON library metadata inside a recognized SQLite schema. The main database file retains its bytes in each case. |
+| Simultaneous writers | Two child processes edit different decks and append separate notes. Both changes survive and revision advances twice. | Same result. |
+| Process termination | The #2509 manifest hook parks a child before or after the atomic replace so a controller can kill it. | Parks at the matching WAL commit boundary. On both backends, fresh and retained readers see the complete prior snapshot before commit and the complete new snapshot after commit. The test advances the abandoned lease's timestamp to exercise stale-lock recovery, then writes again. |
+| Return to JSON | Opens the exported SQLite snapshot with real `Store.restore` in a separate clean directory. Restore advances the revision as usual. | The reopened and restored snapshots agree on all state fields and test records apart from that restore revision. |
+
+Run the matrix and the existing storage and durability checks:
+
+    node --test experiments/storage/storage-port.test.mjs experiments/storage/storage.test.mjs tests/store.test.mjs tests/store-projection.test.mjs tests/store-shard-integrity.test.mjs tests/crash-consistency.test.mjs tests/crash-concurrent.test.mjs tests/unified-runtime-store-contract.test.mjs tests/stored-version-checks.test.mjs
+
+The matrix covers writable JSON-compatible snapshot data in scratch libraries. Production administration, delta projections, registered custom collections and separate receipts, original files, attachments and other sidecars are outside its scope. Conversion requires the explicit scratch import. The app keeps JSON as the default. The round trip restores the current JSON schema. Compatibility with older application releases, packaged Desktop installation and full-snapshot SQLite write performance remain to be measured before adopting a product option.
