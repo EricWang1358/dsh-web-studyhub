@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 21 |
+| Used by ui | 20 |
 | Used by several contexts | 109 |
 | Used by exactly one context | 160 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 129 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 130 |
 
-## Used by ui (21)
+## Used by ui (20)
 
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
@@ -29,7 +29,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/inbox-kinds.js`: 2 ui files; context library; 3 other lib files
 - `lib/job-contract.js`: 1 ui file; contexts audio, generation, jobs; 3 other lib files
 - `lib/learner.js`: 1 ui file; context coach; 5 other lib files
-- `lib/question-voice.js`: 3 ui files; 3 other lib files
 - `lib/release-notes.js`: 1 ui file; 1 other lib file
 - `lib/repair-evidence.js`: 1 ui file; context generation
 - `lib/sections.js`: 4 ui files; context generation; 12 other lib files
@@ -313,7 +312,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (129)
+## Used by none of these (other lib files, entry points, scripts and tests only) (130)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -409,6 +408,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/plan-split.js`: 3 other lib files
 - `lib/plan-target-record.js`: 1 other lib file
 - `lib/plan-weekly.js`: 4 other lib files
+- `lib/question-voice.js`: 4 other lib files
 - `lib/reasoning-effort.js`: 7 other lib files
 - `lib/recommend-text.js`: 1 other lib file
 - `lib/retrieval-extension.js`: 1 other lib file
