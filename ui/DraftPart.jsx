@@ -1,7 +1,7 @@
 import React from 'react';
 import { ui } from './i18n.js';
 import { RadioCard, RadioCardGroup } from './components/index.js';
-import { draftPart, nextPartOfSummary } from '../lib/deck-parts.js';
+import { draftPart, nextPartOfSummary } from '../lib/contracts/coverage-resume.js';
 import { asNewDeckLabel, intoDeckLabel, partDraftLine, partTitle } from './deck-parts.js';
 import { isDeckMergeTarget } from './deck-destinations.js';
 

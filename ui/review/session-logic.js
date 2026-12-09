@@ -1,7 +1,7 @@
 // @ts-check
 import { mergeReviewPoll, reviewEntryKey } from '../async.js';
 import { mergeAssistance, restoredDraft } from './draft-persistence.js';
-import { hasOptions } from '../../lib/card-kinds.js';
+import { hasOptions } from '../../lib/contracts/question-presentation.js';
 
 /** @typedef {import('../../lib/types.js').DeckProgress} DeckProgress */
 

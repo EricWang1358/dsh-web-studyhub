@@ -9,7 +9,7 @@ import { dateLabel, evenTicks, fillTrend, linePath, linearScale, niceIntTicks, n
 import ForecastInkTide from './ForecastInkTide.jsx';
 import tideCss from './forecast-tide.css';
 import { MEASURES, THIN_DATA } from '../mastery-terms.js';
-import { CARD_KIND_LIST } from '../../lib/card-kinds.js';
+import { CARD_KIND_LIST } from '../../lib/contracts/question-presentation.js';
 import { ACTUAL_MINUTES_MAX, summarizeFocusDuration } from '../../lib/board-model.js';
 
 /* The dashboard's three charts, all plain inline SVG / CSS (no chart library):

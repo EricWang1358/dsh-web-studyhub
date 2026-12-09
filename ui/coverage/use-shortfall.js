@@ -1,4 +1,4 @@
-import { shortfallOf } from '../../lib/shortfall.js';
+import { shortfallOf } from '../../lib/contracts/coverage-resume.js';
 import { activeJobOf } from './active-job.js';
 import { useCoverage } from './use-coverage.js';
 

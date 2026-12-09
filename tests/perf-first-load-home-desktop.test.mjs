@@ -25,7 +25,9 @@ import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-ha
 const SHARED_MUST_EXCLUDE = [
   'lib/contracts/audio-setup-contract.js',
   'lib/contracts/book/content.js',
+  'lib/contracts/book/plan.js',
   'lib/course-book-ai-anchor.js',
+  'lib/plan-weekly.js',
   'lib/contracts/course-method-card.js',
   'lib/course-method-gate.js',
   'lib/course-method-schedule.js',

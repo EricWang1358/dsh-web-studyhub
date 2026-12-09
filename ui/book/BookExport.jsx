@@ -3,7 +3,7 @@ import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { Badge, Button, Checkbox, Dialog, Field, Hint, LoadingState, NumberInput, RadioCard, RadioCardGroup, SegmentedControl, Tooltip } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { useLiveEffect } from '../use-async.js';
-import { PAGE_LIMIT_MAX } from '../../lib/book-settings.js';
+import { PAGE_LIMIT_MAX } from '../../lib/contracts/store-contract.js';
 import { downloadBytes, downloadText } from './download.js';
 import { downloadCheatSheet } from './cheat-sheet-file.js';
 import { bookHtmlFile } from './book-html.js';

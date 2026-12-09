@@ -4,7 +4,7 @@ import { useInjectCss } from './shared.js';
 import { Button, Checkbox, Chip, Disclosure, Hint, InlineMessage, Switch, Tooltip } from './components/index.js';
 import { useStudy } from './study-context.jsx';
 import { useLiveEffect } from './use-async.js';
-import { BOOK_PARTS, isExamScopeUnconfirmed } from '../lib/custom-plan.js';
+import { BOOK_PARTS, isExamScopeUnconfirmed } from '../lib/contracts/book/plan.js';
 import CustomReadiness from './CustomReadiness.jsx';
 import { customSummary, estimateLine, examChapterHint, examScopeChapters, examScopeSummaryText, initialExamSelection, lockedPartIds, partTip, partWord, saveArgs, setExamResolvedChapters, setPlan, setQuestions, setVariants, toggleExamChapter, togglePart, unknownChaptersText } from './custom-plan-model.js';
 import { useHandOff } from './hand-off/use-hand-off.js';

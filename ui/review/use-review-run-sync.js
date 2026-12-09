@@ -1,7 +1,7 @@
 import React from "react";
 import { ui } from "../i18n.js";
 import { reviewEntryKey } from "../async.js";
-import { resolveBookSettings } from "../../lib/book-settings.js";
+import { resolveBookSettings } from "../../lib/contracts/store-contract.js";
 import { bookQaKey } from "../../lib/contracts/book/link.js";
 import { hasCourseBook, qaAddFailureText, useBookQa } from "../book/BookQaButton.jsx";
 import { autoAddPlan, seeFollowups } from "../book/qa-auto.js";

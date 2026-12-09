@@ -1,7 +1,7 @@
 import { uiLabels } from "./i18n.js";
 import { LEVEL_WORDS } from "./mastery-terms.js";
 import { useComponentCss } from "./components/css.js";
-import { CARD_KIND_LIST } from "../lib/card-kinds.js";
+import { CARD_KIND_LIST } from "../lib/contracts/question-presentation.js";
 
 /* Shared UI helpers: one-off stylesheet injection and copy used by several
    views. Kept dependency-free so any view can import it cheaply. */

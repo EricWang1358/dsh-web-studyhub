@@ -46,7 +46,7 @@ import { groupSourcesByDocument } from '../../lib/contracts/materials/document-g
 import { bookLookup } from '../../lib/contracts/book/navigation.js';
 import { bookParts, showsPart } from './book-parts.js';
 import { confusableCue } from './confusable-drill.js';
-import { bookConfusableDrill, bookCoverage, bookInlinePractice, crunchWindow, resolveBookSettings } from '../../lib/book-settings.js';
+import { bookConfusableDrill, bookCoverage, bookInlinePractice, crunchWindow, resolveBookSettings } from '../../lib/contracts/store-contract.js';
 import { bookRows, crunchDateHint, rowOf, tocEntries } from './model.js';
 import { keepBook } from './reading-place.js';
 import css from './book.css';

@@ -8,7 +8,7 @@ import { useStudyBusy } from "../study-context.jsx";
 import { MasteryMark } from "../document-preview/practice/MasteryMark.jsx";
 import { fixedOptionLabel, optionMark } from "../option-label.js";
 import QuestionSourcePage, { sourcePageLabel } from "./QuestionSourcePage.jsx";
-import { clozeBlankIds } from "../../lib/cloze-text.js";
+import { clozeBlankIds } from "../../lib/contracts/question-presentation.js";
 import { CASE_LIMITS } from "../../lib/case-study.js";
 import { reviewEntryKey } from "../async.js";
 

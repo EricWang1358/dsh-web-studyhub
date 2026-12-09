@@ -7,7 +7,7 @@ import { AppContext } from "../app/app-context.js";
 import { reviewEntryKey } from "../async.js";
 import { plainPrompt, useInjectCss } from "../shared.js";
 import StudyInline from "../StudyInline.jsx";
-import { cardStemText } from "../../lib/cloze-text.js";
+import { cardStemText } from "../../lib/contracts/question-presentation.js";
 import css from "./learning-loop.css";
 
 /* 试一道同类题 (#1015): after a wrong answer, one press finds a similar question that already exists (the wrong book's finder, review.similar, no model) and
