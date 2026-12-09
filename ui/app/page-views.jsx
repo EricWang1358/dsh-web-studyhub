@@ -22,6 +22,7 @@ import { firstRunLine } from '../first-run/line.js';
 import { refKey } from '../card-ref.js';
 import { RelatedTasks } from '../DailyPlan.jsx';
 import { keepBook } from '../book/model.js';
+import { hasBookMaterials } from '../book/first-read.js';
 import { keepOutline } from '../outline/model.js';
 import HomeBookPlans from '../book/HomeBookPlans.jsx';
 import { backupFileName, restoredNotice } from '../settings/backup-name.js';
@@ -86,6 +87,7 @@ function LibraryView() {
   const firstRun = lineShown ? { form: linePage ? 'page' : 'compact', sampleBusy: tour.sampleBusy || tour.sampleForTour,
     deckProps: { gen: lib?.gen, setGen: set.setGen, reasoningEffort: connection?.binding?.effort?.current || '', services: core }, on: {
       importFirst: tour.openFirstImport, importMore: tour.openFirstImport,
+      readBook: pageAvailable(data, 'book') && hasBookMaterials(data, data.focus?.course, { own: true }) ? () => nav.navigate('book') : undefined,
       tune: (sourceIds) => intents.goGenerate({ sourceIds, remember: true }),
       recheck: core.refresh, openModelSettings: settingsEntry.openModelSettings,
       startSample: tour.loadSampleAndTour, later: tour.hideWelcome } } : undefined;
@@ -400,7 +402,7 @@ function OutlineView() {
 /** 复习全书: the book of the current course, read only (M1). A question link starts the ordinary practice round with the way back (回到复习全书), which shows
     this page again; the page itself comes back at the heading and scroll the learner left. */
 function BookView() {
-  const { data, nav, session, learn, intents, shell, settingsEntry } = useApp();
+  const { data, nav, set, session, learn, intents, shell, settingsEntry } = useApp();
   // `place`: the point the learner left from ("1.2.2 Title"), said on the result page as where the way back leads. `arrive`: called when the learner is brought back by the
   // trail (and only then): the book is told to put the focus on that point's heading.
   const onPractice = (scope, { resume = false, place = '' } = {}) => {
@@ -429,6 +431,7 @@ function BookView() {
   const hasReturnTrail = learn.hasTrail && (learn.trailPage === 'review' || learn.trailPage === 'wrongbook');
   return <BookPage key={`${data.root}:${data.focus?.course}`} data={data} theme={shell.resolvedTheme} onBack={() => nav.navigate('outline')}
     backLabel={hasReturnTrail ? learn.trailLabel : ''} onReturnBack={hasReturnTrail ? learn.returnFromContext : undefined}
+    onHome={() => nav.navigate('library')} onAddMaterial={() => set.setModal({ type: 'add', course: data.focus?.course ?? '' })}
     onPractice={onPractice} inlinePractice={inlinePractice} onOpenTask={nav.show.task}
     onCreateFromPoint={onCreateFromPoint}
     onCreate={() => intents.goGenerate()} onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onExamRun={onExamRun}
