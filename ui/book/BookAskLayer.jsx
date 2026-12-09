@@ -2,18 +2,28 @@ import React, { useMemo } from 'react';
 import BookAsk, { bookAskPanelId } from './BookAsk.jsx';
 import BookSelectBar from './BookSelectBar.jsx';
 import { useSendToChat } from './send-to-chat.js';
+import useBookExplanation from './use-book-explanation.js';
 import { scrollerOf } from './use-book-place.js';
 import { rowOf } from './model.js';
 import { ui } from '../i18n.js';
 import { useStudy } from '../study-context.jsx';
 
 /* What floats over the review book's text (docs/review-book.md "Ask AI"): the selection toolbar and the 问 AI panel, on the reading surface and in 翻看. Both
-   are placed in the page element and follow its scroller; the panel is one at a time (a new 问 AI or 写一段… replaces it). */
+   are placed in the page element and follow its scroller; the temporary answer and writing form share the same panel and anchor. */
 
 /** ai: ui/book/use-book-ai.js; rows: the book's rows (the point of a heading); book: course.book.open (its files' versions for the chat); model: modelReadiness;
     pageRef: the page element. */
 export default function BookAskLayer({ ai, rows, book, course, model, pageRef }) {
-  const send = useSendToChat(course), { notify } = useStudy();
+  const send = useSendToChat(course), { call, notify } = useStudy();
+  const ask = ai.ask;
+  const explanation = useBookExplanation({ call, course, target: ask, onSaved: close => {
+    if (close) {
+      ai.closeAsk();
+      window.getSelection?.()?.removeAllRanges?.();
+    }
+    ai.reload?.();
+    notify({ text: ui('讲解已存进本节'), tone: 'success' });
+  } });
   const host = pageRef.current;
   // What the two follow: the page's scroller (its scroll moves them), and as their bounds the page's own column within the visible part of the scroller, so
   // neither ever covers the app's sidebar.
@@ -34,13 +44,17 @@ export default function BookAskLayer({ ai, rows, book, course, model, pageRef })
     ai.closeAsk();
     window.getSelection?.()?.removeAllRanges?.();
   };
-  const ask = ai.ask;
   return <>
     <BookSelectBar host={host} scrollerRef={scrollerRef} hidden={!!ask} model={model}
-      onExplain={({ heading, words }) => ai.start({ heading, mode: 'explain', words })}
-      onWrite={({ heading, words, range }) => ai.openAsk({ heading, words, anchor: range })}
+      onExplain={({ heading, words, range }) => {
+        const target = { heading, words, anchor: range };
+        ai.openAsk(target);
+        if (model?.ready) void explanation.start(target);
+      }}
+      onWrite={({ heading, words, range }) => ai.openAsk({ heading, words, anchor: range, intent: 'write' })}
       onSend={({ heading, words }) => toChat({ heading, words })} />
-    {ask && <BookAsk key={`${ask.heading}|${ask.words ?? ''}`} id={bookAskPanelId(ask.heading)} target={ask} host={host} scrollerRef={scrollerRef} model={model}
+    {ask && <BookAsk key={`${ask.heading}|${ask.words ?? ''}|${ask.intent ?? ''}`} id={bookAskPanelId(ask.heading)} target={ask} host={host} scrollerRef={scrollerRef} model={model}
+      explanation={explanation}
       onWrite={args => ai.start({ heading: ask.heading, ...args })} onSend={({ words, instruction }) => toChat({ heading: ask.heading, words, instruction })} onClose={ai.closeAsk} />}
   </>;
 }

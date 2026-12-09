@@ -14,12 +14,12 @@ import { createFakeModel } from '../scripts/fake-model.mjs';
 import { switchOptions } from './helpers/runtime-switch.mjs';
 import { settleJob } from './helpers/wait.mjs';
 import { commitPreviewAction } from './helpers/preview-write.mjs';
-import { replaceAiBlock } from '../lib/course-book-ai-text.js';
+import { aiBlocks, replaceAiBlock } from '../lib/course-book-ai-text.js';
 import { revealCourseView } from '../scripts/qa/nav-reveal.mjs';
 
 /* 复习全书 问 AI in the real page at 1280 and 420 px (docs/review-book.md "Ask AI", "AI blocks"), on the ArchSS-like book: words selected with the keyboard
    (selection.modify, what Shift+arrows do: only `selectionchange` tells the page) show the preview toolbar 弄懂 / 写一段… / 复制提示词 (弄懂 secondary, the page keeps at
-   most one primary); 弄懂 closes it and leaves ONE line right after the paragraph at once; the block lands in that line's place, folded, and the point's text does
+   most one primary); 弄懂 prepares an answer in place; only explicit writing leaves ONE line right after the paragraph at once; the block lands in that line's place, folded, and the point's text does
    not move (CLS ≤ 0.05, the next paragraph's top the same); its ⋯ menu deletes it, 「已删除这段 · 撤销」 brings it back, and a write since the deletion refuses the
    撤销; 取消 stops a running task; a failure says why and 重试 starts it again; 问 AI at the title writes into 我的 with Ctrl+Enter; 删除 of a block another writer
    already took out leaves no 撤销; in 整章连着读 scrolling keeps the 问 AI panel and its text; the first Tab goes into the toolbar once. The task is answered by a second
@@ -30,7 +30,7 @@ import { revealCourseView } from '../scripts/qa/nav-reveal.mjs';
 async function tasksFor(page, root) {
   const model = createFakeModel({ latencyMs: 5 });
   const service = new StudyService(root, { complete: model, ...switchOptions('runtime', { complete: model, paths: [] }) });
-  const control = { mode: 'real', ended: new Map(), held: true, fake: new Map(), cancels: [], started: [], n: 0 };
+  const control = { mode: 'real', ended: new Map(), held: true, fake: new Map(), cancels: [], started: [], saves: [], n: 0 };
   const answer = (route, value) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, value }) });
   await page.route('**/api/call', async route => {
     let body = {};
@@ -42,6 +42,14 @@ async function tasksFor(page, root) {
       settleJob(service, started.jobId).then(job => control.ended.set(started.jobId, job.status), () => control.ended.set(started.jobId, 'failed'));
       return answer(route, started);
     }
+    if (body.action === 'generation.courseBook.explanation') {
+      if (body.args.save) control.saves.push(body.args.jobId);
+      if (control.fake.has(body.args.jobId)) {
+        const job = control.fake.get(body.args.jobId);
+        return answer(route, { ...job, ...(job.error ? { error: job.error.message } : {}) });
+      }
+      return answer(route, await service.call(body.action, body.args));
+    }
     if (body.action === 'job.status') {
       const id = body.args?.jobId;
       if (control.fake.has(id)) return answer(route, control.fake.get(id));
@@ -50,7 +58,7 @@ async function tasksFor(page, root) {
     if (body.action === 'job.cancel') { control.cancels.push(body.args?.jobId); control.fake.set(body.args?.jobId, { status: 'cancelled' }); return answer(route, { status: 'cancelled' }); }
     return route.continue();
   });
-  return { control, dispose: () => service.dispose() };
+  return { control, call: (action, args) => service.call(action, args), dispose: () => service.dispose() };
 }
 
 /** Select, from the start of `from`, up to and with `to` in the first point's text, the way Shift+arrows do (selection.modify, one character at a time). */
@@ -139,17 +147,87 @@ test('复习全书 问 AI: the keyboard selection toolbar, the writing line and 
       await selectByKeys(page, '只有架构师', '。');
       await bar.waitFor({ timeout: 5000 });
 
-      // 弄懂: the toolbar goes at once, ONE line right after the paragraph.
+      // 弄懂: one action opens an anchored answer without a writing line or a book change.
+      const panel = page.locator('.book-ask[data-placed]');
+      const openBook = () => tasks.call('course.book.open', { course: BOOK_COURSE });
+      const beforeAsk = await openBook(), passageTop = await nextTop(page);
+      const bookReading = async () => {
+        await panel.locator('.book-explanation__answer').waitFor({ timeout: 30000 });
+        assert.equal(await page.locator('[data-ai-line]').count(), 0);
+        assert.equal(await nextTop(page), passageTop, 'the next paragraph did not move');
+        const whileReading = await openBook();
+        assert.deepEqual(whileReading.files, beforeAsk.files, 'asking and reading do not update any file');
+        assert.deepEqual(whileReading.nodes, beforeAsk.nodes, 'the rendered book data stays the same');
+        assert.equal(whileReading.revision, beforeAsk.revision, 'asking does not update the book revision');
+      };
+      await commitPreviewAction(page, 'generation.courseBook.explain', () => bar.locator('[data-book-select="explain"]').click());
+      assert.equal(control.started.at(-1).preview, true);
+      await bookReading();
+      if (shots) await page.screenshot({ path: join(shots, `temporary-answer-${width}.png`) });
+      await panel.getByRole('button', { name: '关闭', exact: true }).click();
+      await panel.waitFor({ state: 'detached' });
+      assert.equal(await nextTop(page), passageTop, 'closing returns to the same place');
+      assert.deepEqual((await openBook()).files, beforeAsk.files, 'dismissed answer has no book content');
+
+      await selectByKeys(page, '只有架构师', '。');
+      await bar.waitFor();
+      await bar.locator('[data-book-select="explain"]').click();
+      await bookReading();
+      const example = await commitPreviewAction(page, 'generation.courseBook.explain', () => panel.getByRole('button', { name: '加个例子' }).click());
+      assert.equal(control.started.at(-1).instruction, '加个例子');
+      await bookReading();
+      const asked = control.started.length;
+      await commitPreviewAction(page, 'generation.courseBook.explanation', () => panel.getByRole('button', { name: '存进本节' }).click());
+      await panel.waitFor({ state: 'detached' });
+      assert.equal(control.started.length, asked, 'save calls no model');
+      assert.deepEqual(control.saves, [example.jobId]);
+      const stored = await openBook(), savedPoint = stored.nodes[0].children[0].children[0], mineFile = savedPoint.files.mine;
+      assert.deepEqual(aiBlocks(savedPoint.mine).filter(block => block.id === example.blockId).map(block => block.state), ['kept'],
+        `saved ${example.blockId} into ${mineFile} at ${control.started.at(-1).heading}`);
+      await page.locator(`.book-ai[data-ai-block="${example.blockId}"]`).waitFor({ timeout: 15000 });
+      // Remove the saved test paragraph before checking the explicit writing flow.
+      await running.api('course.book.block', { course: BOOK_COURSE, file: mineFile, id: example.blockId, action: 'delete' });
+      await page.reload();
+      await (await revealCourseView(page, 'book')).click({ timeout: 30000 });
+      await page.locator('[data-book-point]').first().waitFor();
+      control.mode = 'fake';
+      await selectByKeys(page, '只有架构师', '。');
+      await bar.waitFor();
+      const pending = await commitPreviewAction(page, 'generation.courseBook.explain', () => bar.locator('[data-book-select="explain"]').click());
+      await panel.getByRole('status').waitFor();
+      await commitPreviewAction(page, 'job.cancel', () => panel.getByRole('button', { name: '取消' }).click());
+      await panel.waitFor({ state: 'detached' });
+      assert.deepEqual(control.cancels.splice(0), [pending.jobId], 'cancel stops the same background request');
+      await selectByKeys(page, '只有架构师', '。');
+      await bar.waitFor();
+      const failing = await commitPreviewAction(page, 'generation.courseBook.explain', () => bar.locator('[data-book-select="explain"]').click());
+      control.fake.set(failing.jobId, { status: 'failed', error: { message: '资料暂时无法读取' } });
+      await panel.getByRole('alert').getByText('资料暂时无法读取').waitFor();
+      const triedAgain = await commitPreviewAction(page, 'generation.courseBook.explain', () => panel.getByRole('button', { name: '重试' }).click());
+      assert.deepEqual(control.started.at(-1), control.started.at(-2));
+      await commitPreviewAction(page, 'job.cancel', () => panel.getByRole('button', { name: '取消' }).click());
+      await panel.waitFor({ state: 'detached' });
+      assert.deepEqual(control.cancels.splice(0), [triedAgain.jobId]);
+      control.mode = 'real';
+
+      // 写一段… writes only after the separate form's submit button.
       const line = page.locator('[data-book-point] [data-ai-line="writing"]');
-      const startExplanation = button => commitPreviewAction(page, 'generation.courseBook.explain', async () => {
-        await button.click();
+      const startWriting = activate => commitPreviewAction(page, 'generation.courseBook.explain', async () => {
+        await activate();
         await line.waitFor({ timeout: 5000 });
       });
-      await startExplanation(bar.locator('[data-book-select="explain"]'));
+      const writeSelection = async () => {
+        await bar.locator('[data-book-select="write"]').click();
+        await panel.locator('textarea').fill('换一种说法');
+        await panel.locator('[data-book-ask="write"]').click();
+      };
+      await selectByKeys(page, '只有架构师', '。');
+      await bar.waitFor();
+      await startWriting(writeSelection);
       assert.equal(await page.locator('.book-select').count(), 0, `${width}px: the toolbar is gone`);
       assert.equal(await page.locator('[data-ai-line]').count(), 1);
       assert.match((await line.innerText()).replace(/\s+/g, ' '), /AI 正在写 · 约 1 分钟 · 取消/);
-      assert.equal(control.started.at(-1).mode, 'explain');
+      assert.equal(control.started.at(-1).mode, 'write');
       assert.doesNotMatch(control.started.at(-1).words, /成立1|1。/, `${width}px: the words sent carry no 角标 digit: ${control.started.at(-1).words}`);
       const order = await line.evaluate(element => {
         const paragraphs = [...document.querySelectorAll('[data-book-point] .book-point__part .book-file p')];
@@ -202,7 +280,7 @@ test('复习全书 问 AI: the keyboard selection toolbar, the writing line and 
       control.mode = 'fake';
       await selectByKeys(page, '只有架构师', '。');
       await bar.waitFor({ timeout: 5000 });
-      await bar.locator('[data-book-select="explain"]').click();
+      await writeSelection();
       await line.waitFor({ timeout: 5000 });
       const cancellation = await commitPreviewAction(page, 'job.cancel', () => line.getByRole('button', { name: '取消' }).click());
       assert.equal(cancellation.status, 'cancelled');
@@ -211,13 +289,13 @@ test('复习全书 问 AI: the keyboard selection toolbar, the writing line and 
       // A failure says why in the line's place; 重试 starts it again.
       await selectByKeys(page, '只有架构师', '。');
       await bar.waitFor({ timeout: 5000 });
-      const original = await startExplanation(bar.locator('[data-book-select="explain"]'));
+      const original = await startWriting(writeSelection);
       control.fake.set(original.jobId, { status: 'failed', error: { message: '资料里找不到这几句话' } });
       const failed = page.locator('[data-book-point] [data-ai-line="failed"]');
       await failed.waitFor({ timeout: 10000 });
       assert.match(await failed.innerText(), /没写成：资料里找不到这几句话/);
       const startedBefore = control.started.length;
-      const retry = await startExplanation(failed.getByRole('button', { name: '重试' }));
+      const retry = await startWriting(() => failed.getByRole('button', { name: '重试' }).click());
       assert.equal(control.started.length, startedBefore + 1, `${width}px: 重试 starts it again`);
       assert.notEqual(retry.jobId, original.jobId);
       assert.deepEqual(control.started.at(-1), control.started.at(-2), `${width}px: retry keeps the selected passage and writing request`);
@@ -230,9 +308,10 @@ test('复习全书 问 AI: the keyboard selection toolbar, the writing line and 
       control.held = false;
       await page.evaluate(() => { const app = document.querySelector('.study-app'); if (app) app.scrollTop = 0; window.scrollTo(0, 0); });
       await askOpen.click();
-      const panel = page.locator('.book-ask[data-placed]');
       await panel.waitFor({ timeout: 5000 });
       assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA', `${width}px: the focus is in the box`);
+      assert.equal(await panel.locator('[data-book-ask="write"]').count(), 0, 'title Ask AI opens reading help');
+      await panel.locator('[data-book-ask="compose"]').click();
       await panel.locator('[data-book-ask-preset="加个例子"]').click();
       assert.equal(await panel.locator('textarea').inputValue(), '加个例子');
       assert.equal(await panel.locator('[data-book-ask="write"]').isDisabled(), false);
@@ -244,6 +323,8 @@ test('复习全书 问 AI: the keyboard selection toolbar, the writing line and 
       assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-book-ask-open')), true, `${width}px: the focus is back on 问 AI`);
       await askOpen.click();
       await panel.locator('textarea').fill(`对比两种做法 ${width}`);
+      await panel.locator('[data-book-ask="compose"]').click();
+      assert.equal(await panel.locator('textarea').inputValue(), `对比两种做法 ${width}`);
       await panel.locator('textarea').press('Control+Enter');
       await panel.waitFor({ state: 'detached', timeout: 2000 });
       const layerLine = page.locator('[data-book-layer] [data-ai-line="writing"]');
@@ -299,5 +380,22 @@ test('复习全书 问 AI: the keyboard selection toolbar, the writing line and 
       assert.ok(errors.length <= 1, `${width}px: only the refused 撤销 answered 400: ${JSON.stringify(errors)}`);
       await context.close();
     }
+    const english = await openPage(browser, running, { width: 420, height: 900, theme: 'dark', lang: 'en' });
+    const englishTasks = await tasksFor(english.page, join(running.base, 'library'));
+    t.after(() => englishTasks.dispose());
+    await english.page.goto(running.server.url);
+    await (await revealCourseView(english.page, 'book')).click({ timeout: 30000 });
+    await english.page.locator('[data-book-point]').first().waitFor();
+    await selectByKeys(english.page, '只有架构师', '。');
+    await english.page.locator('.book-select[data-placed]').getByRole('button', { name: 'Explain', exact: true }).click();
+    const reading = english.page.getByRole('dialog', { name: 'Explain' });
+    await reading.getByRole('region', { name: 'Explanation' }).waitFor();
+    assert.ok(await reading.getByRole('button', { name: 'Save to this section' }).isVisible());
+    assert.ok(await reading.getByRole('button', { name: 'Add an example' }).isVisible());
+    if (shots) await english.page.screenshot({ path: join(shots, 'temporary-answer-420-en-dark.png') });
+    await reading.getByRole('button', { name: 'Close', exact: true }).click();
+    await reading.waitFor({ state: 'detached' });
+    assert.deepEqual(english.errors, []);
+    await english.context.close();
   } finally { await browser.close(); await running.close(); await rm(dist, { recursive: true, force: true }); }
 });

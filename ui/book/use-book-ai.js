@@ -162,5 +162,5 @@ export function useBookAi({ call, course, notify, reload, book, setBook, rows, a
   const openAsk = useCallback(target => setAsk(current => (current && !current.words && !target.words && current.heading === target.heading ? null : target)), []);
   const closeAsk = useCallback(() => setAsk(null), []);
   const actions = useMemo(() => ({ openAsk, closeAsk, start, cancel, retry, dismiss, remove, restore, forget }), [openAsk, closeAsk, start, cancel, retry, dismiss, remove, restore, forget]);
-  return useMemo(() => ({ lines: all, ask, actions, ...actions }), [all, ask, actions]);
+  return useMemo(() => ({ lines: all, ask, actions, reload, ...actions }), [all, ask, actions, reload]);
 }

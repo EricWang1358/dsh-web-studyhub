@@ -162,7 +162,7 @@ test('逐节读: one point under its path, 上一个知识点 / 下一个知识�
   const steps = ui.bookSteps(book), html = render(h(ui.BookStep, { steps, at: 0, onGo: noop, course: 'SA', handlers })), text = textOf(html);
   assert.match(html, /data-book-step="h2"/);
   assert.match(html, /<h2 id="book-h2"[^>]*data-book-heading="h2"/);
-  assert.match(text, /^1 热力学 1\.1 熵 问 AI 写进这个知识点，或发给主会话 熵是系统无序程度的度量/, 'the path, then the heading with 问 AI at its right (its hover says where it goes), then the takeaway (no 第 i / N 节, no ‹ ›, no printed code)');
+  assert.match(text, /^1 热力学 1\.1 熵 问 AI 询问本节、写一段，或发给主会话 熵是系统无序程度的度量/, 'the path, then the heading with 问 AI at its right (its hover says where it goes), then the takeaway (no 第 i / N 节, no ‹ ›, no printed code)');
   assert.match(html, /<div class="book-ask-top"><ol class="book-step__path"[\s\S]*?<\/ol><h2 id="book-h2"[\s\S]*?<\/h2><span class="sh-popover-anchor book-ask-tip"><button[^>]*class="sh-btn sh-btn--quiet sh-btn--sm book-ask-open"[^>]*data-book-ask-open/, '问 AI is a quiet button beside the title, outside the heading');
   assert.doesNotMatch(html, /book-step__back|book-step__jump/);
   assert.match(text, /上一个知识点 下一个知识点 1\.2 焓$/);
