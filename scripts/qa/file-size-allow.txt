@@ -1,0 +1,7 @@
+# Temporary review notes. The inventory continues to list and count these files.
+# Format: path | reason | next review (UTC, YYYY-MM-DD)
+lib/companion/companion-lesson.js | Keep compile, validation and runtime together until their existing contracts are captured for #2521-C | 2026-12-31
+lib/exam-coach.js | Keep question, scoring and session behavior together until #2521-C has parity evidence | 2026-12-31
+packages/studyhub-tui/src/views/audio/AudioView.tsx | Defer decomposition until the owner selects the fifth target for #2521-D | 2026-12-31
+packages/studyhub-tui/src/views/library/CourseSettingsModal.tsx | Keep form state, validation and submission together until #2521-B covers the save and cancel paths | 2026-12-31
+ui/WrongBook.jsx | Keep queue, navigation and export together until #2521-B covers the existing browser flows | 2026-12-31

@@ -7,9 +7,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { appendStepSummary, countLines, escapeCell, formatStepSummaryMarkdown, parseCliArgs, runGuardrail } from '../scripts/qa/file-size-guardrail.mjs';
+import { inventory, parseAllowList } from '../scripts/qa/file-size.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SCRIPT_PATH = join(ROOT, 'scripts/qa/file-size-guardrail.mjs');
+const INVENTORY_SCRIPT = join(ROOT, 'scripts/qa/file-size.mjs');
 
 function makeLines(count, lineEnding = '\n', trailingNewline = true) {
   if (count === 0) return '';
@@ -32,7 +34,15 @@ function writeRepoFile(repoDir, relPath, content) {
   writeFileSync(abs, content, 'utf8');
 }
 
-function createTempRepo(t, initialFiles = {}) {
+function commitAt(repo, message, date) {
+  execFileSync('git', ['commit', '-m', message], {
+    cwd: repo,
+    env: { ...process.env, ...(date && { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date }) },
+    stdio: 'pipe',
+  });
+}
+
+function createTempRepo(t, initialFiles = {}, date) {
   const dir = mkdtempSync(join(tmpdir(), 'file-size-guardrail-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   git(dir, 'init', '-b', 'main');
@@ -45,7 +55,7 @@ function createTempRepo(t, initialFiles = {}) {
     writeRepoFile(dir, 'README.md', '# init\n');
   }
   git(dir, 'add', '.');
-  git(dir, 'commit', '-m', 'base');
+  commitAt(dir, 'base', date);
   return dir;
 }
 
@@ -67,6 +77,61 @@ test('countLines handles empty files, LF, CRLF, and trailing newlines consistent
   assert.equal(countLines(makeLines(800, '\r\n', true)), 800);
   assert.equal(countLines(makeLines(800, '\n', false)), 800);
   assert.equal(countLines(makeLines(801, '\r\n', true)), 801);
+});
+
+test('inventory sorts committed source blobs and counts changes within a fixed 30-day window', t => {
+  const first = 'lib/例子 #1.js';
+  const second = 'ui/new.jsx';
+  const asOf = '2026-03-01T12:00:00Z';
+  const repo = createTempRepo(t, { [first]: makeLines(801), 'lib/seed.js': 'export const ok = 1;\n' }, '2026-01-15T12:00:00Z');
+
+  writeRepoFile(repo, first, makeLines(801, '\r\n', false));
+  writeRepoFile(repo, second, makeLines(805));
+  writeRepoFile(repo, 'lib/exact.js', makeLines(800));
+  writeRepoFile(repo, 'tests/fixtures/ignored.js', makeLines(900));
+  writeRepoFile(repo, 'lib/build/ignored.js', makeLines(900));
+  writeRepoFile(repo, 'lib/client.workspace.js', makeLines(900));
+  git(repo, 'add', '.');
+  commitAt(repo, 'add large tracked sources', '2026-02-05T12:00:00Z');
+  writeRepoFile(repo, first, makeLines(801) + 'export const updated = true;\n');
+  git(repo, 'add', first);
+  commitAt(repo, 'update first source', '2026-02-20T12:00:00Z');
+  writeRepoFile(repo, first, makeLines(803));
+  git(repo, 'add', first);
+  commitAt(repo, 'change after window', '2026-03-02T12:00:00Z');
+
+  writeRepoFile(repo, first, makeLines(999));
+  writeRepoFile(repo, 'lib/untracked.js', makeLines(1000));
+  const result = inventory({ cwd: repo, asOf });
+  assert.equal(result.files, 4);
+  assert.equal(result.since.toISOString(), '2026-01-30T12:00:00.000Z');
+  assert.deepEqual(result.rows, [
+    { path: second, lines: 805, commits: 1 },
+    { path: first, lines: 803, commits: 2 },
+  ]);
+  const cli = spawnSync(process.execPath, [INVENTORY_SCRIPT, '--as-of', asOf], { cwd: repo, encoding: 'utf8' });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.match(cli.stdout, /805\t1\tui\/new\.jsx/);
+});
+
+test('inventory reports unknown churn in a shallow Git clone and still lists oversized files', t => {
+  const repo = createTempRepo(t, { 'lib/oversize.js': makeLines(801) });
+  const shallow = join(repo, 'shallow');
+  git(repo, 'clone', '--quiet', '--depth=1', '--no-local', repo, shallow);
+  const cli = spawnSync(process.execPath, [INVENTORY_SCRIPT], { cwd: shallow, encoding: 'utf8' });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.match(cli.stdout, /Shallow clone: churn is unknown/);
+  assert.match(cli.stdout, /801\tunknown\tlib\/oversize\.js/);
+});
+
+test('exception notes need a review date, a reason and a unique path', () => {
+  assert.deepEqual(parseAllowList('# notes\r\nlib/example.js | review planned | 2026-12-31\r\n').get('lib/example.js'), {
+    reason: 'review planned',
+    review: '2026-12-31',
+  });
+  assert.throws(() => parseAllowList('lib/example.js | | 2026-12-31'), /Invalid file-size exception/);
+  assert.throws(() => parseAllowList('lib/example.js | review planned | 2026-02-30'), /Invalid file-size exception/);
+  assert.throws(() => parseAllowList('lib/example.js | a | 2026-12-31\nlib/example.js | b | 2027-01-01'), /Invalid file-size exception/);
 });
 
 test('new >800-line source file triggers alert while <=800-line new file passes', t => {
