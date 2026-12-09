@@ -325,4 +325,24 @@ Strict core grows from 31 to 33 repository JavaScript files with zero diagnostic
 
 The strict compiler rejects adding a string to the real timeout set, passing an unsupported stop reason, scheduling a string delay and returning the owner instead of the marked work record. Lifecycle tests cover queue, execution and request expiry, an absent and an invalid request deadline, cancellation cleanup, owner isolation, cold restore with an authorized executor, and injected native-admission and binding-write failures. The uncached production host emits byte-identical browser assets and stays at six workspace dependency waves.
 
+### Atomic JSON recovery and restore-point reads
+
+From `44af3f64a`, strict core checks `lib/atomic-json.js` and its stored-JSON utility. These modules write daily restore-point manifests, replace and quarantine library sidecars through a full restore, and run serialized JSON updates used by settings and history. Parsed JSON starts as unknown. A recovery callback returns skip, recover with an optional pre-write callback, or abort. A failed pre-write backup still refuses replacement. Restore-point reads use the existing manifest predicate and keep rejecting array shard tables, whereas the live manifest read still accepts the legacy array shape.
+
+| Standalone root | Repository JS files | Diagnostics before | Diagnostics after |
+| --- | ---: | ---: | ---: |
+| `lib/atomic-json.js` | 3 | 61 | 0 |
+| `lib/runtime/store-restore.js` | 7 | 140 | 75 |
+| `lib/store.js` | 85 | 2,350 | 2,285 |
+
+Strict core grows from 33 to 35 repository JavaScript files, with zero diagnostics. The Store entry itself still has 96 and the restore entry has 43. Restore orchestration, restore-point retention and Store commit assembly still need typing.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/runtime/store-restore.js
+    node --test tests/p3-lib-atomic-json-convergence.test.mjs tests/restore-sidecar-safety.test.mjs tests/store-corrupt-restore.test.mjs tests/restore-points.test.mjs tests/crash-consistency.test.mjs
+
+Mutations in real JSON paths fail compilation for a mis-encoded read, a non-callable backup callback, incorrect parser and mutator arguments, and reading a field on unchecked JSON. Store regression fixtures exercise legacy companion backups, byte-preserving quarantine, process crash recovery, injected I/O errors and malformed restore-point manifests. Removing the array check makes the malformed point reach restore and fails the test. The uncached host still ships byte-identical browser assets in six workspace dependency waves.
+
 B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.

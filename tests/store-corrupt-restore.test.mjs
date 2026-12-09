@@ -256,8 +256,20 @@ test('#2032 (d): fail-fast safety leaves backups/ and live files untouched on in
   const deckShardPath = join(root, 'shards', day2Manifest.shards.decks[0]);
   await writeFile(deckShardPath, '{"broken":', 'utf8');
 
+  const pointPath = join(root, 'restore-points', '2026-11-16.json');
+  const originalPoint = await readFile(pointPath, 'utf8');
+  const pointRaw = JSON.parse(originalPoint);
+  await writeFile(pointPath, JSON.stringify({ ...pointRaw, manifest: { ...pointRaw.manifest, shards: [] } }), 'utf8');
+  await assert.rejects(() => store.restoreFromPoint('2026-11-16'), {
+    code: 'restore-point-corrupt',
+    message: /恢复点格式无效/,
+  });
+  assert.deepEqual(await listQuarantineDirs(root), []);
+  assert.equal(await readFile(manifestPath, 'utf8'), rawDay2Manifest);
+  assert.equal(await readFile(deckShardPath, 'utf8'), '{"broken":');
+  await writeFile(pointPath, originalPoint, 'utf8');
+
   // Corrupt the Day 1 restore point's own deck shard too.
-  const pointRaw = JSON.parse(await readFile(join(root, 'restore-points', '2026-11-16.json'), 'utf8'));
   const day1DeckShardPath = join(root, 'shards', pointRaw.manifest.shards.decks[0]);
   await writeFile(day1DeckShardPath, '{"point-broken":', 'utf8');
   store.releaseMemory({ force: true });

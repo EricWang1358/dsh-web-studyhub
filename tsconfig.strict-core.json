@@ -6,5 +6,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["lib/domain.js", "lib/card-kinds.js", "lib/notation.js", "lib/draft-fields.js", "lib/cloze-text.js", "lib/quote-match.js", "lib/sm2.js", "lib/translation-source.js", "lib/contexts/generation/content-language.js", "lib/answer-card.js", "lib/fix-phrases.js", "lib/course-tree.js", "lib/contexts/study/focus-text.js", "lib/runtime/store-manifest.js", "lib/jobs/registry.js", "lib/contexts/generation/generate/args.js", "lib/contexts/generation/generate/run-claim.js", "lib/runtime/atomic-file.js", "lib/store-lock.js", "lib/jobs/lifecycle/timers.js", "lib/runtime/work-ownership.js"]
+  "include": ["lib/domain.js", "lib/card-kinds.js", "lib/notation.js", "lib/draft-fields.js", "lib/cloze-text.js", "lib/quote-match.js", "lib/sm2.js", "lib/translation-source.js", "lib/contexts/generation/content-language.js", "lib/answer-card.js", "lib/fix-phrases.js", "lib/course-tree.js", "lib/contexts/study/focus-text.js", "lib/runtime/store-manifest.js", "lib/jobs/registry.js", "lib/contexts/generation/generate/args.js", "lib/contexts/generation/generate/run-claim.js", "lib/runtime/atomic-file.js", "lib/store-lock.js", "lib/jobs/lifecycle/timers.js", "lib/runtime/work-ownership.js", "lib/atomic-json.js"]
 }
