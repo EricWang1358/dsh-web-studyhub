@@ -121,7 +121,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/study-image-policy.js`: 2 ui files; 5 other lib files
 - `lib/study-progress.js`: 2 ui files; context study; 5 other lib files
 - `lib/symbolic-proof.js`: 1 ui file
-- `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 15 other lib files
+- `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 14 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
 ## Used by several contexts (74)
