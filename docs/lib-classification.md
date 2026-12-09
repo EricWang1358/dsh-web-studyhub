@@ -27,10 +27,10 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/board-model.js`: 25 ui files; 15 other lib files
 - `lib/book-flip.js`: 1 ui file; 1 other lib file
 - `lib/book-settings.js`: 6 ui files; contexts generation, system; 7 other lib files
-- `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 28 other lib files
+- `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 29 other lib files
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
-- `lib/cloze-text.js`: 5 ui files; contexts authoring, bank, courses, generation, library, materials, notes, recording, study; 36 other lib files
+- `lib/cloze-text.js`: 5 ui files; contexts authoring, bank, courses, generation, library, materials, notes, recording, study; 35 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 4 other lib files
 - `lib/course-book-ai-anchor.js`: 1 ui file
 - `lib/course-book-ai-text.js`: 5 ui files; context generation; 10 other lib files
@@ -61,7 +61,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-prep-settings.js`: 2 ui files; contexts generation, system; 2 other lib files
 - `lib/exam-timing.js`: 3 ui files; context study; 3 other lib files
 - `lib/fix-phrases.js`: 2 ui files; 1 other lib file
-- `lib/focus-points.js`: 1 ui file; contexts generation, study; 20 other lib files
+- `lib/focus-points.js`: 1 ui file; contexts generation, study; 19 other lib files
 - `lib/generation-failure.js`: 2 ui files; context generation; 7 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
 - `lib/import-errors.js`: 1 ui file; context materials; 2 other lib files
@@ -148,7 +148,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-alignment.js`: contexts courses, library
 - `lib/experimental.js`: contexts generation, library, system
 - `lib/focus-progress.js`: contexts generation, library; 4 other lib files
-- `lib/focus.js`: contexts audio, authoring, bank, courses, generation, library, materials, recording, study; 33 other lib files
+- `lib/focus.js`: contexts audio, authoring, bank, courses, generation, library, materials, recording, study; 32 other lib files
 - `lib/followup.js`: contexts bank, coach, materials, notes, study; 5 other lib files
 - `lib/generation-modules.js`: contexts authoring, generation; 9 other lib files
 - `lib/generation-settings.js`: contexts audio, generation, materials, system; 17 other lib files

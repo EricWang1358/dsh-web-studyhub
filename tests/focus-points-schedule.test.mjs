@@ -4,7 +4,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StudyService } from "../lib/service.js";
+import { CARD_DIFFICULTIES } from "../lib/card-kinds.js";
+import { CARD_DIFFICULTIES as domainDifficulties, publicCard } from "../lib/domain.js";
 import {
+  CARD_DIFFICULTIES as focusDifficulties,
   normalizeFocusTerm,
   parseFocusText,
   focusMatcher,
@@ -12,6 +15,7 @@ import {
   isFocusCard,
   courseFocusTopics,
   escalateFocusDifficulty,
+  stateFocusPredicate,
 } from "../lib/focus-points.js";
 import { initialReview, schedule, focusScheduleSettings } from "../lib/sm2.js";
 import { planPath } from "../lib/mastery.js";
@@ -92,6 +96,31 @@ test("focusMatcher enforces word boundaries on short ASCII acronyms and inherits
   assert.equal(escalateFocusDifficulty("mixed"), "advanced");
   assert.equal(escalateFocusDifficulty("application"), "advanced");
   assert.equal(escalateFocusDifficulty("advanced"), "advanced");
+});
+
+test("card difficulty keeps one vocabulary across domain projections and focus escalation", () => {
+  assert.equal(domainDifficulties, CARD_DIFFICULTIES);
+  assert.equal(focusDifficulties, CARD_DIFFICULTIES);
+  const card = makeQuiz("c1", "Deadlock");
+  for (const difficulty of CARD_DIFFICULTIES) {
+    assert.equal(publicCard({ ...card, difficulty }).difficulty, difficulty);
+    assert.equal(escalateFocusDifficulty(difficulty, { status: "done" }), difficulty);
+  }
+  assert.equal(Object.hasOwn(publicCard({ ...card, difficulty: "mixed" }), "difficulty"), false);
+  assert.equal(escalateFocusDifficulty("mixed", { status: "done" }), "application");
+});
+
+test("focus matching keeps the legacy folder lookup and a deliberate empty course", () => {
+  const state = {
+    courses: [{ id: "c1", name: "OS", focusTopics: ["死锁"] }],
+    decks: [{ id: "old", folder: "OS/Week 3" }],
+  };
+  const isFocus = stateFocusPredicate(state);
+  const legacy = { kind: "cloze", prompt: "死锁的四个条件是 {{b1}}" };
+  assert.equal(isFocus(state.decks[0], legacy), true);
+  assert.equal(isFocus({ ...state.decks[0], course: "" }, legacy), false);
+  assert.equal(isFocus({ courseId: "c1" }, legacy), false);
+  assert.equal(isFocus(null, { ...legacy, focus: true }), true);
 });
 
 test("FSRS-6 schedules shorter review intervals for focus cards while preserving pure stability and difficulty", async (t) => {
