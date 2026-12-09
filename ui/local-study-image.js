@@ -1,5 +1,5 @@
-import { MAX_LOCAL_IMAGE_BYTES, detectRasterImageMime } from '../lib/study-image-policy.js';
-export { MAX_LOCAL_IMAGE_BYTES, safeRasterDataUri } from '../lib/study-image-policy.js';
+import { MAX_LOCAL_IMAGE_BYTES, detectRasterImageMime } from '../lib/contracts/markdown-contract.js';
+export { MAX_LOCAL_IMAGE_BYTES, safeRasterDataUri } from '../lib/contracts/markdown-contract.js';
 const MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
 /** Filename text stays readable within the renderer's bounded Markdown image grammar. */
