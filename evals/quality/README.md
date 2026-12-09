@@ -47,4 +47,4 @@ Offline verification:
 
     node --test evals/quality/run.test.mjs tests/quality-judge.test.mjs
 
-Human calibration on 30 outputs remains pending. A live comparison, Markdown report and scheduled smoke still belong to D.
+See the [first matched live pilot](report-2026-12-09.md). Human calibration on 30 outputs, a larger real comparison and scheduled smoke remain pending.
