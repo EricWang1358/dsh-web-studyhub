@@ -7,66 +7,98 @@ import { useInjectCss } from '../shared.js';
 import { bookCostTipText, levelText } from '../outline/words.js';
 import css from './book-sample.css';
 
-/* The sample of a 复习全书 build while it waits for the learner (#710; lib/course-book-sample.js waitingSample): the 总纲's book line and the book page show it.
-   Its two points (the typical one first; on the book page links to their headings), the scale of the rest as the sample measured it (points, calls, tokens
-   the way DSH's usage panel writes them, time at the current text concurrency; never a price) and the tip about cheaper ways. ONE primary button: 生成其余 N 个
-   (the rest in the sample's style); 重做样例 is quiet, its hover says what it does, and it leads instead when the sample no longer shows what the learner would
-   get (the detail level changed since) or was not written. Props: sample, coverage (the level chosen now), off (no model, or busy), quiet (something else on
-   the page is the main action: no primary here), onRest, onRedo, onOpen(point) (optional). */
+const pointId = point => point.id;
+const pointHid = point => point.hid;
+// Older hosts supplied only the sample-wide flag.
+const pointWritten = (sample, point) => point.written ?? sample.written;
 
-const ROLES = [() => ui('典型'), () => ui('较重')];
 /** How long the rest takes at the current text concurrency, from the sample's own call times. */
 function timeText(minutes, lanes) {
-  if (!minutes || minutes.high < 1) return uiFormat('按现在的并行 {0} 个，不到 1 分钟', [lanes]);
+  if (minutes.high < 1) return uiFormat('按现在的并行 {0} 个，不到 1 分钟', [lanes]);
   const low = Math.max(1, minutes.low);
   return low === minutes.high ? uiFormat('按现在的并行 {0} 个，大约 {1} 分钟', [lanes, low]) : uiFormat('按现在的并行 {0} 个，大约 {1}–{2} 分钟', [lanes, low, minutes.high]);
 }
 const methodText = count => uiFormat('按样例这 {0} 个知识点实际用的调用和 token 推算：较轻的那个是下限，样例的平均是上限；缓存命中越多，实际越少。', [count]);
 
-/** Why 重做样例 leads, or null when 生成其余 may go on. */
-function blockText(sample, coverage) {
-  if (!sample.written) return ui('样例没写成：模型没有给出可用的讲解。可以改设置后重做样例。');
-  if (coverage && coverage !== sample.level) return uiFormat('讲解详尽程度改成了「{0}」，样例是按「{1}」写的：先重做样例，再生成其余。', [levelText(coverage), levelText(sample.level)]);
-  return null;
+/** Explanation depth is the one setting exposed in the outline alongside the waiting sample. */
+function depthChange(sample, coverage) {
+  return coverage && coverage !== sample.level
+    ? uiFormat('讲解详尽程度改成了「{0}」，样例是按「{1}」写的：先重做样例，再生成其余。', [levelText(coverage), levelText(sample.level)])
+    : null;
 }
 
-function Scale({ estimate }) {
-  const rest = estimate.points.rest, lead = ui('生成其余：');
+function Scale({ estimate, chapters }) {
+  const { total, sample, rest } = estimate.points, lead = ui('生成其余：');
   return (
     <div className="book-sample__scale" data-book-sample-scale="">
-      <p className="book-sample__line">{uiFormat('整本 {0} 个知识点，样例 {1} 个，其余 {2} 个', [estimate.points.total, estimate.points.sample, rest])}</p>
+      <p className="book-sample__line">{chapters
+        ? uiFormat('所选 {0} 章：共 {1} 个知识点，样例 {2} 个，其余 {3} 个', [chapters, total, sample, rest])
+        : uiFormat('这次共 {0} 个知识点，样例 {1} 个，其余 {2} 个', [total, sample, rest])}</p>
       {estimate.totalTokens
-        ? <TokenEstimateView state={{ status: 'ready', estimate }} lead={lead} method={methodText(estimate.points.sample)} />
-        : <p className="book-sample__line">{`${lead}${callsText(estimate.calls)}`}</p>}
-      <p className="book-sample__line">{timeText(estimate.minutes, estimate.concurrency)}</p>
+        ? <TokenEstimateView state={{ status: 'ready', estimate }} lead={lead} method={methodText(sample)} />
+        : <p className="book-sample__line">{lead}{callsText(estimate.calls)}</p>}
+      {estimate.minutes && <p className="book-sample__line">{timeText(estimate.minutes, estimate.concurrency)}</p>}
     </div>
   );
 }
 
-export default function BookSample({ sample, coverage = null, off = false, quiet = false, onRest, onRedo, onOpen }) {
+/** The sample entry in the outline and the book. Reading works without a model. */
+export default function BookSample({ sample, coverage = null, off = false, quiet = false, onRedo, onOpen, inBook = false }) {
   useInjectCss(css, 'study-book-sample');
-  const blocked = blockText(sample, coverage), rest = sample.estimate?.points.rest ?? null;
-  const redo = <Tooltip layer content={uiFormat('改了讲解详尽程度或样卷以后，按新的设置只重写这 {0} 个知识点；其余的还没写。', [sample.points.length])}>
-    <Button variant={blocked && !quiet ? 'primary' : blocked ? 'secondary' : 'quiet'} size={blocked ? undefined : 'sm'} icon="refresh" disabled={off} onClick={onRedo}>{ui('重做样例')}</Button>
-  </Tooltip>;
+  const targetOf = inBook ? pointHid : pointId;
+  const first = sample.points.find(point => pointWritten(sample, point) && targetOf(point));
+  const depth = depthChange(sample, coverage);
+  const problem = !sample.written ? ui('样例没写成：模型没有给出可用的讲解。可以改设置后重做样例。')
+    : !first ? ui('目前无法打开样例，可以重做样例。') : depth;
   return (
     <section className="book-sample" aria-label={ui('样例')} data-book-sample="">
-      <h3 className="book-sample__title">{uiFormat('样例：先写了 {0} 个知识点', [sample.points.length])}</h3>
-      <p className="book-sample__lead">{rest === null ? ui('先读一读这两个知识点的讲解，再决定其余的怎么写。')
-        : uiFormat('先读一读：满意就生成其余 {0} 个，它们照样例的写法和篇幅写；不满意就改讲解详尽程度或样卷，再重做样例。', [rest])}</p>
+      <h3 className="book-sample__title">{sample.written && first ? ui('样例已写好') : ui('样例')}</h3>
+      {problem && <p className="book-sample__block" role="status">{problem}</p>}
       <ul className="book-sample__points">
-        {sample.points.map((point, at) => <li key={point.id}>
-          <span className="book-sample__role">{(ROLES[at] || ROLES[0])()}</span>
-          {onOpen ? <Button variant="quiet" size="sm" icon="book" onClick={() => onOpen(point)}>{point.title}</Button> : <span>{point.title}</span>}
-        </li>)}
+        {sample.points.map(point => {
+          const target = pointWritten(sample, point) && targetOf(point);
+          return <li key={point.id}>
+            {target && onOpen ? <Button wrap variant={first === point ? (quiet ? 'secondary' : 'primary') : 'quiet'}
+              size={first === point ? 'md' : 'sm'} icon="book" onClick={() => onOpen(target)}>
+              {first === point ? uiFormat('读样例：{0}', [point.title]) : point.title}
+            </Button> : <span>{target ? point.title : uiFormat('{0} · 暂无样例讲解', [point.title])}</span>}
+          </li>;
+        })}
       </ul>
-      {sample.estimate && <Scale estimate={sample.estimate} />}
-      <p className="book-sample__tip">{bookCostTipText()}</p>
-      {blocked && <p className="book-sample__block" role="status">{blocked}</p>}
-      <div className="book-sample__actions">
-        {!blocked && <Button variant={quiet ? 'secondary' : 'primary'} icon="book" disabled={off} onClick={onRest}>{rest === null ? ui('生成其余知识点') : uiFormat('生成其余 {0} 个', [rest])}</Button>}
-        {redo}
-      </div>
+      {onRedo && <div className="book-sample__actions">
+        <Tooltip layer content={uiFormat('改了讲解详尽程度或样卷以后，按新的设置只重写这 {0} 个知识点；其余的还没写。', [sample.points.length])}>
+          <Button variant={!first && !quiet ? 'primary' : 'quiet'} size={!first ? 'md' : 'sm'} icon="refresh" disabled={off} onClick={onRedo}>{ui('重做样例')}</Button>
+        </Tooltip>
+      </div>}
+    </section>
+  );
+}
+
+/** Beside the end of a readable sample point, with the remaining build's scope and use next to its button. */
+export function BookSampleNext({ sample, hid, coverage, off, lock, onRest, onOpen }) {
+  const readable = sample.points.filter(point => point.hid && pointWritten(sample, point));
+  if (!readable.some(point => point.hid === hid)) return null;
+  const rest = sample.estimate?.points.rest ?? null, depth = depthChange(sample, coverage);
+  return (
+    <section className="book-sample book-sample--next" aria-label={ui('样例读完后')} data-book-sample-next="">
+      {readable.filter(point => point.hid !== hid).map(point => (
+        <Button key={point.id} wrap variant="link" iconEnd="arrow-right" onClick={() => onOpen(point.hid)}>{uiFormat('读另一个样例：{0}', [point.title])}</Button>
+      ))}
+      {depth ? <p className="book-sample__block">{depth}</p> : rest === 0
+        ? <p className="book-sample__line">{ui('所选范围内没有其余知识点。')}</p>
+        : <>
+          <p className="book-sample__lead">{ui('满意样例后，可以用同样的写法生成其余知识点。')}</p>
+          {sample.estimate ? <Scale estimate={sample.estimate} chapters={sample.chapters} />
+            : <>
+              {sample.chapters > 0 && <p className="book-sample__line">{uiFormat('只生成所选 {0} 章里的其余知识点。', [sample.chapters])}</p>}
+              <p className="book-sample__line">{ui('生成其余会使用模型，暂时没有用量估算。')}</p>
+            </>}
+          {sample.points.some(point => !pointWritten(sample, point)) && <p className="book-sample__line">{ui('生成时还会重试没写成的样例，用量可能增加。')}</p>}
+          <p className="book-sample__tip">{bookCostTipText()}</p>
+          <div className="book-sample__actions"><Button variant="secondary" icon="sparkle" disabled={off} lock={lock} onClick={onRest}>
+            {rest === null ? ui('生成其余知识点') : uiFormat('生成其余 {0} 个', [rest])}
+          </Button></div>
+        </>}
     </section>
   );
 }

@@ -1,0 +1,1 @@
+- **Read the review book sample before committing to the rest.** The first available explanation is the main action. At the end of a sample, see the remaining scope and estimated use beside the button that starts generation. Tasks identifies successful samples. Not verified: a live model provider and the embedded desktop host.
