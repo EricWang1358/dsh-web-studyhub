@@ -42,3 +42,17 @@ Windows, Node 22.22.3, 2026-12-09, 100 sequential archive writes followed by bat
 | Amortized completion per span in a 20-span burst | 0.270 ms | 0.291 ms |
 
 The 2026-12-09 integration recheck on Windows with Node 22.22.3 used `node scripts/qa/trace-store-perf.mjs 100`. Queue submission measured 0.029 ms p50 and 0.041 ms p95. Isolated archive append measured 5.845 ms p50 and 7.009 ms p95. The full isolated write exceeds the 1 ms/span target. The 20-span burst amortized to 0.286 ms p50 and 0.323 ms p95 per span. That figure measures throughput. Integration tests used synthetic model calls through the actual job entry point. Real cache A/B remains open.
+
+### Reusing the validated archive descriptor
+
+On Windows with Node 22.22.3, we alternated six runs per variant of `node scripts/qa/trace-store-perf.mjs 200`. Each run used a fresh local library. The baseline was `539672718`. The change reads the last byte and appends through the same validated descriptor while the existing cross-process lock is held. The figures below are the medians of the six run-level percentiles, in milliseconds.
+
+| Measure | Baseline p50 / p95 | Same descriptor p50 / p95 |
+| --- | ---: | ---: |
+| Queue submission | 0.024 / 0.034 | 0.022 / 0.032 |
+| Isolated full span write | 5.276 / 6.352 | 4.582 / 5.420 |
+| Bare `appendFile` | 0.614 / 0.795 | 0.640 / 0.852 |
+| Dedicated lock alone | 2.987 / 3.407 | 3.111 / 3.781 |
+| Amortized time per span in a 20-span burst | 0.271 / 0.302 | 0.237 / 0.261 |
+
+The isolated median improved by 13%, and all six trial medians with the shared descriptor were below the lowest baseline median. The lock alone took about 3 ms at p50. Reaching 1 ms for an isolated completed write would require cheaper cross-process coordination. An OS-backed lock needs a protocol that keeps older hosts from writing under a different lock. A single writer needs crash recovery and must acknowledge each span after its append, with readers and retention using the same coordination.

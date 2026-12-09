@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, link, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPipelineTraceStore, readPipelineTraces, readTraceFile, sanitizeTraceSpan } from '../lib/runtime/pipeline-tracer-store.js';
@@ -72,6 +72,22 @@ test('a nonregular archive is never opened for reading or passed to the append s
   assert.equal((await store.recordSpan(span)).ok, false);
   await assert.rejects(readTraceFile(archive), /regular file without aliases/);
   assert.equal(writes, 0);
+});
+
+test('the default appender refuses a linked trace archive and preserves the linked bytes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pipeline-trace-hardlink-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const telemetry = join(root, 'telemetry');
+  const original = join(root, 'other.jsonl');
+  const archive = join(telemetry, 'traces-2026-12.jsonl');
+  const originalLine = JSON.stringify(span) + '\n';
+  await mkdir(telemetry);
+  await writeFile(original, originalLine);
+  await link(original, archive);
+  const store = createPipelineTraceStore({ root, now: () => endMs, logger: () => {} });
+  assert.equal((await store.recordSpan({ ...span, spanId: 'rejected' })).reason, 'write-failed');
+  await assert.rejects(readTraceFile(archive), /regular file without aliases/);
+  assert.equal(await readFile(original, 'utf8'), originalLine);
 });
 
 test('trace store appends JSONL by month and serializes concurrent writes', async t => {
