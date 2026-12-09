@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 28 |
+| Used by ui | 26 |
 | Used by several contexts | 107 |
-| Used by exactly one context | 159 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 125 |
+| Used by exactly one context | 160 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 126 |
 
-## Used by ui (28)
+## Used by ui (26)
 
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
@@ -34,9 +34,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/job-contract.js`: 4 ui files; contexts audio, generation, jobs; 3 other lib files
 - `lib/job-timing.js`: 1 ui file
 - `lib/learner.js`: 1 ui file; context coach; 5 other lib files
-- `lib/leech.js`: 3 ui files; context study; 2 other lib files
 - `lib/question-voice.js`: 3 ui files; 3 other lib files
-- `lib/recommend-text.js`: 1 ui file; 1 other lib file
 - `lib/release-notes.js`: 1 ui file; 1 other lib file
 - `lib/repair-evidence.js`: 1 ui file; context generation
 - `lib/sections.js`: 4 ui files; context generation; 12 other lib files
@@ -155,7 +153,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (159)
+## Used by exactly one context (160)
 
 - `lib/annotation.js`: context materials; 2 other lib files
 - `lib/answer-card-materials.js`: context generation
@@ -249,6 +247,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/job-output.js`: context jobs; 3 other lib files
 - `lib/language.js`: context audio; 9 other lib files
 - `lib/large-documents.js`: context generation; 6 other lib files
+- `lib/leech.js`: context study; 2 other lib files
 - `lib/legacy.js`: context library
 - `lib/live-correction-settings.js`: context audio; 3 other lib files
 - `lib/live-correction.js`: context audio; 1 other lib file
@@ -317,7 +316,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (125)
+## Used by none of these (other lib files, entry points, scripts and tests only) (126)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -411,6 +410,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/plan-target-record.js`: 1 other lib file
 - `lib/plan-weekly.js`: 4 other lib files
 - `lib/reasoning-effort.js`: 7 other lib files
+- `lib/recommend-text.js`: 1 other lib file
 - `lib/retrieval-extension.js`: 1 other lib file
 - `lib/retrieval-host.js`: 3 other lib files
 - `lib/retrieval-index-ingest.js`: 1 other lib file

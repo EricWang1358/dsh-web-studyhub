@@ -588,7 +588,9 @@ const dispose = api.register({
 
 ### Practice preferences across the host boundary
 
-The Store contract in [lib/contracts/store-contract.js](../lib/contracts/store-contract.js) describes the browser-safe practice preferences and the patch passed through the host. Pages read settings from the library snapshot. Checked JavaScript builds the practice requests for Settings, the autopilot switch, repair phrases, and remembered rounds. The system context validates and writes those requests with the shared practice-settings implementation. The same browser entry exposes the persisted Review Book preferences, including coverage and the exam handover window.
+The Store contract in [lib/contracts/store-contract.js](../lib/contracts/store-contract.js) describes the browser-safe practice preferences and the patch passed through the host. Pages read settings from the library snapshot. Checked JavaScript builds the practice requests for Settings, the autopilot switch, repair phrases, and remembered rounds. The system context validates and writes those requests with the shared practice-settings implementation. The same browser entry exposes the persisted Review Book preferences, including coverage and the exam handover window. Practice and Wrong Book read the same saved stubborn-question thresholds through that entry.
+
+Wrong Book uses [lib/contracts/wrong-book-read.js](../lib/contracts/wrong-book-read.js) for topic and deck labels and the latest retell signal. The host retains attempt classification and recommendation tokenization in their deferred modules.
 
 The Review Book and custom plan card read the weekly chapter range, exam handover date and selected book parts through `lib/contracts/book/plan.js`. They load that projection with the book and course settings.
 

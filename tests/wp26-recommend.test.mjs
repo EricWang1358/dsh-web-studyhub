@@ -149,6 +149,8 @@ test('deck titles lose the repeated course prefix and the question-count suffix'
   assert.equal(deckShortTitles(['Memento notes']).get('Memento notes'), 'Memento notes', 'a single title is never emptied');
   assert.equal(deckShortTitles(['A｜B', 'A｜B']).get('A｜B'), 'A｜B', 'identical titles keep their text');
   assert.equal(deckShortTitles(['Networking 101', 'Networking 202'], 'Networking').get('Networking 101'), '101');
+  const legacy = ['  ', '｜', 'Networking 101'];
+  assert.deepEqual([...deckShortTitles(legacy, 'Networking').values()], ['  ', '｜', '101']);
 });
 
 test('versioned documents (materialId, source-<id>, legacy-<hash>, document-<hash64>-pdf, state.documents) support near/page/source without awarding source to distant pages', () => {
