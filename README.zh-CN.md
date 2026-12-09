@@ -8,6 +8,8 @@
 
 StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)的插件。DSH 是 AI 助手应用，可以装成桌面版，也可以在自己电脑上以网页版运行；StudyHub 就在 DSH 里打开使用。5.0.0 起另有 **StudyHub 桌面版**（Windows），提供免 UAC 的 `Setup.exe` 安装包（支持签名校验的应用内一键自动更新）、语音输入与独立大文档检索，不装 DSH 也能用，见[桌面版说明](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/desktop.zh-CN.md)。
 
+终端客户端和 Spring 是[实验客户端](#实验客户端)。
+
 [在线体验](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [安装指南](docs/install.zh-CN.md) · [发布页](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.7.0) · [更新日志](CHANGELOG.zh-CN.md)
 
 在线体验直接在浏览器里打开，内置示例题、可直接互动体验的跨学科**交互伴学**课和预置的 AI 回复，不用安装，也不用 Key；体验进度只保存在当前浏览器。
@@ -34,8 +36,15 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 - **要花钱吗**：StudyHub 本身免费开源（MIT）。浏览资料、做题和安排复习都免费，不调用模型。出题和 AI 讲解按你的模型服务商计费。每次出题前，StudyHub 会显示预计 Token 用量，出题后显示实际用量；「统计」里还能看近 7 天或近 30 天的合计。
 - **网络与费用**：可用地区、免费额度和收费规则以各服务商的当前说明为准。从 GitHub 地址装不上插件时，见[快速上手](#快速上手)后面的备用办法。
 - **什么电脑能用**：下方提供 Windows 64 位和 Apple 芯片 Mac 的 DSH 安装入口。其他系统请查看 DSH 官方支持情况，或使用需要 Node.js 22.19 或以上的网页版。
-- **版本要求**：需要 DSH 0.2（0.2.0-rc.2 或以上，低于 0.3）。StudyHub 当前版本是 [5.7.0](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.7.0)。
+- **主线客户端**：插件需要 DSH 0.2（0.2.0-rc.2 或以上，低于 0.3）。StudyHub 桌面版是独立的 Windows x64 应用。当前版本为 [5.7.0](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.7.0)。
 - **资料会上传吗**：学习库是你电脑上的一个文件夹。只有用到相应功能时，所选内容才会发给对应的服务，详见[数据与隐私](#数据与隐私)。
+
+### 实验客户端
+
+- **StudyHub TUI** 是面向 Windows 和 Linux 的终端预览版。终端中不提供麦克风现场录音。预览版 4 的说明记录了所测 WSL 原始终端未能稳定显示学习库首屏。[TUI 说明](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/packages/studyhub-tui/README.md) · [预览版 4](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/studyhub-tui-v1.0.0-preview.4)
+- **StudyHub Spring** 是用于开发和验证的 Java 桌面与同步 beta 版，数据格式和功能可能变化。[Spring 说明](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/packages/studyhub-spring/README.md) · [Beta 1](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/spring-v0.1.1-beta.1)
+
+可选检索扩展跟随安装它的主线客户端发版。[运行时与发行版本对照](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/package-inventory.md)
 
 ## 能做什么
 

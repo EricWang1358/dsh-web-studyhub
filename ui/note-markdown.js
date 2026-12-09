@@ -5,14 +5,15 @@ import "katex/dist/contrib/mhchem.js";
 import { safeStudyImage } from './study-media.js';
 import { installMathStyle } from './study-math-render.js';
 import { isDiagramFenceLang, renderStudyDiagramHtml } from './study-diagram-render.js';
+import { sanitizeGeneratedStudyDiagram } from './study-diagram-view.js';
 
 // Parser and math renderer are bundled locally. Maths is drawn as the formula unit draws it (ui/study-math-render.js, #996): KaTeX's HTML with its own
 // fonts, the MathML beside it for screen readers; the stylesheet goes into the document with the first note rendered.
 /** `mathRules` replace how the formula tokens (math_inline, math_inline_double, math_block, math_block_eqno) are written out. */
-export function createMarkdown(mathRules = {}, { markerCaptions = false } = {}) {
+export function createMarkdown(mathRules = {}, { markerCaptions = false, transformDiagram } = {}) {
   const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
     .use(texmath, { engine: katex, delimiters: "dollars",
-      katexOptions: { output: "htmlAndMathml", throwOnError: false } });
+      katexOptions: { output: "htmlAndMathml", trust: false, throwOnError: false } });
   Object.assign(md.renderer.rules, mathRules);
   const renderImage = md.renderer.rules.image;
   md.renderer.rules.image = (tokens, index, options, env, self) => {
@@ -27,7 +28,7 @@ export function createMarkdown(mathRules = {}, { markerCaptions = false } = {}) 
     const token = tokens[index];
     const lang = String(token.info || '').trim().split(/\s+/)[0];
     if (isDiagramFenceLang(lang)) {
-      const rendered = renderStudyDiagramHtml(token.content);
+      const rendered = renderStudyDiagramHtml(token.content, transformDiagram);
       if (rendered) return rendered;
     }
     return renderFence ? renderFence(tokens, index, options, env, self) : self.renderToken(tokens, index, options);
@@ -35,7 +36,7 @@ export function createMarkdown(mathRules = {}, { markerCaptions = false } = {}) 
   return md;
 }
 
-const renderer = createMarkdown();
+const renderer = createMarkdown({}, { transformDiagram: sanitizeGeneratedStudyDiagram });
 export const renderNoteMarkdown = (source, options = {}) => {
   installMathStyle();
   return renderer.render(String(source || ""), options);
