@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ui, uiFormat, uiIsEnglish, errorMessage } from '../i18n.js';
 import { Badge, Button, Chip, Field, Hint, Select, SettingsSection, Switch, TextInput, useToast } from '../components/index.js';
-import { EXAM_PREP_DEFAULTS, EXAM_PREP_LIMITS, checkPaperWord, resolveExamPrepSettings } from '../../lib/exam-prep-settings.js';
-import { PAPER_WORDS } from '../../lib/exam-prep-roles.js';
+import { EXAM_PREP_DEFAULTS, EXAM_PREP_LIMITS, PAPER_WORDS, checkPaperWord, resolveExamPrepSettings } from '../../lib/contracts/exam-prep-contract.js';
 
 /* 设置 › 备考补习: the switch that turns the page on (the learner's own; the host's runtime.pilot.examBlueprint also turns it on), and the learner's personal defaults for the create form.
    Each control saves at once (settings.examPrep.set); 恢复默认 forgets the saved choices (settings.examPrep.reset). The pane works with the page off. */
