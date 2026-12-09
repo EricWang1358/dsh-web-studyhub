@@ -60,8 +60,6 @@ lib/learner.js | Coach settings display the available learner preference vocabul
 lib/leech.js | Practice and Wrong Book show misses using the same leech rule as review.
 lib/limits.js | Forms use the limits enforced by the host for generated questions and other requests.
 lib/live-correction-settings.js | The Live display uses the persisted correction options and defaults.
-lib/math-scan.js | The UI renders the same formula boundaries recognized in stored text.
-lib/model-text.js | Study text renders the same sanitized presentation of model content as the backend.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
 lib/recommend-text.js | Wrong Book shows the same recommendation text interpreted by study logic.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
@@ -70,6 +68,5 @@ lib/review-integrity.js | Draft and Manage interpret the same saved review state
 lib/sections.js | Reader outlines and coverage forms use the same sections as host coverage calculations.
 lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
 lib/study-image-markdown.js | Draft previews read the saved local image markers used by the host.
-lib/study-image-policy.js | Reader image previews apply the local path policy shared with the host.
 lib/symbolic-proof.js | Science Settings loads the local symbolic calculator on demand.
 lib/usage-registry.js | Usage surfaces label the stable operation names written to usage entries.
