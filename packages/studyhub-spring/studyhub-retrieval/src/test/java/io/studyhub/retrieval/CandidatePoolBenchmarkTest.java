@@ -85,8 +85,11 @@ class CandidatePoolBenchmarkTest {
         var scope = new HybridIndex.Scope("benchmark", "candidate-v1");
         var rows = new ArrayList<String>();
         rows.add("passages,probe,group,baseLexical,baseVector,baseUnion,baseFinal,baseMs,wideLexical,wideVector,wideUnion,wideFinal,wideMs,recovered,lost,wideMissing,wideCandidateNotFinal");
+        String exportedDatabase = System.getProperty("studyhub.candidate-seed-db");
+        Path database = exportedDatabase == null ? temporary.resolve("candidate.sqlite") : Path.of(exportedDatabase);
+        if (Files.exists(database)) throw new IllegalArgumentException("Choose a new candidate database path");
         try (var encoder = MiniLmEncoder.open(Path.of(System.getProperty("studyhub.model-dir", "target/model")));
-             var index = new HybridIndex(temporary.resolve("candidate.sqlite"), encoder)) {
+             var index = new HybridIndex(database, encoder)) {
             int inserted = 0;
             for (int size : SIZES) {
                 long indexStart = System.nanoTime();
@@ -95,6 +98,10 @@ class CandidatePoolBenchmarkTest {
                     index.put(scope, passage.id(), passage.text());
                 }
                 double indexMs = elapsedMs(indexStart);
+                if (exportedDatabase != null) {
+                    System.out.printf(Locale.ROOT, "seed passages=%d revision=%d batchMs=%.2f%n", size, inserted, indexMs);
+                    continue;
+                }
                 long firstStart = System.nanoTime();
                 index.search(scope, probes.getFirst().query(), LIMIT);
                 double firstMs = elapsedMs(firstStart);
@@ -123,7 +130,7 @@ class CandidatePoolBenchmarkTest {
             }
         }
         String output = System.getProperty("studyhub.candidate-output");
-        if (output != null) {
+        if (output != null && exportedDatabase == null) {
             Path target = Path.of(output).toAbsolutePath();
             Files.createDirectories(target.getParent());
             Files.write(target, rows);
@@ -220,6 +227,12 @@ class CandidatePoolBenchmarkTest {
                 }
             }
         }
+    }
+
+    static List<String> profileQueries() throws Exception {
+        var probes = new ArrayList<Probe>();
+        readJudgedCases(new ArrayList<>(), probes);
+        return probes.stream().map(Probe::query).toList();
     }
 
     private static void addBackground(List<Passage> passages, Path archive) throws Exception {

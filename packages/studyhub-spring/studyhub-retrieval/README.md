@@ -81,6 +81,72 @@ This uses the same v1 fixture and the 10,000-passage prefix. Both sides share th
 
 The variants warm up and then take turns going first. The measured call fetches 60 lexical IDs and recall also uses its first ten. It excludes query token construction, query encoding, HNSW, fusion and result body retrieval. No model files are needed. The normal runtime keeps its current tokenizer output and search path. [Results](../README.md#中文词元对照)
 
+## Profile the 10,000-passage rebuild
+
+Issue #2519 C2 used the same frozen v1 corpus and 200 queries as the candidate-depth experiment. The export reindexed all 10,000 passages with the locally cached, checksum-verified 384-dimensional MiniLM model. The shared SQLite fixture contains one scope at revision 10,000 for that model identity. Its 10,000 float vectors occupy exactly 15,360,000 payload bytes.
+
+We ran each mode in two separate Windows 11 x64 JVMs on a Ryzen 9 7945HX with Oracle JDK 21.0.4 and two ONNX inference threads. JFR recorded process working set after each phase. The supplemental `os-peak` rows report the largest `Get-Process.PeakWorkingSet64` observed while polling each live process every 100 ms. The last poll can precede the final JFR reading. The table uses JFR. The processes share the operating-system file cache. Only the integration mode opens its own SQLite copy through the production index. The isolated graph modes use the same source order, scope, model, cosine metric and HNSW settings (`M=16`, `ef=100`, `efConstruction=160`). Each already-encoded query vector is identical across the two runs. The second pass reversed the order of the graph modes. [Raw phase readings](verification/hnsw-v1-windows-2026-12-09.csv)
+
+| Phase | Time across the two runs | RSS after phase |
+| --- | ---: | ---: |
+| JVM and JFR without retrieval resources | — | 97.1–102.6 MiB |
+| ONNX session and tokenizer open | 1.41–1.53 s | 699.3–704.1 MiB |
+| ONNX only, after 200 encodes | warm p95 5.13–5.87 ms | 715.0–715.2 MiB |
+| SQLite scan and float decode | 357–371 ms | 135.8–139.7 MiB |
+| Float HNSW build after the scan | 9.54–10.96 s | 390.5–391.4 MiB |
+| Float HNSW warm vector search | p95 0.89–0.94 ms | 423.2–423.9 MiB |
+| Int8 HNSW build after conversion | 9.55–13.00 s | 314.1–319.6 MiB |
+| Int8 HNSW warm vector search | p95 0.80–1.04 ms | 337.3–344.7 MiB |
+| Production hybrid first query after restart | 8.34–8.63 s | 860.4–865.8 MiB |
+| Production hybrid warm queries | p95 42.14–42.36 ms | 915.6–917.5 MiB |
+
+Int8 used fixed per-vector-component rounding at scale 127 and integer cosine sums. It reduced the isolated graph process's warm RSS by 79–86 MiB, including effects from allocation and garbage collection, and preserved 1,910 of the float graph's 2,000 top-ten candidate slots in both runs. We recomputed each comparison from that pass's final float and int8 output. HNSW construction uses randomized levels. Neither build time nor warm vector p95 improved consistently. The payload reduction alone is just 10.99 MiB, about 1.6% of the 672.1 MiB gap from the earlier benchmark. Moving the same float bytes off-heap redistributes that memory within the process. ONNX alone exceeded the 650 MiB goal in both runs.
+
+The earlier 12.50 s / 1,322.1 MiB reference timed a JVM that had also built the database and run paired search variants. The fresh-process numbers above retain the same fixture and production search path with a different process history. They still miss the 2 s first-query, 30 ms warm p95, and 650 MiB RSS goals. The graph-only top-ten overlap measures candidate stability. Final Recall@10 for a quantized hybrid index remains unmeasured.
+
+Keep the current production representation. The in-memory graph's build phase merits a separate persistence experiment if cold latency remains a priority. A derived graph cache needs an atomic publication tied to the committed scope, SQLite revision, model identity, and graph format. It must discard a stale, incomplete, or corrupt artifact and rebuild from SQLite on reopen. The HNSW library's Java-object serialization needs a trust and compatibility review before using on-disk graph artifacts. This experiment leaves SQLite as the source of truth and adds no new production cache or recovery path.
+
+### Reproduce on Windows with cached dependencies and model
+
+Run from `packages/studyhub-spring` with Maven 3.9.16 and `JAVA_HOME` set to JDK 21. Set `$model` to the directory holding the pinned artifacts. The seed option expects a new SQLite path. The commands reproduce the timed and JFR phases as text receipts and calculate same-pass overlap. The separate Windows process watcher used for the supplemental peak column is outside this snippet.
+
+```powershell
+$model = 'C:/path/to/the/cached/model'
+$reports = Join-Path $env:TEMP ('studyhub-hnsw-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $reports | Out-Null
+$database = Join-Path $reports 'candidate.sqlite'
+mvn -o -B -ntp -pl studyhub-retrieval '-Dtest=CandidatePoolBenchmarkTest' `
+  '-Dstudyhub.candidate-benchmark=true' "-Dstudyhub.model-dir=$model" "-Dstudyhub.candidate-seed-db=$database" test
+mvn -o -B -ntp -pl studyhub-retrieval dependency:build-classpath '-Dmdep.outputFile=target/profile-classpath.txt'
+
+Push-Location studyhub-retrieval
+$classpath = 'target/classes;target/test-classes;' + (Get-Content target/profile-classpath.txt -Raw).Trim()
+$java = Join-Path (Join-Path $env:JAVA_HOME 'bin') 'java.exe'
+foreach ($pass in 1,2) {
+  $folder = Join-Path $reports "pass-$pass"
+  New-Item -ItemType Directory -Path $folder | Out-Null
+  $integrated = Join-Path $folder 'integrated.sqlite'
+  Copy-Item -LiteralPath $database -Destination $integrated
+  $graphOrder = if ($pass -eq 1) { 'float','int8' } else { 'int8','float' }
+  foreach ($mode in (@('empty','onnx','sqlite') + $graphOrder + 'integrated')) {
+    $source = if ($mode -eq 'integrated') { $integrated } else { $database }
+    & $java --enable-preview -cp $classpath io.studyhub.retrieval.HnswRebuildProfile $mode $source $model $folder |
+      Tee-Object -FilePath (Join-Path $folder "$mode.stdout")
+    if ($LASTEXITCODE -ne 0) { throw "Profiler failed: $mode in pass $pass" }
+  }
+  $float = Get-Content (Join-Path $folder 'float-hits.tsv')
+  $int8 = Get-Content (Join-Path $folder 'int8-hits.tsv')
+  if ($float.Count -ne 200 -or $int8.Count -ne 200) { throw 'Unexpected graph output' }
+  $overlap = 0
+  for ($i = 0; $i -lt $float.Count; $i++) {
+    $baseline = $float[$i].Split([char]9)
+    $overlap += @($int8[$i].Split([char]9) | Where-Object { $baseline -ccontains $_ }).Count
+  }
+  "pass $pass vectorTop10Overlap=$overlap/2000"
+}
+Pop-Location
+```
+
 ## Implementation receipt
 
 WP-S4 reads the existing Node isolation cases in `tests/retrieval-library-isolation.test.mjs`. Documents belong to a library, course and source together. The search index is derived data. Reindexing and deletion target an exact key, and the source library remains the owner of each page. Tests exercise colliding IDs and text across both scope coordinates (C18/C20/C22/C51/C58).
