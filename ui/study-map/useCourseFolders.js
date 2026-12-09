@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { isParked } from '../CourseActive.jsx';
 import { courseMatcher, courseNamesOf } from '../PageScope.jsx';
-import { courseOrder } from '../../lib/course-tree.js';
+import { courseOrder } from '../../lib/contracts/course-scope.js';
 
 /**
  * The library catalogue grouped by course. The current course is a scope (a

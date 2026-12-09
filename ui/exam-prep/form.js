@@ -1,7 +1,7 @@
 // @ts-check
 import { displayTitle, groupSourcesByDocument, sourceItemKey } from '../../lib/contracts/materials/document-groups.js';
 import { resolveExamPrepSettings, suggestRoles } from '../../lib/contracts/exam-prep-contract.js';
-import { courseForSources, sourceMatchesCourse } from '../../lib/contracts/materials/source-course.js';
+import { courseForSources, sourceMatchesCourse } from '../../lib/contracts/course-scope.js';
 import { isoDay } from '../format.js';
 import { defaultTitleWords } from './form-words.js';
 import { ROLES } from './input-roles.js';

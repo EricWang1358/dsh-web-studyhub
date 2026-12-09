@@ -18,6 +18,7 @@ lib/contracts/book/navigation.js | Book contents, lookup and quick reference use
 lib/contracts/book/plan.js | Book plans show the shared weekly range, exam handover and the selected custom book parts.
 lib/contracts/course-method-card.js | The card requests the host stage view and falls back to the same progress, readiness and schedule for full state.
 lib/contracts/course-method-contract.js | Course methods and guided practice share stage options and grading with the host.
+lib/contracts/course-scope.js | Course pickers and scoped views share hierarchy, source membership, and source-based course selection with the host.
 lib/contracts/coverage-resume.js | Generation, Draft, Manage and the task console share coverage, continuation and saved review state.
 lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material roles, defaults, saved point lists and course sample-paper choices.
 lib/contracts/exam-run.js | Written exams and mock papers share the host count range and run clock.
@@ -32,7 +33,6 @@ lib/contracts/materials/document-file.js | Import, the source picker and documen
 lib/contracts/materials/document-groups.js | Sources and Reader share document identity, page grouping and unread visual markers.
 lib/contracts/materials/linked-card-projection.js | Reader and review share linked-card identities and mastery summaries.
 lib/contracts/materials/organization.js | Sources browses folder structures and prepares typed pin requests through this contract.
-lib/contracts/materials/source-course.js | Browser pickers resolve source course membership through this contract.
 lib/contracts/model-options.js | Settings, generation tasks and diagnostics share the model key format and display the effort levels reported by the host.
 lib/contracts/page-footnotes-contract.js | The document reader uses typed converted-footnote text slices through its own lazy contract.
 lib/contracts/question-presentation.js | Browser question kinds, cloze markers, assistance evidence and wording follow the host's definitions.
@@ -41,7 +41,6 @@ lib/contracts/store-contract.js | Practice preferences use a browser contract fo
 lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
 lib/contracts/wrong-book-read.js | Wrong Book and host recommendations share topic and deck grouping and saved retell signals.
 lib/converted-document.js | The import dialog recognizes converted document formats using the host's metadata rules.
-lib/course-tree.js | Course and deck selectors need stable paths and inherited scope matching.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
 lib/deck-format.js | The import prompt describes the deck format the host accepts.
 lib/draft-fields.js | The draft editor normalizes editable fields consistently with validation and save.

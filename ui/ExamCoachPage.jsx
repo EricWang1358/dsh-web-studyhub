@@ -6,7 +6,7 @@ import { useInjectCss } from './shared.js';
 import { useLiveEffect } from './use-async.js';
 import { modelReadiness } from './generation-status.js';
 import ModelSetupGate from './ModelSetupGate.jsx';
-import { courseScope } from '../lib/course-tree.js';
+import { courseScope } from '../lib/contracts/course-scope.js';
 import {
   Badge,
   Button,

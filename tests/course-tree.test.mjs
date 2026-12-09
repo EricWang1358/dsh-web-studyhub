@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { courseSegments, courseWithin, courseScope, courseParent, courseTree, courseRelative } from '../lib/course-tree.js';
+import * as browserScope from '../lib/contracts/course-scope.js';
+import * as materialScope from '../lib/contracts/materials/source-course.js';
+import * as materialOwner from '../lib/source-courses.js';
 
 /* Courses may contain courses (owner request): the hierarchy lives in the name, a path of segments
    separated by " / ". A slash without spaces separates only when what comes before it is a known course. */
@@ -9,6 +12,16 @@ const C07 = `${P} / 07 微服务设计：边界、通信、发现与兼容演进
 const C05 = `${P} / 05 Kubernetes：对象、运行机制与故障诊断`;
 const C01 = `${P}/01 云计算概览与参考架构`;
 const OWNER = [P, C07, C05, C01, `${P} / 10 Serverless`, `${P} / 08 Serverless与生成式AI：计算、模型与应用集成`];
+
+test('the browser and installed library share course hierarchy and source membership projections', () => {
+  assert.equal(browserScope.courseSegments, courseSegments);
+  assert.equal(browserScope.courseScope, courseScope);
+  assert.equal(browserScope.courseTree, courseTree);
+  for (const name of ['courseForSources', 'knownCourseNames', 'sourceMatchesCourse']) {
+    assert.equal(browserScope[name], materialScope[name]);
+    assert.equal(browserScope[name], materialOwner[name]);
+  }
+});
 
 test('a name is a path: spaced slashes always separate, whitespace is normalised', () => {
   assert.deepEqual(courseSegments(C07), [P, '07 微服务设计：边界、通信、发现与兼容演进']);

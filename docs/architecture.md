@@ -172,6 +172,10 @@ The document reader also uses [lib/contracts/reader-passage-contract.js](../lib/
 
 Live Class uses [lib/contracts/live-transcript.js](../lib/contracts/live-transcript.js) for excerpt selection, its bounds and the rule for displaying an already-Chinese line. The transcript contract loads with Live Class.
 
+## Browser course scope contract
+
+[lib/contracts/course-scope.js](../lib/contracts/course-scope.js) supplies course names, containment, source membership and course selection from selected materials. The existing hierarchy and material import paths forward those functions for host callers. Course preference writes keep their existing owner.
+
 ## Browser Study Board contract
 
 [lib/contracts/board.js](../lib/contracts/board.js) is the browser entry for shared board projections, task edits, timer data and link eligibility. The same pure board model and library-target check remain the source for host operations. Library identity checks still use the persisted root.

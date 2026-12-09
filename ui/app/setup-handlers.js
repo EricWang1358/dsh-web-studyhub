@@ -1,5 +1,5 @@
 import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
-import { sourceMatchesCourse } from '../../lib/contracts/materials/source-course.js';
+import { sourceMatchesCourse } from '../../lib/contracts/course-scope.js';
 import { bigDocuments } from '../../lib/contracts/materials/document-file.js';
 import { courseNamesOf } from '../PageScope.jsx';
 
