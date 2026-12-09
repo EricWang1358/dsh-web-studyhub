@@ -70,8 +70,9 @@ test('Companion sandboxes local HTML previews and downloads the imported UTF-8 b
   await page.goto(running.server.url);
   await (await revealNavRow(page, 'outline')).click();
 
+  const outline = page.locator('.outline-page');
   for (const { title, html } of fixtures) {
-    const row = page.locator('.sh-comp-bar__row').filter({ hasText: title });
+    const row = outline.locator('.sh-comp-bar__row').filter({ hasText: title });
     await row.getByRole('button', { name: '打开', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: title });
     const iframe = dialog.locator('iframe.sh-comp-viewer__frame');
@@ -131,7 +132,9 @@ test('a saved companion renders and responds to host navigation under the Deskto
   });
   await page.goto(running.server.url);
   await (await revealNavRow(page, 'outline')).click();
-  await page.locator('.sh-comp-bar__row').filter({ hasText: lesson.title }).getByRole('button', { name: '打开', exact: true }).click();
+  // The leaving home view also renders companion rows. Wait for the outline's own route.
+  const outline = page.locator('.outline-page');
+  await outline.locator('.sh-comp-bar__row').filter({ hasText: lesson.title }).getByRole('button', { name: '打开', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: lesson.title });
   const iframe = dialog.locator('iframe.sh-comp-viewer__frame');
   const frame = iframe.contentFrame();
