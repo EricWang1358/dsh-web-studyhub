@@ -89,4 +89,6 @@ The trace lock uses Windows' native realpath result when it exactly matches the 
 
 The figures use medians of the six run-level percentiles. All six paired isolated-write p95s fell. Taking the p95 across each run's per-burst latency p95s gave median values of 6.201 ms at baseline and 4.728 ms with the change. The completion-per-span row divides each batch's wall time by its span count and measures throughput. The target of less than 1 ms p95 for an isolated completed write remains open.
 
+The checked-in benchmark command also ran six alternating pairs after the browser demo compatibility fix. Median isolated completed-write p95 was 4.185 ms at baseline and 2.923 ms with the change. All six pairs improved.
+
 The real Host `generate` and `job.wait` actions used one-card jobs and fake model responses. Each revision ran six alternating pairs with six jobs in each arm. All enabled jobs recorded four spans, and disabled jobs created no telemetry directory. End-to-end p95 was 471.81 ms disabled and 382.84 ms enabled on the baseline and 276.37 and 256.28 ms with the change. Baseline and updated timings varied across runs, including the disabled control. A separate serial replay of 200 spans captured from each run gave 0.115 and 0.094 ms enqueue p95 and 9.468 and 5.475 ms full-write p95.
