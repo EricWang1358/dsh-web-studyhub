@@ -6,9 +6,9 @@ import { useModelEfforts } from './use-model-efforts.js';
 import { Badge, Disclosure, Field, Hint, InlineMessage, ProviderCard, ProviderGrid, RadioCard, RadioCardGroup, SecretKeyForm, SegmentedControl, Select, SetupRequired, SettingsSection, Switch, TextInput, Tooltip, useToast } from './components/index.js';
 import LiveLocalCard from './LiveLocalCard.jsx';
 import LiveLoopbackCard from './LiveLoopbackCard.jsx';
-import { KEY_FIELDS, providerOf, providersFor } from '../lib/audio-providers.js';
-import { REQUEST_LIMIT_MINUTES } from '../lib/audio-formats.js';
-import { TEXT_CONCURRENCY, textLimitsUnder } from '../lib/contexts/audio/text-concurrency.js';
+import {
+  KEY_FIELDS, REQUEST_LIMIT_MINUTES, TEXT_CONCURRENCY, providerOf, providersFor, textLimitsUnder,
+} from '../lib/contracts/audio-setup-contract.js';
 import { audioFocusPending, audioFocusTarget, requestAudioSettingsFocus, takeAudioSettingsFocus } from './audio-focus.js';
 import { useInjectCss } from './shared.js';
 import css from './audio-settings.css';

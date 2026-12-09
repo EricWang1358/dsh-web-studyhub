@@ -1,6 +1,6 @@
+// @ts-check
 import { displayTitle } from '../../lib/document-title.js';
-import { suggestRoles } from '../../lib/exam-prep-roles.js';
-import { resolveExamPrepSettings } from '../../lib/exam-prep-settings.js';
+import { resolveExamPrepSettings, suggestRoles } from '../../lib/contracts/exam-prep-contract.js';
 import { groupSourcesByDocument, sourceItemKey } from '../../lib/contracts/materials/document-groups.js';
 import { courseForSources, sourceMatchesCourse } from '../../lib/contracts/materials/source-course.js';
 import { isoDay } from '../format.js';
@@ -58,7 +58,11 @@ export function poolOf(items, { course = '', others = false, picked = new Set(),
 /** The course's guidance materials (the ones it marks as its exam syllabus), from the snapshot's course records. */
 export const guidanceOf = (data, course) => (course && (data?.courses || []).find(record => record?.name === course)?.guidanceSourceIds) || [];
 
-/** The suggestion for each document (by its key): lib/exam-prep-roles.js, except that another course's material is never suggested. */
+/**
+ * The suggestion for each document key. Materials from other courses receive no suggestion.
+ * @param {readonly (import('../../lib/contracts/exam-prep-contract.js').ExamPrepMaterial & {key: string, courses: readonly string[]})[]} items
+ * @param {{course?: string, known?: Iterable<string>, guidance?: readonly string[], paperWords?: readonly string[], autoRoles?: boolean}} [options]
+ */
 export function suggestionsOf(items, { course = '', known = [], guidance = [], paperWords = [], autoRoles = true } = {}) {
   const own = ownTo(course, known);
   const list = suggestRoles(items, { guidanceSourceIds: guidance, paperWords, autoRoles });

@@ -1,5 +1,5 @@
 import { ui, uiFormat, uiMessage } from "../i18n.js";
-import { NO_GEMINI_KEY, NO_HOST_MODEL, NO_TEXT_KEY } from "../../lib/contexts/audio/text-problems.js";
+import { NO_GEMINI_KEY, NO_HOST_MODEL, NO_TEXT_KEY } from "../../lib/contracts/audio-setup-contract.js";
 
 /**
  * The pre-flight result of each chosen file, in words: a long recording offers a lossless split (the learner confirms

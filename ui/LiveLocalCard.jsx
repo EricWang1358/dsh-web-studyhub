@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ui, uiFormat, uiMessage, errorMessage } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { Badge, Button, ConfirmDialog, Hint, InlineMessage, JobRow, LoadingState, Select, Tooltip, useToast } from './components/index.js';
-import { DEFAULT_LOCAL_MODEL, LOCAL_MODELS } from '../lib/live-local-models.js';
+import { DEFAULT_LOCAL_MODEL, LOCAL_MODELS } from '../lib/contracts/audio-setup-contract.js';
 import { useLiveEffect } from './use-async.js';
 import { usePolling } from './use-polling.js';
 import { StudyServicesContext, useStudy } from './study-context.jsx';

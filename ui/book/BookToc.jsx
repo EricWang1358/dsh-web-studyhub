@@ -4,7 +4,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Button, Icon, IconButton, SegmentedControl, TextInput, Tooltip } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { levelsText } from '../outline/words.js';
-import { codeOf } from '../../lib/course-book-lookup.js';
+import { codeOf } from '../../lib/contracts/book/navigation.js';
 import { searchBook, searchIndex, SEARCH_ROWS } from './book-search.js';
 import { filterWeakTocEntries } from './book-weak-lens.js';
 import { filterGapTocEntries, isGapLeafStatus, tocGapMeta } from './book-gap-lens.js';

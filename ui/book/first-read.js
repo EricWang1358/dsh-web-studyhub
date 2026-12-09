@@ -1,6 +1,6 @@
 import { courseMatcher } from '../PageScope.jsx';
 import { isVerifiableMaterialSource } from '../method-alternatives.js';
-import { BOOK_BUILD_KIND, OUTLINE_BUILD_KIND } from '../outline/model.js';
+import { BOOK_BUILD_KIND, OUTLINE_BUILD_KIND } from '../outline/running-build.js';
 import { contractOf, isRunningTask } from '../tasks/task-model.js';
 
 /** Use current, readable course materials. The example library does not open the learner's first-run path. */

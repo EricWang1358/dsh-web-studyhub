@@ -1,5 +1,4 @@
-import { termIndexes } from '../../lib/course-book-card-index.js';
-import { codeOf } from '../../lib/course-book-lookup.js';
+import { codeOf, termIndexes } from '../../lib/contracts/book/navigation.js';
 
 /* The data of the review book's 速查表 (#710 S5), made by the program from the book as the page has it (course.book.open's answer): no call, nothing stored.
    One dense page for an open-book exam: the answer templates and the signal matrix (S4), the comparisons of easily confused concepts (S3), the formulas
