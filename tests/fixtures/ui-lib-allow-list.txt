@@ -11,7 +11,6 @@ lib/board-model.js | Dashboard and study-board controls read and edit the same b
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
 lib/contexts/materials/material-practice.js | Sources filters and orders material practice using the host's review urgency rules.
-lib/contexts/materials/unread-visuals.js | The reader and Sources render unread visual markers interpreted by material coverage.
 lib/contexts/notes/note-links.js | Notes resolves the shared links and automatic titles written by the host.
 lib/contexts/system/board-study-targets.js | Board shortcut suggestions and quick practice resolve the host's saved study targets.
 lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
@@ -31,7 +30,7 @@ lib/contracts/live-transcript.js | Live Class shares transcript excerpt selectio
 lib/contracts/local-tool-progress.js | The local transcription, loopback and PDF converter cards use the stage names reported by their installers.
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
 lib/contracts/materials/document-file.js | Import, the source picker and document viewer share the host file types, limits and import rejection codes.
-lib/contracts/materials/document-groups.js | The browser shares document identities and page grouping and excludes generated lists from reader materials.
+lib/contracts/materials/document-groups.js | Sources and Reader share document identity, page grouping and unread visual markers.
 lib/contracts/materials/linked-card-projection.js | Reader and review share linked-card identities and mastery summaries.
 lib/contracts/materials/organization.js | Sources browses folder structures and prepares typed pin requests through this contract.
 lib/contracts/materials/source-course.js | Browser pickers resolve source course membership through this contract.

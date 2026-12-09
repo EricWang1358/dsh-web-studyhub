@@ -118,7 +118,7 @@ export function peekStatus(document) {
 }
 
 /** A lone figure marker of the text (the converter's [Figure], or the doc: image block it names): the text has no picture there (lib/contexts/materials/unread-visuals.js). */
-export { isFigurePlaceholder } from '../../../lib/contexts/materials/unread-visuals.js';
+export { isFigurePlaceholder } from '../../../lib/contracts/materials/document-groups.js';
 
 /**
  * The images of a drawn page that pdf.js could not decode: when it cannot (a decoder it was not given, a damaged stream) it warns, keeps `null`
