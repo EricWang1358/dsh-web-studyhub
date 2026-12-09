@@ -1,8 +1,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { Button, Field, Hint, Icon, NumberInput, SettingsSection, Tooltip, useToast } from '../components/index.js';
-import { LIMITS, previewSchedule } from '../../lib/sm2.js';
+import { LIMITS } from '../../lib/contracts/study-contract.js';
 import { syncScheduleSettings } from '../schedule-settings.js';
+import { schedulePreview, scheduleSettingsNumbers as numbers } from './schedule-preview.js';
 import { formatList } from '../format.js';
 import { useStudy } from '../study-context.jsx';
 import { ExamAlignmentSwitch } from './ExamAlignmentSwitch.jsx';
@@ -19,12 +20,10 @@ const FIELDS = [
     hint: '默认不设上限，仅影响之后作答；备考请在「课程」填考试日期，无需调小这里',
     tip: '两次复习之间最多隔几天。之后排出的间隔都不会超过它。已经排好的复习日期不会提前，要等那道题下次作答时才按新的上限排。给课程填了考试日期后，考前的安排由「考前对齐」负责，不用为考试调小它。默认 36500 天，相当于不设上限。' },
 ];
-const numbers = (settings = {}) => Object.fromEntries(FIELDS.map(({ key }) => [key, Number(settings[key])]));
 /** What the input shows: 0.9 → 90; blank stays blank. */
 const shown = (field, value) => (value === undefined || value === null || Number.isNaN(value) ? '' : Math.round(value * field.scale * 100) / 100);
 const dayList = points => formatList(points.map(point => point.day));
 const TICKS = [[1, '1 天'], [7, '1 周'], [30, '1 个月'], [90, '3 个月'], [180, '半年'], [365, '1 年'], [730, '2 年'], [1825, '5 年'], [3650, '10 年']];
-const PREVIEW_REVIEWS = 5;
 
 /** The predicted review days for "熟练" and "勉强答对" answers, drawn on a square-root time axis. */
 function SchedulePreview({ good, hard }) {
@@ -79,7 +78,7 @@ export function ScheduleSection({ root, settings = {}, saved = {}, setSettings }
   }, [root, savedKey, setSettings]);
   const dirty = FIELDS.some(({ key }) => Number(settings[key]) !== baseline[key]);
   const current = numbers(settings);
-  const good = previewSchedule(current, { grade: 4, reviews: PREVIEW_REVIEWS }), hard = good && previewSchedule(current, { grade: 3, reviews: PREVIEW_REVIEWS });
+  const { good, hard } = schedulePreview(current);
   const save = async event => {
     event.preventDefault();
     if (busy || pending.current || !dirty || !good) return;

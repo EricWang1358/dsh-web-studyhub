@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 import React from 'react';
 import { StudyService } from '../lib/service.js';
-import { defaults } from '../lib/sm2.js';
+import { defaults, previewSchedule } from '../lib/sm2.js';
 import { syncScheduleSettings } from '../ui/schedule-settings.js';
 
 const require = createRequire(import.meta.url);
@@ -49,6 +49,7 @@ function editor(overrides = {}) {
 const input = (view, key) => findAll(view.render(), node => typeof node.props?.onChange === 'function' && node.props?.min !== undefined && node.props?.max !== undefined)[keys.indexOf(key)];
 const edit = (view, key, value) => input(view, key).props.onChange({ target: { value } });
 const submit = view => view.render().props.onSubmit({ preventDefault() {} });
+const chart = view => findAll(view.render(), node => typeof node.type === 'function' && Object.hasOwn(node.props, 'good'))[0].props;
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 
 test('snapshot scheduling synchronization works while the category is closed and preserves dirty fields and siblings', () => {
@@ -104,6 +105,25 @@ test('new scheduling snapshots refresh pristine fields but preserve an edited in
   view.render({ saved: { ...defaults, maximum_interval: 500, request_retention: 0.89 } }); view.effects();
   assert.equal(input(view, 'maximum_interval').props.value, 400);
   assert.equal(input(view, 'request_retention').props.value, 89, 'the target recall shows as a percent');
+});
+
+test('the scheduling chart previews adjustments and undo restores the saved schedule without a write', () => {
+  let writes = 0;
+  const view = editor({ act: () => { writes++; } });
+  view.render(); view.effects();
+  const expected = settings => ({
+    good: previewSchedule(settings, { grade: 4, reviews: 5 }),
+    hard: previewSchedule(settings, { grade: 3, reviews: 5 }),
+  });
+  assert.deepEqual(chart(view), expected(defaults));
+  edit(view, 'maximum_interval', '2');
+  assert.deepEqual(chart(view), expected({ ...defaults, maximum_interval: 2 }));
+  edit(view, 'maximum_interval', '');
+  assert.deepEqual(chart(view), { good: null, hard: null });
+  const undo = findAll(view.render(), node => node.props?.children === '撤销未保存修改')[0];
+  undo.props.onClick();
+  assert.deepEqual(chart(view), expected(defaults));
+  assert.equal(writes, 0);
 });
 
 test('a scheduling save applies the returned baseline without overwriting later edits', async () => {

@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 104 |
+| Used by ui | 103 |
 | Used by several contexts | 77 |
-| Used by exactly one context | 132 |
+| Used by exactly one context | 133 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 109 |
 
-## Used by ui (104)
+## Used by ui (103)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -107,7 +107,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/selection-evidence.js`: 1 ui file; context generation; 1 other lib file
 - `lib/semver.js`: 2 ui files; context generation; 4 other lib files
 - `lib/shortfall.js`: 2 ui files
-- `lib/sm2.js`: 1 ui file; context study; 5 other lib files
 - `lib/source-courses.js`: 7 ui files; contexts audio, bank, courses, generation, library, materials, recording, study, system; 33 other lib files
 - `lib/source-groups.js`: 29 ui files; contexts generation, library, materials; 12 other lib files
 - `lib/source-provenance.js`: 7 ui files; contexts generation, library, materials; 6 other lib files
@@ -201,7 +200,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (132)
+## Used by exactly one context (133)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -318,6 +317,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/run-mastery.js`: context study; 3 other lib files
 - `lib/run-title.js`: context library; 1 other lib file
 - `lib/section-weights.js`: context generation; 1 other lib file
+- `lib/sm2.js`: context study; 6 other lib files
 - `lib/snapshot-time.js`: context library
 - `lib/source-archive.js`: context materials; 2 other lib files
 - `lib/stem-similarity.js`: context authoring; 3 other lib files
