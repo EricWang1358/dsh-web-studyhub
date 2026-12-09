@@ -105,6 +105,9 @@ The strict project currently checks:
 - [lib/contexts/system/preserve-unknown-keys.js](../lib/contexts/system/preserve-unknown-keys.js) for preserving settings extensions while retaining the validated fields.
 - [lib/translation-source.js](../lib/translation-source.js) for translation source fields and persisted digest matching.
 - [lib/contexts/generation/content-language.js](../lib/contexts/generation/content-language.js) for question language selection, prompt rules and learner-facing field checks.
+- [lib/contexts/generation/request-options.js](../lib/contexts/generation/request-options.js) for recognized kinds and coverage levels, question limits and coverage-plan selection shared by generation and estimates.
+- [lib/contexts/generation/generate/args.js](../lib/contexts/generation/generate/args.js) for the request checks used by generation and preview, including coverage, resumable drafts and constraints.
+- [lib/contexts/generation/generate/run-claim.js](../lib/contexts/generation/generate/run-claim.js) for claiming draft and document targets until a generation job has started.
 - [lib/contexts/generation/case-key-points.js](../lib/contexts/generation/case-key-points.js) for stored rubric point identifiers used by the case grader and answer-card prompts.
 - [lib/answer-card.js](../lib/answer-card.js) for normalized answer cards, source quote ranges, checks, and saved review state.
 - [lib/review-integrity.js](../lib/review-integrity.js) for review fingerprints and the review status of stored drafts.

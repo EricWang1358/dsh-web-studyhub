@@ -270,4 +270,25 @@ Registry defaults and validation use pause, execution and recovery vocabulary fr
 
 The runtime checks exercise definition selection, concurrent lazy resolution, scoped removal and replacement, durable workflow dispatch, cancellation and restore after interruption. All 48 eager and lazy registration cases matched the parent, including malformed definitions, asynchronous cleanup and extra metadata. In-memory mutations to the actual registry defaults, lookup, lazy publication and stored definition reject an invalid pause mode, numeric kind, unchecked loader result and incomplete registered definition. The uncached host build retains six workspace dependency waves.
 
+### Generation request checks and start claims
+
+From `6143b7ae`, strict core checks production request validation and the claims held until a generation job starts. Both `generate` and `generate.preview` validate the request through the same preparation code. The submit path holds and releases the target claim. The request policy now gets kind and coverage vocabularies, round limits and question limits from the small request-options module. The existing settings, coverage and limits exports retain their names and values. The source-dependent check for adding material to an existing draft runs in the same order through the existing materials module.
+
+| Strict root | Parent JS files / diagnostics | Candidate JS files / diagnostics |
+| --- | ---: | ---: |
+| `generate/args.js` | 36 / 906 | 4 / 0 |
+| `generate/run-claim.js` | 37 / 929 | 5 / 0 |
+| `generate/operation.js` | 394 / 14,439 | 395 / 14,350 |
+| `generate/preview.js` | 395 / 14,486 | 396 / 14,397 |
+
+The strict gate grows from 25 to 29 repository JavaScript files. The full operation and preview still need work on their assembled request and state types. The narrower request graph reaches neither coverage planning nor settings normalization.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/contexts/generation/generate/operation.js
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/contexts/generation/generate/preview.js
+
+The compiler rejects a numeric source identifier returned by the real parser with TS2322 and a numeric reservation key passed to the claim set with TS2345. In-memory execution of the parent and candidate matched 556 request, refusal and claim cases. The real service regression accepts only one concurrent continuation and releases claims when starting a job fails. The Chromium preview test verifies zero model calls before submission and uses the fake model for generation after submission. The uncached production workspace remains six dependency waves, with 1,396,298 shipped JavaScript bytes versus 1,396,424 at the parent.
+
 B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.

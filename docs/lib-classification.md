@@ -66,7 +66,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/large-documents.js`: 12 ui files; context generation; 6 other lib files
 - `lib/learner.js`: 1 ui file; context coach; 5 other lib files
 - `lib/leech.js`: 3 ui files; context study; 2 other lib files
-- `lib/limits.js`: 6 ui files; contexts generation, materials, study; 12 other lib files
+- `lib/limits.js`: 6 ui files; contexts generation, materials, study; 10 other lib files
 - `lib/live-correction-settings.js`: 1 ui file; context audio; 2 other lib files
 - `lib/live-local-install-text.js`: 1 ui file; context audio; 1 other lib file
 - `lib/live-loopback-install-text.js`: 1 ui file; context audio; 2 other lib files
@@ -243,7 +243,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-route.js`: context library; 1 other lib file
 - `lib/coverage-materials.js`: context generation; 4 other lib files
 - `lib/coverage-plan.js`: context generation; 2 other lib files
-- `lib/coverage-round.js`: context generation; 5 other lib files
+- `lib/coverage-round.js`: context generation; 3 other lib files
 - `lib/coverage-strength.js`: context generation; 6 other lib files
 - `lib/custom-apply.js`: context library
 - `lib/custom-fill.js`: context library
