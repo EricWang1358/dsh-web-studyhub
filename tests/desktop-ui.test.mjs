@@ -863,18 +863,25 @@ test('createDesktopHost enforces 4-field PLUGIN_HOST capabilities, conditional p
   const browserHost = m.createDesktopHost(async () => ({ ok: true }));
   assert.deepEqual(browserHost.capabilities, { edition: 'desktop', chat: false, agentTasks: false, landing: false });
   assert.equal('pickDirectory' in browserHost, false, 'pickDirectory omitted when Tauri invoke is absent');
+  assert.equal('openCompanionFile' in browserHost, false);
   const fallbackBoot = await m.loadBootstrapInfo();
   assert.equal(fallbackBoot.baseUrl, '');
 
   // Tauri bridge present
   globalThis.__TAURI_INTERNALS__ = {
-    invoke: async (cmd) => (cmd === 'get_bootstrap_info' ? { baseUrl: 'http://127.0.0.1:4321/', token: 'abc' } : 'D:\\Lib'),
+    invoke: async (cmd, args) => {
+      if (cmd === 'open_companion_file') return { cmd, args };
+      return cmd === 'get_bootstrap_info' ? { baseUrl: 'http://127.0.0.1:4321/', token: 'abc' } : 'D:\\Lib';
+    },
   };
   const tauriBoot = await m.loadBootstrapInfo();
   assert.deepEqual(tauriBoot, { baseUrl: 'http://127.0.0.1:4321', token: 'abc' });
   const tauriHost = m.createDesktopHost(async () => ({ ok: true }));
   assert.equal(typeof tauriHost.pickDirectory, 'function');
   assert.equal(await tauriHost.pickDirectory(), 'D:\\Lib');
+  const path = 'D:\\Lib\\伴学 #1.html';
+  assert.deepEqual(await tauriHost.openCompanionFile(path), { cmd: 'open_companion_file', args: { path, reveal: false } });
+  assert.deepEqual(await tauriHost.openCompanionFile(path, { reveal: true }), { cmd: 'open_companion_file', args: { path, reveal: true } });
 
   // External URL validation
   assert.equal(m.safeExternalUrl('https://github.com/EricWang1358'), 'https://github.com/EricWang1358');
