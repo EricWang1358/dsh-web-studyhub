@@ -242,6 +242,7 @@
     "@phosphor-icons/core": "^2.1.1",
     "@playwright/test": "^1.55.0",
     "@types/node": "22.19.21",
+    "@types/proper-lockfile": "4.1.4",
     "@uiw/react-codemirror": "^4.25.12",
     "canvas-confetti": "^1.9.4",
     "dompurify": "^3.4.17",
