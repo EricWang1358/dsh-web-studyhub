@@ -84,7 +84,6 @@ lib/live-correction-settings.js
 lib/live-local-install-text.js
 lib/live-local-models.js
 lib/live-loopback-install-text.js
-lib/marker-external.js
 lib/mastery.js
 lib/material-pins.js
 lib/material-summary.js
@@ -112,7 +111,6 @@ lib/shortfall.js
 lib/source-courses.js
 lib/source-groups.js
 lib/source-provenance.js
-lib/source-relations.js
 lib/stage-effort.js
 lib/stage-usage.js
 lib/study-image-markdown.js

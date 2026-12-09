@@ -1,4 +1,4 @@
-import { createMarkerConversionScript, MARKER_SCRIPT_FILENAME } from '../lib/marker-external.js';
+import { createMarkerConversionScript, MARKER_SCRIPT_FILENAME } from './install/marker-conversion-script.js';
 
 export function downloadMarkerScript() {
   const url = URL.createObjectURL(new Blob([createMarkerConversionScript()], { type: 'text/x-python;charset=utf-8' }));

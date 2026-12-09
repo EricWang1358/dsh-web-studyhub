@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { StudyService } from '../lib/service.js';
 import { fileNameOf } from '../lib/document-title.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
-import { materialRelations } from '../lib/source-relations.js';
+import { materialRelations } from '../ui/source-relations.js';
 import { loadUi } from './helpers/ui-module.mjs';
 
 /* #207: a material is never named by the host's attachment storage path. The name is the file name: fixed where the title is written

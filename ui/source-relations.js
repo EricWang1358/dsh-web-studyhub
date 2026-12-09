@@ -5,7 +5,7 @@
    Family = the same name once the folder, a trailing "(…)" note, the page suffix and the file extension are taken away. Within a family of two or
    more: a PDF / Word / PowerPoint is the ORIGINAL, every other kind is DERIVED from it; a family with no original file only says its members
    belong together ('same'). */
-import { displayTitle } from './document-title.js';
+import { displayTitle } from '../lib/document-title.js';
 
 const ORIGINAL_FORMATS = new Set(['pdf', 'docx', 'pptx', 'ppt', 'tex']);
 const NOTE = /\s*[（(][^()（）]*[)）]\s*$/;
