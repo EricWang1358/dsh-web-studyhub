@@ -64,6 +64,8 @@ test('Companion sandboxes local HTML previews and downloads the imported UTF-8 b
   await buildPreview({ outdir: dist });
   const running = await startLateServer({ distDir: dist, seed });
   t.after(() => running.close());
+  const downloads = await mkdtemp(join(tmpdir(), 'study-companion-export-downloads-'));
+  t.after(() => rm(downloads, { recursive: true, force: true, maxRetries: 3 }));
   const { page } = await openPage(browser, running);
   await page.route('**/*', route => new URL(route.request().url()).origin === new URL(running.server.url).origin
     ? route.continue() : route.abort());
@@ -71,7 +73,7 @@ test('Companion sandboxes local HTML previews and downloads the imported UTF-8 b
   await (await revealNavRow(page, 'outline')).click();
 
   const outline = page.locator('.outline-page');
-  for (const { title, html } of fixtures) {
+  for (const [index, { title, html }] of fixtures.entries()) {
     const row = outline.locator('.sh-comp-bar__row').filter({ hasText: title });
     await row.getByRole('button', { name: '打开', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: title });
@@ -92,7 +94,9 @@ test('Companion sandboxes local HTML previews and downloads the imported UTF-8 b
       dialog.getByRole('menuitem', { name: '导出 HTML', exact: true }).click(),
     ]);
     assert.match(download.suggestedFilename(), /\.html$/);
-    assert.deepEqual(await readFile(await download.path()), Buffer.from(html, 'utf8'));
+    const file = join(downloads, `fixture-${index}.html`);
+    await download.saveAs(file);
+    assert.deepEqual(await readFile(file), Buffer.from(html, 'utf8'));
     await dialog.getByRole('button', { name: '关闭', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
   }
