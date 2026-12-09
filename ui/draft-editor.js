@@ -1,4 +1,4 @@
-import { fillMissingDraftText, omitInapplicableNullFields } from "../lib/draft-fields.js";
+import { fillMissingDraftText, omitInapplicableNullFields } from "../lib/contracts/coverage-resume.js";
 import { ui } from "./i18n.js";
 
 export function hasUnsavedDraft({ draft, draftText, jsonMode, draftLoaded } = {}) {

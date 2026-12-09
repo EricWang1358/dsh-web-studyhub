@@ -18,7 +18,7 @@ lib/contracts/book/plan.js | Book plans show the shared weekly range, exam hando
 lib/contracts/course-method-card.js | The card requests the host stage view and falls back to the same progress, readiness and schedule for full state.
 lib/contracts/course-method-contract.js | Course methods and guided practice share stage options and grading with the host.
 lib/contracts/course-scope.js | Course pickers and scoped views share hierarchy, source membership, and source-based course selection with the host.
-lib/contracts/coverage-resume.js | Generation, Draft, Manage and the task console share coverage, continuation and saved review state.
+lib/contracts/coverage-resume.js | Generation, Draft, Manage and the task console share coverage, continuation and saved review state. Draft JSON uses the authoring field rules.
 lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material roles, defaults, saved point lists and course sample-paper choices.
 lib/contracts/exam-run.js | Written exams and mock papers share the host count range and run clock.
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
@@ -41,7 +41,6 @@ lib/contracts/study-contract.js | The schedule form uses the browser contract fo
 lib/contracts/wrong-book-read.js | Wrong Book and host recommendations share topic and deck grouping and saved retell signals.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
 lib/deck-format.js | The import prompt describes the deck format the host accepts.
-lib/draft-fields.js | The draft editor normalizes editable fields consistently with validation and save.
 lib/focus-points.js | Focus intake uses the existing topic matching and cleanup rules.
 lib/generation-path.js | The local path planner stays isolated to keep the Host workspace within six dependency waves.
 lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds the host records.
