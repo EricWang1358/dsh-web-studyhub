@@ -395,12 +395,18 @@ test('JobRegistry.registerLazy supports sync has/kinds, async resolve dedup, err
   });
   const pending = registry.resolve('race.v1', 'racy');
   await registry.removeScope('race.v1');
+  assert.equal(registry.has('race.v1', 'racy'), false);
+  const replacementScope = makeScope();
+  const replacement = { kind: 'racy', version: 2, hostExecutor: true, run: async () => ({ refs: [] }) };
+  registry.register(replacementScope, 'race.v1', replacement);
   releaseRace();
   await assert.rejects(() => pending, /Job definition unavailable: race\.v1:racy/);
-  assert.equal(registry.has('race.v1', 'racy'), false);
+  await scope2.dispose();
+  assert.equal((await registry.resolve('race.v1', 'racy')).version, 2, 'old scope cleanup cannot remove the replacement');
 
   await scope.dispose();
   assert.deepEqual(removed.sort(), ['flaky-job', 'slow-job']);
+  await replacementScope.dispose();
 });
 
 test('lazy job submit and restore load only the requested job kind and record jobsLoaded', async (t) => {
