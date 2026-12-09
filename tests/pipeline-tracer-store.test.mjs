@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFile, link, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, link, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPipelineTraceStore, readPipelineTraces, readTraceFile, sanitizeTraceSpan } from '../lib/runtime/pipeline-tracer-store.js';
@@ -60,6 +60,22 @@ test('a non-directory at the archive root refuses processing and keeps its bytes
   await assert.rejects(store.prune(), /not a library directory/);
   await assert.rejects(readPipelineTraces(root), /not a library directory/);
   assert.equal(await readFile(directory, 'utf8'), 'not telemetry data');
+});
+
+test('a linked telemetry directory cannot redirect trace reads or writes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pipeline-trace-directory-link-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const target = join(root, 'other');
+  const archive = join(target, 'traces-2026-12.jsonl');
+  const original = JSON.stringify(span) + '\n';
+  await mkdir(target);
+  await writeFile(archive, original);
+  await symlink(target, join(root, 'telemetry'), 'junction');
+  const store = createPipelineTraceStore({ root, now: () => endMs, logger: () => {} });
+  assert.equal((await store.recordSpan({ ...span, spanId: 'rejected' })).reason, 'write-failed');
+  await assert.rejects(store.prune(), /not a library directory/);
+  await assert.rejects(readPipelineTraces(root), /not a library directory/);
+  assert.equal(await readFile(archive, 'utf8'), original);
 });
 
 test('a nonregular archive is never opened for reading or passed to the append sink', async t => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, symlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -50,13 +50,44 @@ async function libraryWithCanonicalLock(t) {
 
 test('a lazy directory lock creates a missing directory and releases the lock after work', async t => {
   const { root } = await libraryWithCanonicalLock(t);
-  const directory = join(root, 'telemetry');
-  await assert.rejects(stat(directory), { code: 'ENOENT' });
-  const result = await withStoreLock(directory, async () => (await stat(directory)).isDirectory(), {
-    retry: 0, createDirectoryOnMissing: true,
-  });
-  assert.equal(result, true);
-  await assert.rejects(stat(`${directory}.lock`), { code: 'ENOENT' });
+  for (const [name, preferNativeRealpath] of [['telemetry', false], ['native-telemetry', true]]) {
+    const directory = join(root, name);
+    await assert.rejects(stat(directory), { code: 'ENOENT' });
+    const result = await withStoreLock(directory, async () => (await stat(directory)).isDirectory(), {
+      retry: 0, createDirectoryOnMissing: true, preferNativeRealpath,
+    });
+    assert.equal(result, true);
+    await assert.rejects(stat(`${directory}.lock`), { code: 'ENOENT' });
+  }
+});
+
+test('the Windows trace lock shares the original lease when locking a canonical path or its aliases', {
+  skip: process.platform !== 'win32',
+}, async t => {
+  const { root } = await libraryWithCanonicalLock(t);
+  const directory = join(root, 'Trace Data', 'Telemetry');
+  const alias = join(root, 'Trace Alias');
+  const directAlias = join(root, 'Direct Alias');
+  await mkdir(directory, { recursive: true });
+  await symlink(join(root, 'Trace Data'), alias, 'junction');
+  await symlink(directory, directAlias, 'junction');
+  const paths = [directory, join(alias, 'telemetry'), directAlias];
+  const options = { retry: 0, createDirectoryOnMissing: true, preferNativeRealpath: true };
+
+  const release = await lockfile.lock(directAlias, { realpath: true, retries: 0 });
+  try {
+    for (const path of paths) {
+      await assert.rejects(withStoreLock(path, () => assert.fail('legacy writer held the lease'), options), { code: 'ELOCKED' });
+    }
+  } finally {
+    await release();
+  }
+  for (const path of paths) {
+    await withStoreLock(path, async () => {
+      assert.equal(await lockfile.check(directory, { realpath: true }), true);
+    }, options);
+  }
+  assert.equal(await lockfile.check(directory, { realpath: true }), false);
 });
 
 test('the process exit hook removes a held lock even when the writer never reaches its finally block', async t => {
