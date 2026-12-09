@@ -73,4 +73,22 @@ Run the matrix and the existing storage and durability checks:
 
     node --test experiments/storage/storage-port.test.mjs experiments/storage/storage.test.mjs tests/store.test.mjs tests/store-projection.test.mjs tests/store-shard-integrity.test.mjs tests/crash-consistency.test.mjs tests/crash-concurrent.test.mjs tests/unified-runtime-store-contract.test.mjs tests/stored-version-checks.test.mjs
 
-The matrix covers writable JSON-compatible snapshot data in scratch libraries. Production administration, delta projections, registered custom collections and separate receipts, original files, attachments and other sidecars are outside its scope. Conversion requires the explicit scratch import. The app keeps JSON as the default. The round trip restores the current JSON schema. Compatibility with older application releases, packaged Desktop installation and full-snapshot SQLite write performance remain to be measured before adopting a product option.
+The matrix covers writable JSON-compatible snapshot data in scratch libraries. Production administration, delta projections, registered custom collections and separate receipts, original files, attachments and other sidecars are outside its scope. Conversion requires the explicit scratch import. The app keeps JSON as the default. The round trip restores the current JSON schema. Compatibility with older application releases and installed Desktop behavior remain unverified.
+
+## Full-snapshot performance
+
+Windows x64 build 10.0.26300, Node 22.22.3 and SQLite 3.51.3 ran six paired trials at each scale on 2026-12-09 UTC. Every trial started both ports from the same generated snapshot, and the order alternated. SQLite used WAL, synchronous FULL and its retained snapshot cache. JSON used the default sharded Store and its revision-checked snapshot sharing. Fresh-process timing starts inside a new child and can benefit from the OS file cache. The two-writer wall time includes both child lifetimes.
+
+The unit is milliseconds. Each cell is the median for JSON / SQLite. An update writes a deck title and a new note through the full-snapshot port. Concurrent trials update distinct decks, validate both notes and reopen the full state.
+
+| Cards | Fresh process open + read | Retained unchanged read | Single full update | First retained read after write | Two-writer wall |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 33.49 / 22.35 | 0.361 / 0.014 | 45.11 / 36.89 | 0.26 / 9.12 | 553.42 / 563.50 |
+| 5,000 | 74.32 / 67.46 | 0.284 / 0.011 | 108.38 / 217.85 | 0.26 / 43.35 | 924.63 / 1,093.71 |
+| 10,000 | 104.38 / 112.80 | 0.329 / 0.012 | 183.04 / 417.68 | 0.23 / 94.80 | 990.97 / 1,663.23 |
+
+Keep JSON as the application default and SQLite as an explicit scratch experiment. At 1,000 cards the SQLite write itself is faster, but the median of write plus next read is 46.80 ms versus 45.40 ms for JSON. At 5,000 and 10,000 cards, SQLite has slower single and concurrent updates and spends more time rebuilding a changed snapshot. Both ports apply the same update to logical state. JSON reuses unchanged shards and this SQLite implementation replaces all deck rows. The data supports no large-library opt-in threshold for this implementation.
+
+[Raw paired trials](windows-2026-12-09-full-snapshot.json) include backend order, fresh-process wall time, retained priming, post-write reopen and both writer timings.
+
+    node experiments/storage/bench.mjs --backend compare --cards 1000,5000,10000 --rounds 6 --workload full-snapshot
