@@ -5,6 +5,7 @@ import { qualityBlueprint, qualityPlan, qualityReview } from './helpers/assessme
 import { requestData } from './helpers/request-data.mjs';
 import { ARMS, compare, loadInputs } from '../evals/quality/compare.mjs';
 import { createGoClient } from '../evals/quality/go-client.mjs';
+import { assessNight } from '../evals/quality/nightly.mjs';
 import { resumeFrom } from '../evals/quality/resume.mjs';
 
 const budget = {
@@ -21,6 +22,11 @@ const goAnswer = text => ({
 });
 const reply = body => new Response(JSON.stringify(body));
 const spec = { arm: 'batch', id: 'source-1' };
+const reasoningLengthAnswer = cap => ({
+  choices: [{ message: { content: null }, finish_reason: 'length' }],
+  usage: { prompt_tokens: 2714, completion_tokens: cap, cost: 0,
+    opencode: { billing_source: 'go', list_cost: 0.00249193, allowance: 0.00149516, tokens: { reasoning: cap } } },
+});
 
 test('budget refuses a second inference before requesting Go usage or calling the provider', async () => {
   const methods = [];
@@ -257,9 +263,7 @@ test('a resumed client scores a verified length receipt with no answer and stops
   let posts = 0;
   const client = createGoClient({ ...budget, resume: { records: [], spentMicros: 0 }, fetchImpl: async (_url, init) => {
     if (!init.method) return reply(providerUsage());
-    const result = goAnswer('');
-    result.choices[0].finish_reason = 'length';
-    result.usage.completion_tokens = budget.maxOutputTokens;
+    const result = reasoningLengthAnswer(budget.maxOutputTokens);
     if (++posts > 1) delete result.usage.cost;
     return reply(result);
   } });
@@ -269,4 +273,95 @@ test('a resumed client scores a verified length receipt with no answer and stops
   await assert.rejects(client.call('system', 'another prompt', one), { code: 'go-reported-charge-unavailable' });
   assert.equal(posts, 2);
   assert.deepEqual(client.receipts().records.map(r => r.reportedCostUsd), [0, null]);
+});
+
+test('fresh smoke accounts for one receipted reasoning-only limit and measures all 20 targets', async () => {
+  const inputs = await loadInputs('smoke');
+  const planned = inputs.samples.map(sample => sample.target.id);
+  const [truncated] = planned.slice(9, 10);
+  let current;
+  const client = createGoClient({
+    ...budget, smoke: true, budgetUsd: 4.92, maxOutputTokens: 8192, requestCap: 120,
+    fetchImpl: async (_url, init) => {
+      if (!init.method) return reply(providerUsage());
+      const [system, prompt] = JSON.parse(init.body).messages.map(message => message.content);
+      const stage = stageSystem(system, prompt), data = requestData(prompt);
+      const sample = inputs.samples.find(item => item.target.id === current.id);
+      if (current.arm === 'one-pass') {
+        if (current.id === truncated) return reply(reasoningLengthAnswer(8192));
+        return reply(goAnswer(JSON.stringify({ cards: sample.target.eligible ? [{
+          ...card, section: 'S1', objective: current.id, quote: sample.source.text,
+        }] : [] })));
+      }
+      if (!sample.target.eligible) return reply(goAnswer('{"error":"insufficient evidence"}'));
+      if (stage.startsWith('Plan a source-grounded assessment')) return reply(goAnswer(JSON.stringify(qualityPlan({ ...data, kind: 'quiz' }))));
+      if (stage.startsWith('Prepare supported answers')) {
+        return reply(goAnswer(JSON.stringify(qualityBlueprint({ ...data, kind: 'quiz' }, data.assessmentPlan, { cards: [card] }))));
+      }
+      if (stage.startsWith('You author')) {
+        const { id, topic, prompt, hint, explanation, misconception } = card;
+        const { targetId } = data.assessmentPlan.targets[0];
+        return reply(goAnswer(JSON.stringify({ deck: { title: 'Study', cards: [{ id, targetId, topic, prompt, hint, explanation, misconception }] } })));
+      }
+      if (stage.startsWith('Act as a strict assessment editor')) return reply(goAnswer(JSON.stringify(qualityReview(data.candidate))));
+      assert.fail('Unexpected fake provider request.');
+    },
+  });
+  const result = await compare(inputs, { ...client, arms: ARMS, call(system, prompt, context) {
+    current = context;
+    return client.call(system, prompt, context);
+  } });
+  const usage = client.receipts();
+  assert.equal(truncated, 'computer-big-o-notation-009');
+  assert.equal(result.matchedSamples, 20);
+  assert.equal(result.stopped, null);
+  assert.equal(result.arms.batch.rows[9].outcome, 'generated');
+  for (const arm of ['one-pass', 'one-pass-hard']) {
+    const row = result.arms[arm].rows[9];
+    assert.equal(row.id, truncated);
+    assert.equal(row.outcome, 'unresolved');
+    assert.deepEqual(row.cards, []);
+    assert.deepEqual(row.calls, [{ schemaOriginalValid: false, schemaRepairedValid: false }]);
+  }
+  const onePass = usage.records.filter(item => item.arm === 'one-pass');
+  assert.deepEqual(onePass.map(item => item.id), planned);
+  const { wallMs, ...receipt } = onePass[9];
+  assert.ok(wallMs >= 0 && Number.isFinite(wallMs));
+  assert.deepEqual(receipt, { arm: 'one-pass', id: truncated, billingSource: 'go', reportedCostUsd: 0,
+    inputTokens: 2714, outputTokens: 8192, reasoningTokens: 8192, listCostUsd: 0.00249193, allowanceUsd: 0.00149516,
+    shadowUsd: 0.010906, finish: 'length' });
+  const minimumRates = { precision: 0, recall: 0, originalValidRate: 1, repairedValidRate: 0, negativeRefusalRate: 0 };
+  const night = assessNight({ minimumRates }, { ...result, planned, subset: 'smoke', status: 'measured', usage }, 0);
+  assert.equal(night.status, 'below-floor');
+  assert.deepEqual(night.results.filter(row => row.result === 'below-floor').map(row => [row.arm, row.metric, row.value, row.count]),
+    [['one-pass', 'originalValidRate', 0.95, 20], ['one-pass-hard', 'originalValidRate', 0.95, 20]]);
+});
+
+test('fresh smoke still stops on other empty, malformed, non-Go, unverified or HTTP replies', async t => {
+  const cases = [
+    ['ordinary empty reply', { ...spec, arm: 'one-pass' }, 'go-no-text', value => { value.choices[0].finish_reason = 'stop'; }],
+    ['completion below cap', { ...spec, arm: 'one-pass' }, 'go-no-text', value => { value.usage.completion_tokens--; }],
+    ['reasoning below cap', { ...spec, arm: 'one-pass' }, 'go-no-text', value => { value.usage.opencode.tokens.reasoning--; }],
+    ['missing reasoning usage', { ...spec, arm: 'one-pass' }, 'go-no-text', value => { delete value.usage.opencode.tokens; }],
+    ['missing reported cost', { ...spec, arm: 'one-pass' }, 'go-no-text', value => { delete value.usage.cost; }],
+    ['positive charge', { ...spec, arm: 'one-pass' }, 'go-reported-charge', value => { value.usage.cost = 0.001; }],
+    ['unexpected billing source', { ...spec, arm: 'one-pass' }, 'go-unexpected-billing', value => { value.usage.opencode.billing_source = 'credits'; }],
+    ['missing usage receipt', { ...spec, arm: 'one-pass' }, 'go-inference-usage-unavailable', value => { delete value.usage.opencode.allowance; }],
+    ['wrong content type', { ...spec, arm: 'one-pass' }, 'go-no-text', value => { value.choices[0].message.content = {}; }],
+    ['batch cap', spec, 'go-no-text'],
+    ['full run cap', { ...spec, arm: 'one-pass' }, 'go-no-text', null, false],
+    ['HTTP error', { ...spec, arm: 'one-pass' }, 'go-http-503', () => new Response('', { status: 503 })],
+  ];
+  for (const [name, context, code, change, smoke = true] of cases) await t.test(name, async () => {
+    let posts = 0;
+    const client = createGoClient({ ...budget, smoke, maxOutputTokens: 8192, fetchImpl: async (_url, init) => {
+      if (!init.method) return reply(providerUsage());
+      posts++;
+      const value = reasoningLengthAnswer(8192);
+      return change?.(value) ?? reply(value);
+    } });
+    await assert.rejects(client.call('system', 'prompt', context), { code });
+    await assert.rejects(client.call('system', 'repeat', context), { code });
+    assert.equal(posts, 1);
+  });
 });
