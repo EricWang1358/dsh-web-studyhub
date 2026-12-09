@@ -44,6 +44,7 @@ Jev's answers are **typed decisions**: a probability, a choice among labelled op
 | `lib/jev-usage.js`, `lib/jev-messages.js` | The token meter; the zh/en messages |
 | `lib/jev-operations.js` | Operations mounted by the system context: `jev.settings.get`, `jev.settings.set`, `jev.test`, `jev.outline.classify`, `jev.usage` |
 | `lib/contexts/library/operations.js` | The `source.organize.suggest` hook, `source.organize.jev` and `jev.levels.check` |
+| `lib/contracts/jev-contract.js` | The shared provider choices and status wording shown by the browser |
 | `ui/JevSettings.jsx`, `ui/jev-flow.js` | The settings block, the walk-through and the privacy note |
 | `ui/JevBadge.jsx`, `ui/JevOrganize.jsx`, `ui/JevLevelCheck.jsx`, `ui/jev-outline.js` | Marks on drafts and sources, the developer panel and the outline hook |
 | `ui/locales/en.jev.json` | English strings |

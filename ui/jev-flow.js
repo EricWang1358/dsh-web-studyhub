@@ -1,7 +1,6 @@
 import { ui, uiFormat } from './i18n.js';
 import { readJSON, writeJSON } from './storage.js';
-import { jevMessage } from '../lib/jev-messages.js';
-import { DEFAULT_JEV_PROVIDER, JEV_PROVIDER_IDS, jevProvider } from '../lib/jev-providers.js';
+import { DEFAULT_JEV_PROVIDER, JEV_PROVIDER_IDS, jevMessage, jevProvider } from '../lib/contracts/jev-contract.js';
 
 /* EXPERIMENTAL Jev layer: the copy and the small pure helpers the settings page and the organizer share. */
 

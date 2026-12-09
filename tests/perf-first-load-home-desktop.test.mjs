@@ -23,7 +23,9 @@ import { loadUi } from './helpers/ui-module.mjs';
 import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const SHARED_MUST_EXCLUDE = [
+  'lib/contexts/generation/paper-selection.js',
   'lib/contracts/audio-setup-contract.js',
+  'lib/contracts/local-tool-progress.js',
   'lib/contracts/book/content.js',
   'lib/contracts/book/plan.js',
   'lib/course-book-ai-anchor.js',
@@ -32,8 +34,12 @@ const SHARED_MUST_EXCLUDE = [
   'lib/course-method-gate.js',
   'lib/course-method-schedule.js',
   'lib/exam-prep-settings.js',
+  'lib/exam-timing.js',
   'lib/import-errors.js',
   'lib/job-timing.js',
+  'lib/contracts/jev-contract.js',
+  'lib/jev-messages.js',
+  'lib/jev-providers.js',
   'lib/office/index.js',
   'lib/pdf-runtime.js',
   'lib/pdf-text.js',
@@ -216,6 +222,11 @@ test('DSH Host client.workspace excludes conditional home panels, helper barrel 
   const closure = measureStaticClosure(built.metafile, built.outputFiles, 'ui/host/workspace.jsx');
   t.diagnostic(`DSH Host workspace: ${closure.chunks.size} chunks, ${closure.waves} waves, ${closure.inputs.size} modules, ${closure.metaBytes} B meta / ${closure.rawBytes} B raw / ${closure.gzBytes} B gz`);
   assertHomeDesktopGuardrails('DSH Host', closure, SHARED_MUST_EXCLUDE, HOST_BUDGET);
+  for (const entry of ['ui/LiveClass.jsx', 'ui/PdfConversion.jsx']) {
+    const { inputs } = measureStaticClosure(built.metafile, built.outputFiles, entry);
+    for (const file of ['lib/live-local-install-text.js', 'lib/live-loopback-install-text.js', 'lib/mineru-install-text.js'])
+      assert.ok(!inputs.has(file), `${entry} reads the stage names without loading installer messages from ${file}`);
+  }
   for (const entry of ['ui/book/BookEditor.jsx', 'ui/book/BookExport.jsx']) {
     const { inputs } = measureStaticClosure(built.metafile, built.outputFiles, entry);
     for (const file of ['lib/contracts/book/content.js', 'lib/course-book-ai-anchor.js', 'lib/book-flip.js'])

@@ -82,10 +82,11 @@ The Jobs batch retains these browser imports in the generated allow-list:
 | Direct import | Current reason |
 | --- | --- |
 | `lib/job-contract.js` | The task console projects pre-contract snapshots and reads live status, while quick actions normalize archived jobs. Those paths use the versioned job projection and action vocabulary. |
-| `lib/job-model.js` | Generation settings and the task panel read the model and effort choices using the host's model key and follow-settings formats. |
 | `lib/job-timing.js` | The console derives token and timing metrics from call records. |
 
 The import guard checks every browser-to-library target against the allow-list. Each tracked path has a handwritten reason. The graph generator preserves reasons, drops dead paths and refuses to approve an unlisted path on its own. The guard limits the current number of distinct runtime targets while the migration moves toward the issue’s 40-path ceiling. Reintroducing either removed implementation path fails the guard. This batch replaced two paths with one, bringing the list from 123 to 122. The migration target remains at most 40 allow-listed paths, each with a reason.
+
+Generation settings, task controls, and diagnostics use [lib/contracts/model-options.js](../lib/contracts/model-options.js) for model keys and effort choices. The original `lib/job-model.js` and `lib/model-effort.js` paths still serve host callers. The host resolves available models, makes routing decisions and supplies the effort levels the browser displays.
 
 ## Type checking, file by file
 
@@ -137,17 +138,23 @@ The checked form request builder in `ui/generate-form.js` prepares the payload f
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
 
+## Browser document contracts
+
+The [document groups contract](../lib/contracts/materials/document-groups.js) exposes title and source provenance rules for material rows, citations and readers. The [file contract](../lib/contracts/materials/document-file.js) supplies the size advice and import rejection codes used by uploads, settings and generation. The upload dialog reads the converted-document classifier when the learner opens the import flow.
+
 ## Browser failure diagnostics
 
 [lib/contracts/failure-contract.js](../lib/contracts/failure-contract.js) exposes the read-only helpers used by generation failure summaries, model action reports and copied diagnostics. Generation failure codes, model error metadata and redaction still come from their original modules. The retry loop stays behind its host entry. The legacy snapshot adapter keeps its own entry to preserve the six-wave workspace load. Task timing also retains its separate import so it loads with TaskConsole.
 
 ## Browser audio setup contract
 
-[lib/contracts/audio-setup-contract.js](../lib/contracts/audio-setup-contract.js) exposes the shared audio file rules, provider registry, text preflight messages and concurrency limits, and local Live Class model choices. Audio Settings, Import and Live Class use those values before starting a job. The original modules still own the values and the host reads them directly. Capture selection, language handling and installation stages keep their own entries.
+[lib/contracts/audio-setup-contract.js](../lib/contracts/audio-setup-contract.js) exposes the shared audio file rules, provider registry, text preflight messages and concurrency limits, and local Live Class model choices. Audio Settings, Import and Live Class use those values before starting a job. The original modules still own the values and the host reads them directly. Capture selection and language handling keep their own entries. The local transcription, loopback and PDF converter cards read their stage names through [lib/contracts/local-tool-progress.js](../lib/contracts/local-tool-progress.js), and the installers report the same names.
 
 ## Browser Exam Prep contract
 
 Exam Prep, the course outline and exam-prep settings use [lib/contracts/exam-prep-contract.js](../lib/contracts/exam-prep-contract.js) for document role suggestions and personal defaults. The role classifier still owns its typed suggestion, and the settings module still validates and preserves saved preferences. The first-load UI imports only the outline target cache and build status helpers. The outline model and exam-prep defaults stay in the deferred pages.
+
+Exam Prep reads saved point lists and evidence roles through that contract. The course rules form uses it for the sample papers a course may select. Reader practice uses the [document grouping contract](../lib/contracts/materials/document-groups.js) to exclude generated lists from readable materials. The original point-list and paper selection exports remain available to host callers.
 
 ## Browser Markdown reading contract
 

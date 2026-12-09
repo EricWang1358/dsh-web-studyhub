@@ -1,8 +1,8 @@
 /* Pure state and wording helpers for the hot-installable system-audio loopback card (ui/LiveLoopbackCard.jsx).
-   Stage names come from lib/live-loopback-install-text.js and speak through the i18n catalogue. */
+   Stage names come from lib/contracts/local-tool-progress.js and speak through the i18n catalogue. */
 
 import { ui, uiFormat, uiMessage } from './i18n.js';
-import { LIVE_LOOPBACK_STAGE_NAMES } from '../lib/live-loopback-install-text.js';
+import { LIVE_LOOPBACK_STAGE_NAMES } from '../lib/contracts/local-tool-progress.js';
 import { installArgs } from './setup-fixes.js';
 
 export { installArgs };

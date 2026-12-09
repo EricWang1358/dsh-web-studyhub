@@ -7,7 +7,7 @@ import { MasteryLine } from '../document-preview/practice/MasteryMark.jsx';
 import { cardTicked, outlineKey } from './model.js';
 import { canGenerateRow, gapHintOfNode } from './gap-lens.js';
 import { gapHintLabel } from '../evidence-hint.js';
-import { displayTitle } from '../../lib/document-title.js';
+import { displayTitle } from '../../lib/contracts/materials/document-groups.js';
 import LeafNotes from './LeafNotes.jsx';
 import { moreText, numberText, otherText, practiceLabel, reasonText, rowTitle, tierText, unfiledText } from './words.js';
 
