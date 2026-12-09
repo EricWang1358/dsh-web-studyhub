@@ -296,7 +296,7 @@ describe('Round 37: Course Merge & Active/Inactive Toggle', () => {
     }
   });
 
-  test('3) E2E UI (--ascii): CourseSettingsModal Tab 2 active toggle (a) and course merge (m -> Select -> Confirm)', async () => {
+  test('3) E2E UI (--ascii): Course Settings saves and cancels exam dates, toggles course activity, and merges courses', async () => {
     const base = await temps.make('r37-ui');
     const env = sanitizedTestEnv({ DSH_HOME: join(base, 'dsh-home') });
     process.env.DSH_HOME = env.DSH_HOME;
@@ -312,9 +312,19 @@ describe('Round 37: Course Merge & Active/Inactive Toggle', () => {
       skipAutoProbe: true,
     });
     const { c1, c2 } = await seedTwoCourses(host, base);
+    let examSaves = 0;
+    const modalHost = {
+      ...host,
+      call: (action, args) => {
+        if (action === 'course.save' && args?.exam?.date && ++examSaves === 1) {
+          return Promise.resolve({ ok: false, error: { message: 'Fixture exam save declined' } });
+        }
+        return host.call(action, args);
+      },
+    };
 
     const tty = createVirtualTty(120, 36);
-    const app = render(React.createElement(StudyHubTuiApp, { host }), {
+    const app = render(React.createElement(StudyHubTuiApp, { host: modalHost }), {
       stdout: tty.stdout,
       stdin: tty.stdin,
       stderr: tty.stderr,
@@ -349,6 +359,41 @@ describe('Round 37: Course Merge & Active/Inactive Toggle', () => {
       tty.assertAsciiPure(tab2, 'CourseSettingsModal Tab 2 ascii');
       assert.ok(tab2.includes('Algorithms Alpha'));
       assert.ok(tab2.includes('已激活'));
+
+      const dateEditor = '设置考试日期 (YYYY-MM-DD';
+      const waitForEditor = () => tty.waitFor((screen) => screen.includes(dateEditor), { label: 'exam date editor opened' });
+      const initialDate = (await host.call('course.get', { id: c1.id })).value?.exam?.date;
+      const newDate = '2027-02-28';
+      tty.send('d');
+      await waitForEditor();
+      tty.send(newDate);
+      await tty.waitFor((screen) => screen.includes(newDate), { label: 'tentative exam date entered' });
+      tty.send('\x1b');
+      await tty.waitFor((screen) => !screen.includes(dateEditor) && screen.includes('课程名称'), { label: 'exam date editing cancelled' });
+      assert.equal(examSaves, 0);
+      assert.equal((await host.call('course.get', { id: c1.id })).value?.exam?.date, initialDate);
+
+      tty.send('d');
+      await waitForEditor();
+      tty.send('2027-02-30');
+      await tty.waitFor(/2027-02-30/, { label: 'invalid calendar date entered' });
+      tty.send('\r');
+      await tty.waitFor(() => useDistTuiStore.getState().toasts.some((toast) => toast.text.includes('日期格式需为')), { label: 'invalid exam date refused' });
+      assert.equal(examSaves, 0);
+      tty.send('\x1b');
+      await tty.waitFor((screen) => !screen.includes(dateEditor) && screen.includes('课程名称'), { label: 'invalid date editing cancelled' });
+
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        tty.send('d');
+        await waitForEditor();
+        tty.send(newDate);
+        await tty.waitFor((screen) => screen.includes(newDate), { label: 'valid exam date entered' });
+        tty.send('\r');
+        await tty.waitFor((screen) => !screen.includes(dateEditor) && screen.includes('课程名称'), { label: 'exam date submission settled' });
+        assert.equal(examSaves, attempt + 1);
+        if (attempt === 0) assert.ok(useDistTuiStore.getState().toasts.some((toast) => toast.text.includes('Fixture exam save declined')));
+        assert.equal((await host.call('course.get', { id: c1.id })).value?.exam?.date, attempt === 0 ? initialDate : newDate);
+      }
 
       tty.send('a');
       const deactivatedScreen = await tty.waitFor(
