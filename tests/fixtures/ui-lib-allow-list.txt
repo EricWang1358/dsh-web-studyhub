@@ -6,7 +6,6 @@
 lib/answer-card.js | Book HTML exports answer-card vocabulary shared with host generation.
 lib/application-messages-en.js | The English client catalogue loads translated backend messages on demand.
 lib/application-messages.js | The UI translates the same error and status messages the host emits.
-lib/assist-contract.js | Assist surfaces construct requests and interpret summaries using the shared action contract.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
 lib/contexts/materials/material-practice.js | Sources filters and orders material practice using the host's review urgency rules.
@@ -36,7 +35,7 @@ lib/contracts/materials/organization.js | Sources browses folder structures and 
 lib/contracts/materials/source-course.js | Browser pickers resolve source course membership through this contract.
 lib/contracts/model-options.js | Settings, generation tasks and diagnostics share the model key format and display the effort levels reported by the host.
 lib/contracts/page-footnotes-contract.js | The document reader uses typed converted-footnote text slices through its own lazy contract.
-lib/contracts/question-presentation.js | Browser question kinds, cloze markers and answer assistance follow the host's definitions.
+lib/contracts/question-presentation.js | Browser question kinds, cloze markers, assistance evidence and wording follow the host's definitions.
 lib/contracts/reader-passage-contract.js | The document reader locates stored quotes and shares passage identity with selection jobs and bilingual rendering.
 lib/contracts/store-contract.js | Practice preferences use a browser contract for saved values and update payloads.
 lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
