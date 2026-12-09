@@ -30,13 +30,13 @@ The demo runs in your browser with sample questions, playable **Interactive Comp
 
 ## Engineering highlights
 
-- On 2026-11-18, total long-task time fell from 1,948 to 996 ms across 21 page switches. [Browser benchmark](docs/engineering-highlights.md#page-switch-benchmark)
-- Forced layout time in the same run fell from 1,270 to 340 ms. [Browser benchmark](docs/engineering-highlights.md#page-switch-benchmark)
-- The worst frame opening Sources fell from 208 to 125 ms. [Browser benchmark](docs/engineering-highlights.md#page-switch-benchmark)
-- The worst frame opening Create deck fell from 325 to 167 ms. [Browser benchmark](docs/engineering-highlights.md#page-switch-benchmark)
-- On 2026-12-09, FSRS-6 stayed within 1.1 `Math.pow` calls per card when planning 3,000 overdue cards. [Regression checks](docs/engineering-highlights.md#fast-regression-checks)
-- The fastest of three batches of 50 cached citation lookups used under 100 ms of CPU time. [Regression checks](docs/engineering-highlights.md#fast-regression-checks)
-- A newly mounted child read staged app data before the store notified subscribers. [Regression checks](docs/engineering-highlights.md#fast-regression-checks)
+- On 2026-11-18, total long-task time fell from 1,948 to 996 ms across 21 page switches. [Browser benchmark](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- Forced layout time in the same run fell from 1,270 to 340 ms. [Browser benchmark](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- The worst frame opening Sources fell from 208 to 125 ms. [Browser benchmark](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- The worst frame opening Create deck fell from 325 to 167 ms. [Browser benchmark](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- On 2026-12-09, FSRS-6 stayed within 1.1 `Math.pow` calls per card when planning 3,000 overdue cards. [Regression checks](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
+- The fastest of three batches of 50 cached citation lookups used under 100 ms of CPU time. [Regression checks](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
+- A newly mounted child read staged app data before the store notified subscribers. [Regression checks](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
 
 ## At a glance
 

@@ -30,13 +30,13 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 
 ## 工程亮点
 
-- 2026-11-18 的 21 次页面切换中，长任务总耗时从 1,948 毫秒降到 996 毫秒。[浏览器基准](docs/engineering-highlights.md#page-switch-benchmark)
-- 同一次测试的强制布局耗时从 1,270 毫秒降到 340 毫秒。[浏览器基准](docs/engineering-highlights.md#page-switch-benchmark)
-- 打开资料页的最慢一帧从 208 毫秒缩短到 125 毫秒。[浏览器基准](docs/engineering-highlights.md#page-switch-benchmark)
-- 打开组卡页的最慢一帧从 325 毫秒缩短到 167 毫秒。[浏览器基准](docs/engineering-highlights.md#page-switch-benchmark)
-- 2026-12-09，FSRS-6 为 3,000 张到期卡排程时，每张卡的 `Math.pow` 调用不超过 1.1 次。[回归检查](docs/engineering-highlights.md#fast-regression-checks)
-- 缓存后的引用定位每轮跑 50 次，三轮中最快一轮的 CPU 耗时低于 100 毫秒。[回归检查](docs/engineering-highlights.md#fast-regression-checks)
-- 新挂载的子组件在订阅者收到通知前读到了暂存的应用数据。[回归检查](docs/engineering-highlights.md#fast-regression-checks)
+- 2026-11-18 的 21 次页面切换中，长任务总耗时从 1,948 毫秒降到 996 毫秒。[浏览器基准](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- 同一次测试的强制布局耗时从 1,270 毫秒降到 340 毫秒。[浏览器基准](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- 打开资料页的最慢一帧从 208 毫秒缩短到 125 毫秒。[浏览器基准](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- 打开组卡页的最慢一帧从 325 毫秒缩短到 167 毫秒。[浏览器基准](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- 2026-12-09，FSRS-6 为 3,000 张到期卡排程时，每张卡的 `Math.pow` 调用不超过 1.1 次。[回归检查](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
+- 缓存后的引用定位每轮跑 50 次，三轮中最快一轮的 CPU 耗时低于 100 毫秒。[回归检查](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
+- 新挂载的子组件在订阅者收到通知前读到了暂存的应用数据。[回归检查](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
 
 ## 开始前先知道
 
