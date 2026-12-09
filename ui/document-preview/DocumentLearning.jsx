@@ -28,7 +28,7 @@ import { deckChoices, deckEntries } from '../deck-picker-entries.js';
 import { JOB_STATUS } from '../../lib/contracts/job-contract.js';
 import { useUndoable } from '../use-undoable.js';
 import { deleteKeptThread, restoreKeptThread } from './annotation/delete-thread.js';
-import { GENERATE_KIND_IDS } from '../../lib/card-kinds.js';
+import { GENERATE_KIND_IDS } from '../../lib/contracts/question-presentation.js';
 import { collectReaderDoubts } from './doubt-ledger.js';
 import DoubtLedger from './DoubtLedger.jsx';
 

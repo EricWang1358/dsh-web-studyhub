@@ -1,4 +1,4 @@
-import { clozeBlankIds as clozeTextBlankIds } from '../../lib/cloze-text.js';
+import { clozeBlankIds as clozeTextBlankIds } from '../../lib/contracts/question-presentation.js';
 
 /* A spoken cloze answer (#1031) goes into the same blanks as typing, split here, locally, with no model: the learner names each blank
    (「第一空 …，第二空 …」, 「第 2 个空 …」, "first blank …", "blank 2 …"). A transcript that does not name every blank exactly once fills none

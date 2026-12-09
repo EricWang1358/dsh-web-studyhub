@@ -101,6 +101,8 @@ test('host boot and workspace keep reader dependencies lazy and stay within thei
     const hits = [...inputs].filter(input => readerPackages.some(pkg => input.includes('node_modules/' + pkg + '/')));
     assert.deepEqual(hits, [], label + ' must keep PDF.js, KaTeX and CodeMirror behind dynamic imports');
   }
+  assert.ok(![...workspace.inputs].some(input => input.includes('node_modules/ts-fsrs/') || input === 'lib/sm2.js'),
+    'workspace must leave the scheduling engine behind the scheduling settings entry');
   // The December 2026 baselines are 8.3 KiB and 499.6 KiB across all static chunks.
   for (const [label, chunks, limitKiB] of [['host boot', boot.chunks, 10], ['host boot and workspace', firstLoad, 525]]) {
     let bytes = 0;

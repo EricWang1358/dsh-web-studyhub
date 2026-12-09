@@ -1,8 +1,7 @@
 /* Which passages of a document are linked to what (owner request, 2.3.2): pure, no DOM, runs under node:test.
    Input: the groups of `groupPassageLinks` (one per selected passage, all its links). Output: the passages that
    can be underlined and the ones that must be selected again. */
-import { summarizeLinked } from '../../../lib/material-summary.js';
-import { cardRef } from '../../../lib/mastery.js';
+import { cardRef, summarizeLinked } from '../../../lib/contracts/materials/linked-card-projection.js';
 
 /** What kind of look a link gets: a question card, a Q&A card saved from an answer, an annotation (kept questions and answers, 批注 mode) or (when notes carry a passage) a note. */
 export const linkKind = link => (link?.kind === 'note' ? 'note' : link?.kind === 'annotation' ? 'annotation' : link?.sourceQa ? 'qa' : 'question');

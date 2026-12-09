@@ -12,10 +12,8 @@ lib/assist-contract.js | Assist surfaces construct requests and interpret summar
 lib/board-model.js | Dashboard and study-board controls read and edit the same board shapes as the host.
 lib/book-flip.js | The book's flip mode uses the same question projection as saved review content.
 lib/book-settings.js | Book, Practice settings and outline read the same defaults and optional fields the host persists.
-lib/card-kinds.js | Practice and task UI use the shared card-kind identifiers and option rules.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
-lib/cloze-text.js | Review, voice and display views read the same stored cloze markers as grading.
 lib/contexts/audio/live-excerpt-selection.js | Live Class submits excerpts in the same selection format as its host action.
 lib/contexts/generation/book/plan-parts.js | Book export and lookup display the parts selected by the saved generation plan.
 lib/contexts/generation/paper-selection.js | Course paper rules display the selected sample source using host selection logic.
@@ -36,11 +34,13 @@ lib/contracts/job-contract.js | The UI reads job status, type and stage fields t
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
 lib/contracts/materials/document-file.js | Import, the source picker and document viewer share the host file types, limits and import rejection codes.
 lib/contracts/materials/document-groups.js | The browser uses the host document identities and page grouping through this read contract.
+lib/contracts/materials/linked-card-projection.js | Reader and review share linked-card identities and mastery summaries.
 lib/contracts/materials/organization.js | Sources browses folder structures and prepares typed pin requests through this contract.
 lib/contracts/materials/source-course.js | Browser pickers resolve source course membership through this contract.
 lib/contracts/page-footnotes-contract.js | The document reader uses typed converted-footnote text slices through its own lazy contract.
+lib/contracts/question-presentation.js | Browser question kinds, cloze markers and answer assistance follow the host's definitions.
 lib/contracts/reader-passage-contract.js | The document reader locates stored quotes and shares passage identity with selection jobs and bilingual rendering.
-lib/contracts/store-contract.js | Practice preferences use a browser contract for saved values and update payloads.
+lib/contracts/store-contract.js | Practice preference controls and saved correction phrases share the host settings contract.
 lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
 lib/converted-document.js | The import dialog recognizes converted document formats using the host's metadata rules.
 lib/course-book-ai-anchor.js | Book rendering resolves AI selection anchors made by the host against the displayed text.
@@ -62,7 +62,6 @@ lib/draft-continuation.js | The draft view interprets saved continuation request
 lib/draft-fields.js | The draft editor normalizes editable fields consistently with validation and save.
 lib/exam-point-list.js | Exam Prep and practice use the same exam-point list and reader target identities.
 lib/exam-timing.js | Written exam setup and mock paper use the exam clock rules used by the host.
-lib/fix-phrases.js | The review form edits repair phrases within the host's validation limits.
 lib/focus-points.js | Focus intake uses the existing topic matching and cleanup rules.
 lib/generation-path.js | The local path planner stays isolated to keep the Host workspace within six dependency waves.
 lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds the host records.
@@ -78,8 +77,6 @@ lib/limits.js | Forms use the limits enforced by the host for generated question
 lib/live-correction-settings.js | The Live display uses the persisted correction options and defaults.
 lib/live-local-install-text.js | The local live-transcription setup shows installation status from the matching host flow.
 lib/live-loopback-install-text.js | Live loopback setup presents the same installation messages as the host.
-lib/mastery.js | Practice and reader views interpret mastery using the schedule's shared projection.
-lib/material-summary.js | The reader previews material mastery and practice readiness using the shared projection.
 lib/math-scan.js | The UI renders the same formula boundaries recognized in stored text.
 lib/mineru-install-text.js | Conversion setup presents recovery and installation messages from the local importer.
 lib/model-effort.js | Effort controls prepare provider and effort options accepted by the host.
@@ -100,7 +97,6 @@ lib/stage-effort.js | Generation Settings presents the effort policies applied t
 lib/stage-usage.js | Generation status groups persisted usage records by their shared stage keys.
 lib/study-image-markdown.js | Draft previews read the saved local image markers used by the host.
 lib/study-image-policy.js | Reader image previews apply the local path policy shared with the host.
-lib/study-progress.js | Guided Study and practice read progress in the format the host records.
 lib/symbolic-proof.js | Science Settings loads the local symbolic calculator on demand.
 lib/token-usage.js | Task and translation views show the same counts and stage totals recorded by the ledger.
 lib/usage-registry.js | Usage surfaces label the stable operation names written to usage entries.
