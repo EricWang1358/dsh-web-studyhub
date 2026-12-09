@@ -928,7 +928,7 @@ describe('Domain Tasks & Audio: AudioView, TasksView Jobs Control/Recovery/Paral
     }
   });
 
-  test('2.2) AudioView PTY E2E (120x36 & 80x24 zh): pending badge/samples, [c] P2 ConfirmDialog, [n]/Esc cancel with 0 model calls', async () => {
+  test('2.2) AudioView PTY E2E (120x36 & 80x24 zh): corrections confirmation, no calls on cancel, and retry after failure', async (testContext) => {
     const base = await temps.make('r51-pty');
     const env = { DSH_HOME: join(base, 'dsh-home') };
     process.env.DSH_HOME = env.DSH_HOME;
@@ -986,6 +986,16 @@ describe('Domain Tasks & Audio: AudioView, TasksView Jobs Control/Recovery/Paral
       skipAutoProbe: true,
       language: 'zh',
     });
+    const reviewRequests = [];
+    const call = host.call.bind(host);
+    const failure = '存疑复核服务暂时不可用';
+    testContext.mock.method(host, 'call', async (action, args) => {
+      if (action === 'audio.corrections.review') {
+        reviewRequests.push(args.sourceId);
+        if (reviewRequests.length === 1) return { ok: false, error: { message: failure } };
+      }
+      return call(action, args);
+    });
 
     const tty = createVirtualTty(120, 36);
     let inkInstance = null;
@@ -1020,57 +1030,43 @@ describe('Domain Tasks & Audio: AudioView, TasksView Jobs Control/Recovery/Paral
       tty.assertHealthyScreen(zhWide, 120, 36, 'AudioView zh 120x36');
       assert.equal(aiCalls, 0, 'Rendering pending corrections must make 0 model calls');
 
-      // Press [c] -> P2 ConfirmDialog opens
-      tty.send('c');
-      const zhConfirm = await tty.waitFor(
-        (s) =>
-          s.includes('AI 复核转写存疑处') &&
-          s.includes('取消 (n)') &&
-          s.includes('开始复核 (y)') &&
-          s.includes('复核 2') &&
-          s.includes('处存疑项'),
-        { label: 'ConfirmDialog opened via [c] in zh 120x36' },
-      );
-      tty.assertHealthyScreen(zhConfirm, 120, 36, 'AudioView ConfirmDialog zh 120x36');
-      assert.equal(useTuiStore.getState().inputCaptured, true, 'ConfirmDialog must capture input');
-      assert.equal(aiCalls, 0, 'Opening ConfirmDialog must make 0 model calls');
+      const dialogTitle = 'AI 复核转写存疑处';
+      const openReview = () => {
+        tty.send('c');
+        return tty.waitFor((screen) => screen.includes(dialogTitle) && screen.includes('开始复核 (y)')
+          && useTuiStore.getState().inputCaptured, { label: 'AudioView review confirmation captures input' });
+      };
+      const leaveReview = (key, message) => {
+        tty.send(key);
+        return tty.waitFor((screen) => !screen.includes(dialogTitle) && screen.includes(message)
+          && !useTuiStore.getState().inputCaptured, { label: `AudioView review returns focus with ${message}` });
+      };
+      const zhConfirm = await openReview();
+      assert.match(zhConfirm, /取消 \(n\)/);
+      assert.match(zhConfirm, /复核 2/);
+      assert.match(zhConfirm, /处存疑项/);
+      tty.assertHealthyScreen(zhConfirm, 120, 36, 'AudioView review confirmation');
 
-      // Press [n] -> cancels cleanly back to AudioView with 0 model calls
-      tty.send('n');
-      const zhCancelled = await tty.waitFor(
-        (s) =>
-          !s.includes('AI 复核转写存疑处') &&
-          s.includes('2 处存疑待复核') &&
-          useTuiStore.getState().inputCaptured === false,
-        { label: 'ConfirmDialog cancelled via [n] in zh 120x36' },
-      );
-      tty.assertHealthyScreen(zhCancelled, 120, 36, 'AudioView after [n] cancel zh 120x36');
-      assert.equal(aiCalls, 0, 'Cancelling ConfirmDialog with [n] must make 0 model calls');
-
-      // Re-open with [c] and cancel via Esc -> 0 model calls
-      tty.send('c');
-      await tty.waitFor(
-        (s) => s.includes('AI 复核转写存疑处') && useTuiStore.getState().inputCaptured === true,
-        { label: 'ConfirmDialog re-opened via [c]' },
-      );
-      tty.send('\x1b');
-      await tty.waitFor(
-        (s) => !s.includes('AI 复核转写存疑处') && useTuiStore.getState().inputCaptured === false,
-        { label: 'ConfirmDialog cancelled via Esc' },
-      );
-      assert.equal(aiCalls, 0, 'Cancelling ConfirmDialog with Esc must make 0 model calls');
-
-      // Resize to 80x24 default zh and verify clean rendering
+      const pending = '2 处存疑待复核';
+      const cancelled = await leaveReview('n', pending);
+      tty.assertHealthyScreen(cancelled, 120, 36, 'AudioView after [n] cancel');
+      await openReview();
+      await leaveReview('\x1b', pending);
       tty.resize(80, 24);
-      const zhNarrow = await tty.waitFor(
-        (s) =>
-          s.includes('已完成转写稿') &&
-          s.includes('ML Lecture 04') &&
-          s.split('\n').length <= 24,
-        { label: 'AudioView zh 80x24' },
-      );
+      const zhNarrow = await tty.waitFor((screen) => screen.includes('已完成转写稿')
+        && screen.includes('ML Lecture 04') && screen.split('\n').length <= 24, { label: 'AudioView zh 80x24' });
       tty.assertHealthyScreen(zhNarrow, 80, 24, 'AudioView zh 80x24');
-      assert.equal(aiCalls, 0);
+      assert.equal(aiCalls, 0, 'opening or cancelling must never call the model');
+      assert.deepEqual(reviewRequests, [], 'opening or cancelling must never request a review');
+
+      await openReview();
+      await leaveReview('y', failure);
+      assert.deepEqual(reviewRequests, ['talk-review']);
+      assert.equal(aiCalls, 0, 'a refused review must make no model calls');
+
+      await openReview();
+      await leaveReview('y', '已启动存疑复核任务');
+      assert.deepEqual(reviewRequests, ['talk-review', 'talk-review']);
     } finally {
       safeUnmount(inkInstance);
       await tty.flush();

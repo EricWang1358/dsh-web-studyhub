@@ -3,7 +3,6 @@
     "shell/assistant-intent.ts": 1198,
     "shell/AssistantPanel.tsx": 2079,
     "shell/CommandPalette.tsx": 1092,
-    "views/audio/AudioView.tsx": 2033,
     "views/board/BoardView.tsx": 1551,
     "views/book/BookView.tsx": 1830,
     "views/dashboard/DashboardView.tsx": 1276,
