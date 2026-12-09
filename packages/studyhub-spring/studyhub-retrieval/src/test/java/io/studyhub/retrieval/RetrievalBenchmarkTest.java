@@ -118,7 +118,7 @@ class RetrievalBenchmarkTest {
         }
     }
 
-    private static long residentBytes(Path sample) throws Exception {
+    static long residentBytes(Path sample) throws Exception {
         try (var recording = new Recording()) {
             recording.enable("jdk.ResidentSetSize").with("period", "endChunk");
             recording.start();

@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.sql.*;
 import java.util.*;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiConsumer;
 
 /** SQLite owns both postings and vectors. Each cached HNSW graph contains exactly one scope. */
 public final class HybridIndex implements AutoCloseable {
@@ -210,8 +211,15 @@ public final class HybridIndex implements AutoCloseable {
     }
 
     public List<Hit> search(Scope scope, String query, int limit) throws IOException, SQLException {
+        return search(scope, query, limit, limit, null);
+    }
+
+    /** Package-private bench seam. The public runtime uses its original top-K for both lanes. */
+    List<Hit> search(Scope scope, String query, int limit, int candidateLimit,
+                     BiConsumer<Set<String>, Set<String>> observeCandidates) throws IOException, SQLException {
         Objects.requireNonNull(scope);
         if (limit < 1 || limit > 1000) throw new IllegalArgumentException("limit must be in [1,1000]");
+        if (candidateLimit < limit || candidateLimit > 6000) throw new IllegalArgumentException("candidate limit must be in [limit,6000]");
         if (query == null || query.isBlank()) return List.of();
         float[] vector = checkedVector(encoder.encode(query));
         lock.lock();
@@ -219,12 +227,13 @@ public final class HybridIndex implements AutoCloseable {
             // The graph, lexical ranking and returned text all see the same WAL snapshot.
             transaction.execute("BEGIN");
             try {
-                Map<String, Integer> lexical = lexical(scope, query, limit);
+                Map<String, Integer> lexical = lexical(scope, query, candidateLimit);
                 var graph = graph(scope);
                 Map<String, Integer> semantic = new HashMap<>();
-                for (var result : graph.findNearest(vector, limit)) {
+                for (var result : graph.findNearest(vector, candidateLimit)) {
                     semantic.put(result.item().id(), semantic.size() + 1);
                 }
+                if (observeCandidates != null) observeCandidates.accept(Set.copyOf(lexical.keySet()), Set.copyOf(semantic.keySet()));
                 Set<String> sources = new HashSet<>(lexical.keySet());
                 sources.addAll(semantic.keySet());
                 var candidates = sources.stream().map(id -> new Hit(id, "", weight(lexical.get(id)) + weight(semantic.get(id)),
