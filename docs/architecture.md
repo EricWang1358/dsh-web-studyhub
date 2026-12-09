@@ -1,6 +1,6 @@
 # StudyHub architecture
 
-This page is for developers who extend StudyHub or build on its plugin APIs. For installing and using StudyHub, see the [README](../README.md). For the design decisions and their trade-offs, see the [architecture case study](https://github.com/EricWang1358/dsh-web-studyhub/tree/main/docs/case-study).
+This page records the current architecture: the modules, boundaries, data flow, and behavior that exist in this checkout. It is for developers who extend StudyHub or build on its plugin APIs. For installing and using StudyHub, see the [README](../README.md). For individual decisions, their rejected alternatives, and the signals that would reopen them, see the [ADR index](adr/README.md). The [architecture case study](https://github.com/EricWang1358/dsh-web-studyhub/tree/main/docs/case-study) remains the broader product and architecture narrative.
 
 Since 2.0, StudyHub has been a set of separately installable capability plugins for DeepSeek Harness (DSH). All of them share one runtime.
 
