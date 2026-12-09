@@ -13,7 +13,7 @@ import { createFakeModel } from '../scripts/fake-model.mjs';
 import { buildPreview } from '../scripts/build.mjs';
 import { shimJsxRuntime } from '../scripts/host-react.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
-import { holdActions, settleAnimations } from '../scripts/qa/layout-late.mjs';
+import { holdActions, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
 
 /* #1010 in a real browser, at 1280 and 420 px, in zh and en: never opened, the home start button sends the same review.start as ever (one click); opened, the
    popover starts a 10-question 错题 round, the round holds exactly the ten wrong questions, the choice comes back the next time (per course), a chapter limits the round,
@@ -209,24 +209,33 @@ test('本轮设置: never opened it changes nothing; opened, a 10-question 错�
     if (shots) await page.screenshot({ path: join(shots, `round-setup-${lang}-${width}-open.png`) });
     await panel(page).getByRole('button', { name: '10', exact: true }).click();
     await panel(page).getByRole('button', { name: words.wrong, exact: true }).click();
-    await panel(page).locator('[data-usage="round.setup.start"]').click();
-    await page.locator('.question-card').waitFor({ timeout: 30000 });
-    assert.deepEqual(sent, [{ mode: 'path', course: 'Course', daily: true, fresh: true, size: 10, only: 'wrong' }], `${where}: the changed choice, nothing more`);
-    const wrongRun = await lastRun(server);
-    assert.equal(wrongRun.entries.length, 10, `${where}: a round of ten`);
-    assert.ok(idsOf(wrongRun).every((id) => id.startsWith('weak')), `${where}: wrong questions only`);
-    assert.match(await page.locator('.question-card .question').first().innerText(), /Question weak\d+\?/, `${where}: the page shows one of them`);
-    assert.deepEqual(await lastRounds(server, { Course: { size: 10, range: 'wrong' } }), { Course: { size: 10, range: 'wrong' } }, `${where}: the choice is kept for the course`);
-    assert.equal((await previewCall(server, 'export', {})).settings.practice.roundSize ?? 20, 20, `${where}: the default is untouched`);
+    const late = lang === 'en' ? await holdActions(page, ['snapshot']) : null;
+    try {
+      await panel(page).locator('[data-usage="round.setup.start"]').click();
+      await page.locator('.question-card').waitFor({ timeout: 30000 });
+      assert.deepEqual(sent, [{ mode: 'path', course: 'Course', daily: true, fresh: true, size: 10, only: 'wrong' }], `${where}: the changed choice, nothing more`);
+      const wrongRun = await lastRun(server);
+      assert.equal(wrongRun.entries.length, 10, `${where}: a round of ten`);
+      assert.ok(idsOf(wrongRun).every((id) => id.startsWith('weak')), `${where}: wrong questions only`);
+      assert.match(await page.locator('.question-card .question').first().innerText(), /Question weak\d+\?/, `${where}: the page shows one of them`);
+      assert.deepEqual(await lastRounds(server, { Course: { size: 10, range: 'wrong' } }), { Course: { size: 10, range: 'wrong' } }, `${where}: the choice is kept for the course`);
+      assert.equal((await previewCall(server, 'export', {})).settings.practice.roundSize ?? 20, 20, `${where}: the default is untouched`);
 
-    /* 3. The result page offers it beside its next-round button, opened on the same choice; a round of due ones from there. */
-    await chooseMore(page, words.end);
-    await page.locator('.round-end-confirm').getByRole('button', { name: words.confirm }).click();
-    await page.locator('.result-page').waitFor({ timeout: 30000 });
-    sent.length = 0;
-    await openPopover(page);
+      /* 3. The result page offers it beside its next-round button, with the course's last choice. */
+      await chooseMore(page, words.end);
+      await page.locator('.round-end-confirm').getByRole('button', { name: words.confirm }).click();
+      await page.locator('.result-page').waitFor({ timeout: 30000 });
+      sent.length = 0;
+      await openPopover(page);
+      if (late) {
+        assert.equal(late.seen('snapshot'), true);
+        assert.equal(await pressed(page, words.mixed), 'true', `${where}: opens before the saved choice reaches the browser`);
+      }
+    } finally {
+      late?.release('snapshot');
+    }
     assert.equal(await panel(page).locator('.round-setup__form').count(), 1);
-    assert.equal(await pressed(page, words.wrong), 'true', `${where}: the result page's popover opens on the course's last choice`);
+    await panel(page).getByRole('button', { name: words.wrong, exact: true, pressed: true }).waitFor({ timeout: 10000 });
     assert.equal(await panel(page).locator('input[name="round-size"]').inputValue(), '10');
     if (shots) await page.screenshot({ path: join(shots, `round-setup-${lang}-${width}-result.png`) });
     await panel(page).getByRole('button', { name: words.due, exact: true }).click();
@@ -300,6 +309,26 @@ test('本轮设置: never opened it changes nothing; opened, a 10-question 错�
     await page.keyboard.press('Enter');
     await panel(page).waitFor();
     assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.round-setup__panel')), true, `${where}: Enter opens it with focus inside`);
+
+    if (lang === 'en') await t.test('a late snapshot preserves custom text and range after an edit', async () => {
+      const editSnapshot = await holdActions(page, ['snapshot']);
+      try {
+        const size = panel(page).locator('input[name="round-size"]');
+        await size.fill('17');
+        await panel(page).getByRole('button', { name: words.fresh, exact: true }).click();
+        const makeDefault = panel(page).getByRole('button', { name: words.makeDefault });
+        await makeDefault.waitFor();
+        await previewCall(server, 'settings.practice.set', { patch: { roundSize: 17, lastRounds: { Course: { size: 30, range: 'wrong' } } } });
+        await until(() => editSnapshot.seen('snapshot'), 'a refresh after editing the open popover', { timeoutMs: 10000 });
+        editSnapshot.release('snapshot');
+        // Once the input's own value becomes the default, the fresh snapshot removes this button.
+        await makeDefault.waitFor({ state: 'detached', timeout: 10000 });
+        assert.equal(await size.inputValue(), '17');
+        assert.equal(await pressed(page, words.fresh), 'true');
+      } finally {
+        editSnapshot.release('snapshot');
+      }
+    });
     // The one refusal above (the browser logs a 400 for it) is the only console error.
     assert.equal(errors.filter((error) => /status of 400/.test(error)).length, 1, `${where}: the one refused request`);
     assert.deepEqual(errors.filter((error) => !/status of 400/.test(error)), [], `${where}: no page errors`);

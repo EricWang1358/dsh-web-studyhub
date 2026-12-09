@@ -33,14 +33,24 @@ function Form({ data, context, chapterRefs, onStart, close }) {
   const [starting, setStarting] = useState(false), [error, setError] = useState('');
   const practice = data?.settings?.practice;
   const defaults = roundDefaults(practice, context), saved = resolvePracticeSettings(practice).lastRounds?.[roundKey(context.course)];
-  const [choice, setChoice] = useState(() => roundChoice(practice, context, data));
-  const [text, setText] = useState(() => String(choice.size));
+  // The result page can open before the snapshot carrying the remembered choice arrives.
+  const [draft, setDraft] = useState(null);
+  const choice = draft?.choice ?? roundChoice(practice, context, data);
+  const text = draft?.text ?? String(choice.size);
   const chapters = chaptersOf(data, chapterRefs);
   // A size inside the bounds; the button's own default is also fine as it stands (the new-question count of 继续下一批新题 can be under the bounds).
   const sizeOk = text.trim() !== '' && Number.isInteger(Number(text)) && (isRoundSize(Number(text)) || Number(text) === defaults.size);
   const picked = sizeOk ? { ...choice, size: Number(text) } : choice;
-  const setSize = (size) => { setText(String(size)); setChoice((current) => ({ ...current, size })); };
-  const typeSize = (value) => { setText(value); const number = Number(value); if (value.trim() !== '' && (isRoundSize(number) || number === defaults.size)) setChoice((current) => ({ ...current, size: number })); };
+  const edit = (patch, nextText) => setDraft((current) => ({
+    choice: { ...(current?.choice ?? choice), ...patch },
+    text: nextText ?? current?.text ?? text,
+  }));
+  const setSize = (size) => edit({ size }, String(size));
+  const typeSize = (value) => {
+    const size = Number(value);
+    const valid = value.trim() !== '' && (isRoundSize(size) || size === defaults.size);
+    edit(valid ? { size } : {}, value);
+  };
   // Remembering is a convenience: it runs after the round has started and a failure of it is not the learner's concern.
   const remember = () => {
     const request = rememberRoundRequest(picked, context, defaults);
@@ -98,12 +108,12 @@ function Form({ data, context, chapterRefs, onStart, close }) {
       )}
     </div>
     <Field group label={ui('范围')} width="full" hint={ui(RANGE_HINTS[picked.range])}>
-      <SegmentedControl size="sm" fill label={ui('范围')} value={picked.range} onChange={(range) => setChoice((current) => ({ ...current, range }))} options={rangeOptions()} />
+      <SegmentedControl size="sm" fill label={ui('范围')} value={picked.range} onChange={(range) => edit({ range })} options={rangeOptions()} />
     </Field>
     {chapters.length > 0 && (
       <Field label={ui('只练某章')} width="full">
         <Select name="round-chapter" sticky value={picked.chapter ? JSON.stringify([picked.chapter.deckId, picked.chapter.topic]) : ''}
-          onChange={(value) => setChoice((current) => ({ ...current, chapter: chapters.find((item) => item.value === value)?.ref ?? null }))}
+          onChange={(value) => edit({ chapter: chapters.find((item) => item.value === value)?.ref ?? null })}
           options={[{ value: '', label: ui('整个范围') }, ...chapters.map((item) => ({ value: item.value, label: item.label }))]} />
       </Field>
     )}
@@ -112,7 +122,7 @@ function Form({ data, context, chapterRefs, onStart, close }) {
       <PaceMeta variant="slice" forecast={slicePace} pace={data?.paceForecast?.pace} asOf={data?.paceForecast?.asOf} />
     )}
     <div className="round-setup__actions">
-      {differs && <Button size="sm" variant="quiet" onClick={() => { const fresh = roundDefaults(practice, context); setChoice(fresh); setText(String(fresh.size)); }}>{ui('恢复默认')}</Button>}
+      {differs && <Button size="sm" variant="quiet" onClick={() => setDraft({ choice: defaults, text: String(defaults.size) })}>{ui('恢复默认')}</Button>}
       <Button iconEnd="arrow-right" type="submit" variant="primary" className="round-setup__start" busy={starting} lock={busy} disabled={!sizeOk} data-usage="round.setup.start">{ui('开始本轮')}</Button>
     </div>
     {error && <Hint tone="error" role="alert" className="round-setup__error">{error}</Hint>}
