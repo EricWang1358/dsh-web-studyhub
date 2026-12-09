@@ -1,6 +1,6 @@
 /* node scripts/qa/trace-store-perf.mjs [sampleCount]
    Measures local trace overhead on a temporary library. JSON includes each timed sample. */
-import { appendFile, mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPipelineTraceStore } from '../../lib/runtime/pipeline-tracer-store.js';
@@ -33,6 +33,23 @@ async function sampleAppend() {
   const started = performance.now();
   await appendFile(appendPath, appendLine);
   return performance.now() - started;
+}
+
+// Isolate the local write and sync costs from opening, archive validation and the shared lease.
+async function sampleOpenDescriptor(name, sync) {
+  const file = await open(join(root, name), 'a');
+  try {
+    const samples = [];
+    for (let index = 0; index <= sampleCount; index++) {
+      const started = performance.now();
+      await file.appendFile(appendLine);
+      if (sync) await file.datasync();
+      if (index > 0) samples.push({ durationMs: performance.now() - started });
+    }
+    return samples;
+  } finally {
+    await file.close();
+  }
 }
 
 async function sampleLock(path = lockRoot, options) {
@@ -85,15 +102,20 @@ try {
   await sampleAppend();
   const appendSamples = [];
   for (let index = 0; index < sampleCount; index++) appendSamples.push({ appendFileMs: await sampleAppend() });
+  const openDescriptorSamples = await sampleOpenDescriptor('open-append.jsonl', false);
+  const syncedDescriptorSamples = await sampleOpenDescriptor('open-sync.jsonl', true);
   const summary = Object.fromEntries(Object.keys(warmup).map(key => [key, percentiles(samples, key)]));
   summary.appendFileMs = percentiles(appendSamples, 'appendFileMs');
+  summary.openDescriptorAppendMs = percentiles(openDescriptorSamples, 'durationMs');
+  summary.openDescriptorAppendAndSyncMs = percentiles(syncedDescriptorSamples, 'durationMs');
   summary.lockMs = percentiles(lockSamples, 'lockMs');
   summary.traceLockMs = percentiles(traceLockSamples, 'traceLockMs');
   summary.burstAmortizedMsPerSpan = percentiles(bursts, 'amortizedMsPerSpan');
   summary.burstSpanLatencyP50Ms = percentiles(bursts, 'spanLatencyP50Ms');
   summary.burstSpanLatencyP95Ms = percentiles(bursts, 'spanLatencyP95Ms');
   console.log(JSON.stringify({ date: new Date(endMs).toISOString(), node: process.version, platform: process.platform,
-    warmup, summary, samples, bursts, lockSamples, traceLockSamples, appendSamples }, null, 2));
+    warmup, summary, samples, bursts, lockSamples, traceLockSamples, appendSamples,
+    openDescriptorSamples, syncedDescriptorSamples }, null, 2));
 } finally {
   await rm(root, { recursive: true, force: true });
 }

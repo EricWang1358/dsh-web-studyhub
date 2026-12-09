@@ -92,3 +92,28 @@ The figures use medians of the six run-level percentiles. All six paired isolate
 The checked-in benchmark command also ran six alternating pairs after the browser demo compatibility fix. Median isolated completed-write p95 was 4.185 ms at baseline and 2.923 ms with the change. All six pairs improved.
 
 The real Host `generate` and `job.wait` actions used one-card jobs and fake model responses. Each revision ran six alternating pairs with six jobs in each arm. All enabled jobs recorded four spans, and disabled jobs created no telemetry directory. End-to-end p95 was 471.81 ms disabled and 382.84 ms enabled on the baseline and 276.37 and 256.28 ms with the change. Baseline and updated timings varied across runs, including the disabled control. A separate serial replay of 200 spans captured from each run gave 0.115 and 0.094 ms enqueue p95 and 9.468 and 5.475 ms full-write p95.
+
+### Open descriptor write costs
+
+On 2026-12-10 local time, six runs of `node scripts/qa/trace-store-perf.mjs 320` on Windows x64 with Node 22.22.3 measured the archive implementation from `95aeb688` and two additional probes. Each probe opened its own scratch file once, discarded the first write as warmup, and timed 320 writes. The sync probe called `datasync()` after each append. The table reports the median of the six run-level percentiles.
+
+| Operation | p50 (ms) | p95 (ms) | Range of run p95s (ms) |
+| --- | ---: | ---: | ---: |
+| Isolated completed store write | 2.756 | 3.349 | 3.205–3.866 |
+| Dedicated trace lease alone | 1.325 | 1.645 | 1.449–1.967 |
+| Bare `appendFile` by path | 0.614 | 0.872 | 0.768–0.990 |
+| Append to an open descriptor | 0.032 | 0.075 | 0.065–0.089 |
+| Append and sync an open descriptor | 0.406 | 0.552 | 0.543–0.588 |
+
+The store write clock starts after span sanitization. The descriptor probes measure file IO in isolation. The shared monthly archive also needs lease acquisition, path and descriptor validation, and tail recovery. The lease alone exceeded 1 ms p95 in all six runs. A writer-owned durable journal is a candidate to measure next, with cross-process reads, recovery, retention, and old monthly archives covered before any change ships.
+
+### Cache-layout pilot
+
+The 2026-12-09 OpenCode Go pilot observed one planning and one review call for each layout on hy4-flash with high reasoning effort. The requests ran in layout order. The table sums provider receipt fields for the four calls.
+
+| Layout | Calls | Uncached input tokens | Output tokens | Cache-read tokens | List USD | Charged USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Instructions first | 2 | 7,122 | 168 | 0 | 0.00054575 | 0 |
+| Sources first | 2 | 10,542 | 389 | 0 | 0.00084725 | 0 |
+
+All four receipts reported zero cache-write tokens. Both cache-hit fractions were 0% using the receipt totals and the report's cache-read formula. This pilot used a small scope with different input token counts and no observed provider cache warmup state. The matched layout comparison still needs tokenized input parity and repeated, counterbalanced runs. USD per approved card requires publication receipts, which these planning and review calls never generated.
