@@ -306,12 +306,13 @@ test('source contracts: AnswerCard race guards, isolated exam clocks, debounced 
   assert.doesNotMatch(reportSrc, /onTogglePostmortem|examPostmortemBridge/, 'no opt-in switch is left in the report');
   assert.equal((reportSrc.match(/<button(?![\w-])/g) || []).length, 0);
 
-  const wbSrc = await readText('ui/WrongBook.jsx');
+  const wbSrc = await readText('ui/wrongbook/WrongBookView.jsx');
   assert.match(wbSrc, /const deckById = useMemo\(/);
   assert.match(wbSrc, /const cardByRef = useMemo\(/);
   assert.match(wbSrc, /const sourceById = useMemo\(/);
   assert.match(wbSrc, /const expandedTargets = useMemo\(/);
-  assert.match(wbSrc, /function ExpandableText\(/);
+  const rowSrc = await readText('ui/wrongbook/WrongBookRow.jsx');
+  assert.match(rowSrc, /function ExpandableText\(/);
   assert.match(wbSrc, /onToggleClinic/);
   assert.doesNotMatch(wbSrc, /data\?\.decks\.find\(\(d\) => d\.id === item\.deckId\)/);
 
