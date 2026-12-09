@@ -1,6 +1,6 @@
 import { plainReason } from '../lib/plain-reason.js';
 import { classifyEffort } from '../lib/model-effort.js';
-import { JOB_STATUS, JOB_TYPES } from '../lib/job-status.js';
+import { JOB_STATUS, JOB_TYPES } from '../lib/contracts/job-contract.js';
 import { useApp } from './app/app-context.js';
 import { PAGE_IDS, pageOf } from './pages.js';
 import { PERFORMANCE_LIMITS, sessionPerformance } from './session-performance.js';

@@ -2,9 +2,9 @@
    words in the UI language, keyed by the backend's stable stage codes, with a
    fix for failures. Raw provider/engine prose is only shown behind 技术详情. */
 import { ui, uiFormat, getUiLanguage, uiIsEnglish } from './i18n.js';
-import { stageCodeOf, stepStageCode, stageArgsOf } from '../lib/contexts/jobs/contracts.js';
 import { isActiveJob, supplementJobLabel } from './job-visibility.js';
-import { JOB_STATUS, JOB_TYPES } from '../lib/job-status.js';
+import { jobCode } from './job-stage-code.js';
+import { JOB_STATUS, JOB_TYPES, stepStageCode, stageArgsOf } from '../lib/contracts/job-contract.js';
 import { countDocuments } from '../lib/source-groups.js';
 import { GENERATION_SETTINGS_DEFAULTS, normalizeGenerationSettings, resolveGenerationRequest } from '../lib/generation-settings.js';
 import { depthOf } from '../lib/contexts/generation/presets.js';
@@ -71,7 +71,7 @@ export function modelReadiness(data) {
 /** Materials as the learner counts them: a PDF is one material, not one per page. */
 export const documentCount = countDocuments;
 
-export const jobCode = (job) => (typeof job?.stageCode === 'string' && job.stageCode) || stageCodeOf(job);
+export { jobCode };
 const draftOf = (job, drafts = []) => (job?.draftId && drafts.find((draft) => draft.id === job.draftId)) || null;
 const ownProse = (job) => job?.type === JOB_TYPES.DRAFT_PUBLISH || job?.type === JOB_TYPES.DRAFT_REPAIR;
 /* What became of a finished run's draft, once the library's decks are known (`decks` is the library's; a caller that does not pass them claims nothing). 'waiting': still in the drafts. 'published': a deck took its id, or the deck it was merged into as its next part exists (the request records mergeTargetId). 'gone': neither, e.g. it was discarded. */
@@ -149,7 +149,7 @@ export function legacyStageText(stage = '') {
 }
 
 /**
- * A `stage` line of the log in the UI language, from the words the producer recorded as data (`args`, lib/contexts/jobs/contracts.js stageArgsOf: 「并行生成 · 最多 3 批同时进行」,
+ * A `stage` line of the log in the UI language, from the arguments recorded by `stageArgsOf` (「并行生成 · 最多 3 批同时进行」,
  * 「生成前：规划考点与证据边界 · 第 2/4 组」). A record from before the args were kept is read by its prose; a stage nothing knows is the prose, translated as far as legacyStageText can.
  */
 export function stageEventText(args, text = '') {

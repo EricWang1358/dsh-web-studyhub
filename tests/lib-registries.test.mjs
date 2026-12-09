@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as jobStatus from '../lib/job-status.js';
+import * as jobContract from '../lib/contracts/job-contract.js';
+import * as browserJobVisibility from '../ui/job-visibility.js';
 import * as providers from '../lib/audio-providers.js';
 import * as formats from '../lib/audio-formats.js';
 import * as limits from '../lib/limits.js';
@@ -38,7 +40,10 @@ test('job status: what is active, what can be stopped, and the job types', async
   assert.equal(visibility.isCancellable({ status: 'cancelling' }), false, 'and the new predicate is available there too');
   assert.equal(visibility.isGenerationRun({ type: JOB_TYPES.GENERATION }), true);
   assert.equal(visibility.isDeckJob({ type: 'retrieval-index' }), false);
-  assert.match(await source('ui/job-visibility.js'), /from '\.\.\/lib\/job-status\.js'/, 'it re-exports the registry, it does not copy it');
+  for (const name of ['JOB_TYPES', 'isActiveJob', 'isCancellable', 'isDeckJob', 'isGenerationRun']) {
+    assert.equal(jobContract[name], jobStatus[name], `the Jobs facade re-exports ${name} from the registry`);
+    assert.equal(browserJobVisibility[name], jobContract[name], `the browser re-uses the contract's ${name}`);
+  }
   assert.doesNotMatch(await source('ui/job-visibility.js'), /const ACTIVE /);
   assert.deepEqual(visibility.visibleGenerationJobs([{ id: 'a', status: 'running' }, { id: 'b', status: 'complete' }]).map(job => job.id), ['a', 'b']);
 });

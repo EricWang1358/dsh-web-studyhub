@@ -41,7 +41,7 @@ import MergeSuggestions, { useMergeSuggestions } from "./study-map/MergeSuggesti
 import DeckTree from "./study-map/DeckTree.jsx";
 import NotebookDirectory from "./study-map/NotebookDirectory.jsx";
 import SelectionBar from "./study-map/SelectionBar.jsx";
-import { JOB_TYPES } from '../lib/job-status.js';
+import { JOB_TYPES } from '../lib/contracts/job-contract.js';
 import { useFirstRunLine } from "./first-run/use-first-run-line.js";
 import { AppContext } from "./app/app-context.js";
 import LazyDeskPlayStrip from "./desk-play/LazyDeskPlayStrip.jsx";

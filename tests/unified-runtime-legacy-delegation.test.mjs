@@ -22,7 +22,6 @@ const KEPT = {
   'lib/coach-daily.js#extractDailyAtomicFacts': 'pure daily recap extractor for atomic learner facts; pinned by learner-atomic-memory.test.mjs',
   'lib/coach-daily.js#learnerMemoryConsolidationAllowed': 'privacy consent gate helper for daily memory consolidation; pinned by learner-atomic-memory.test.mjs',
   'lib/contexts/audio/clip.js#localClipPoolStats': 'reads the default local ASR clip pool worker state; audio-and-desktop-p0.test.mjs pins worker spawn and drain invariants',
-  'lib/contexts/jobs/contracts.js#JOB_STAGE_CODES': 'the vocabulary of stage codes; wp4-stage-codes.test.mjs asserts it is complete',
   'lib/contexts/study/load-balance.js#dateStringOfDay': 'local calendar day formatting helper for deterministic load-balance windows; pinned by load-balance-and-siblings.test.mjs',
   'lib/contexts/study/load-balance.js#disperseReviewQueue': 'pure sibling-dispersal queue reorderer; pinned by load-balance-and-siblings.test.mjs',
   'lib/contexts/study/load-balance.js#siblingGroupKey': 'canonical sibling-group key helper; pinned by load-balance-and-siblings.test.mjs',

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ui, errorMessage, getUiLanguage } from '../i18n.js';
 import { usePolling } from '../use-polling.js';
-import { isActiveJob } from '../../lib/job-status.js';
+import { isActiveJob } from '../../lib/contracts/job-contract.js';
 
 const NOT_FOUND_RE = /not\s*found|unknown\s*job|找不到|不存在/i;
 

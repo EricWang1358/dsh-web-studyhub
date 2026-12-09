@@ -9,7 +9,7 @@ import { usePolling } from '../use-polling.js';
 import { syncScheduleSettings } from '../schedule-settings.js';
 import { GENERATION_DEFAULTS, generationFormDefaults, syncGenerationDefaults } from '../generation-status.js';
 import { isActiveJob, isCancellable } from '../job-visibility.js';
-import { JOB_TYPES } from '../../lib/job-status.js';
+import { JOB_TYPES } from '../../lib/contracts/job-contract.js';
 import { uiFormat } from '../i18n.js';
 import { attachWake, createSnapshotPoll, shouldHandleLibraryEvent } from './snapshot-poll.js';
 import { applyLiveJobs } from './live-jobs.js';

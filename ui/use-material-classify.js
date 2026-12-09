@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { errorMessage, ui } from './i18n.js';
 import { useStudy } from './study-context.jsx';
 import { AppContext } from './app/app-context.js';
-import { JOB_STATUS } from '../lib/job-status.js';
+import { JOB_STATUS } from '../lib/contracts/job-contract.js';
 import { MAX_FOLDER_NAME_CHARS, normalizeFolderName } from '../lib/contexts/materials/material-folders.js';
 
 const cleanProposalTitle = value =>

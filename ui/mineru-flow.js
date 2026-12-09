@@ -2,7 +2,7 @@
 
 import { uploadInChunks } from './upload.js';
 import { formatBytes } from './format.js';
-import { JOB_TYPES } from '../lib/job-status.js';
+import { JOB_TYPES } from '../lib/contracts/job-contract.js';
 
 const MB = 1024 * 1024;
 

@@ -1,7 +1,7 @@
 import { createElement, Fragment, lazy } from 'react';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { bigDocuments } from '../lib/large-documents.js';
-import { JOB_TYPES } from '../lib/job-status.js';
+import { JOB_TYPES } from '../lib/contracts/job-contract.js';
 
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'common', title: '常用' },

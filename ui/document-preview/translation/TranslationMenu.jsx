@@ -4,7 +4,7 @@ import { Button, Dialog, HelpTip, Icon, InlineMessage, Popover, ProgressBar, Seg
 import { TokenEstimateView } from '../../TokenUsage.jsx';
 import { expectedText, rangeTok } from '../../token-usage.js';
 import { totalTokens } from '../../../lib/token-usage.js';
-import { isCancellable, JOB_STATUS } from '../../../lib/job-status.js';
+import { isCancellable, JOB_STATUS } from '../../../lib/contracts/job-contract.js';
 import { DISPLAY_MODES, jobActive, jobClock } from './model.js';
 import ReaderModelGate from '../ReaderModelGate.jsx';
 

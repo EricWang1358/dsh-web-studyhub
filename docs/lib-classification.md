@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 107 |
-| Used by several contexts | 74 |
+| Used by ui | 106 |
+| Used by several contexts | 75 |
 | Used by exactly one context | 131 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 110 |
 
-## Used by ui (107)
+## Used by ui (106)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -75,7 +75,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/jev-providers.js`: 1 ui file; 3 other lib files
 - `lib/job-contract.js`: 4 ui files; contexts audio, generation, jobs; 3 other lib files
 - `lib/job-model.js`: 3 ui files; contexts generation, materials; 4 other lib files
-- `lib/job-status.js`: 32 ui files; contexts audio, jobs, library; 5 other lib files
 - `lib/job-timing.js`: 1 ui file
 - `lib/large-documents.js`: 12 ui files; context generation; 6 other lib files
 - `lib/learner.js`: 1 ui file; context coach; 5 other lib files
@@ -124,7 +123,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 14 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (74)
+## Used by several contexts (75)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 39 other lib files
@@ -170,6 +169,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/job-cleanup.js`: contexts audio, jobs
 - `lib/job-control.js`: contexts audio, generation; 2 other lib files
 - `lib/job-parallel.js`: contexts generation, jobs; 1 other lib file
+- `lib/job-status.js`: contexts audio, jobs, library; 6 other lib files
 - `lib/job-structure.js`: contexts jobs, library
 - `lib/json-import.js`: contexts bank, recording; 3 other lib files
 - `lib/learner-facts.js`: contexts coach, library; 2 other lib files

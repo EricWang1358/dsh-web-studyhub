@@ -5,7 +5,7 @@ import { courseMatcher } from '../PageScope.jsx';
 import { hasOwnDeck, isFreshDraft, resolveHomePrimary, sampleIdsOf } from './home-plan.js';
 import { groupSourcesByDocument, sourceItemKey } from '../../lib/source-groups.js';
 import { nearestUpcomingExam } from '../exam-soon.js';
-import { isActiveJob, isDeckJob } from '../../lib/job-status.js';
+import { isActiveJob, isDeckJob } from '../../lib/contracts/job-contract.js';
 
 /* The home's one 「下一步」 card (3.7 guidance, step 3): what the learner should do NOW, worked out from the library snapshot alone (no model call, no
    daily.plan.get: everything here is already in `data`). Pure; ui/study-map/TodayCard.jsx draws it and ui/study-map/next-card-view.js says it in words.

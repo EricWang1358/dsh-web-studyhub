@@ -1,6 +1,6 @@
 import { ui, uiFormat } from '../i18n.js';
 import { joinMeta } from '../format.js';
-import { JOB_STATUS } from '../../lib/job-status.js';
+import { JOB_STATUS } from '../../lib/contracts/job-contract.js';
 import { filterItems } from '../components/index.js';
 import { roundOfText, runPathText, needGotText, reasonWord } from '../coverage/copy.js';
 
