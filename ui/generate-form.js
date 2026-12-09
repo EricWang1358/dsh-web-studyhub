@@ -13,7 +13,7 @@ import { countOf, levelLabel } from './coverage/copy.js';
 import { META_DOT, joinMeta } from './format.js';
 import { kinds as kindNames } from './shared.js';
 import { BASIC_KINDS, GENERATION_LEARNER_LEVELS, kindsOfLegacyKind, legacyKindOf, requestKinds, splitCount } from '../lib/generation-settings.js';
-import { isGenerationRun } from '../lib/job-status.js';
+import { isGenerationRun } from '../lib/contracts/job-contract.js';
 import { DEPTHS, performanceOfDepth } from '../lib/contexts/generation/presets.js';
 
 export const COUNT_MIN = 1;

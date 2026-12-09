@@ -42,7 +42,7 @@ import { chapterLabel, documentNotes, documentSearchText, inScope, relationNote,
 import { materialRelations } from '../lib/source-relations.js';
 import { compareMaterialReview, pickPracticeRefs, reviewUrgencyOf } from '../lib/contexts/materials/material-practice.js';
 import { dropRequest, pinnedKeys, splitPinned, stepRequest } from '../lib/material-pins.js';
-import { JOB_STATUS } from '../lib/job-status.js';
+import { JOB_STATUS } from '../lib/contracts/job-contract.js';
 import { MasteryLine, useMasteryOwner } from './document-preview/practice/MasteryMark.jsx';
 import { CoverageChip } from './coverage/Coverage.jsx';
 import DocumentTopUp, { offersDocumentTopUp } from './coverage/DocumentTopUp.jsx';

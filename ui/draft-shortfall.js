@@ -9,7 +9,7 @@
    Pure; the components are ui/DraftShortfall.jsx. */
 import { ui, uiFormat } from './i18n.js';
 import { isActiveJob } from './job-visibility.js';
-import { JOB_STATUS } from '../lib/job-status.js';
+import { JOB_STATUS } from '../lib/contracts/job-contract.js';
 import { jobRunLine } from './coverage/run-job.js';
 
 export { draftWork } from './draft-work.js';

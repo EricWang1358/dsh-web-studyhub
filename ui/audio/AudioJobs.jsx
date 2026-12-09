@@ -6,7 +6,7 @@ import { contractOf } from "../tasks/task-model.js";
 import { followUpLink } from "../job-follow-up.js";
 export { parallelNote, reuseNote } from "./audio-notes.js";
 export { reasoningNote } from "../EffortSelect.jsx";
-import { isActiveJob, isAudioJob } from "../../lib/job-status.js";
+import { isActiveJob, isAudioJob } from "../../lib/contracts/job-contract.js";
 import { useStudy } from "../study-context.jsx";
 
 /* The background audio imports on the pages that start them (the add-source form, the sources page, the reader): each one is the compact job card, and

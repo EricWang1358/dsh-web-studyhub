@@ -1,6 +1,6 @@
 // @ts-check
 import { jobContract, isLiveStatus, STATUS } from '../../lib/job-contract.js';
-import { AUDIO_JOB_TYPES } from '../../lib/job-status.js';
+import { AUDIO_JOB_TYPES } from '../../lib/contracts/job-contract.js';
 
 export { isLiveStatus };
 

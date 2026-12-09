@@ -14,6 +14,8 @@ This checkpoint links the engineering work tracked in [#2515](https://github.com
 
 The #2506 smoke used the approved OpenCode Go subscription, with Extra Usage disabled and a US$0 incremental budget. All 91 requests returned charge receipts totaling US$0. The three arms used the same 20 public excerpt targets. The one-pass arms shared the same replies.
 
+Later on 2026-12-09, the owner approved #2516 Stage 2 migration in batches by business boundary, starting with [Jobs status and stages](architecture.md#browser-jobs-contract).
+
 ## Phase 2
 
 | Work | Evidence | Remaining acceptance |

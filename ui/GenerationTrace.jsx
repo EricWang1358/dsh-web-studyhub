@@ -7,7 +7,7 @@ import { JobUsage } from "./TokenUsage.jsx";
 import { compactCacheSummary } from "./token-usage.js";
 import { formatExactTokens, totalTokens } from "../lib/token-usage.js";
 import { retrievalSummary } from "./large-document-advice.js";
-import { isActiveJob } from "../lib/job-status.js";
+import { isActiveJob } from "../lib/contracts/job-contract.js";
 import { joinMeta } from './format.js';
 import { reasoningNote } from "./EffortSelect.jsx";
 

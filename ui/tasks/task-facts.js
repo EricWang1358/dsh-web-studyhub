@@ -7,7 +7,7 @@ import { forecastTime } from '../coverage/copy.js';
 import { parallelNote, reuseNote } from '../audio/audio-notes.js';
 import { audioCallKinds } from './call-labels.js';
 import { contractOf, isRunningTask, taskKindOf } from './task-model.js';
-import { JOB_STATUS } from '../../lib/job-status.js';
+import { JOB_STATUS } from '../../lib/contracts/job-contract.js';
 
 /* The four facts beside a task's progress and the stage segments of its bar, read from the job's contract. */
 
