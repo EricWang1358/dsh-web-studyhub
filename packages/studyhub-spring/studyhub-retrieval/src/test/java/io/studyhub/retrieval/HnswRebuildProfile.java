@@ -4,14 +4,21 @@ import com.github.jelmerk.hnswlib.core.DistanceFunction;
 import com.github.jelmerk.hnswlib.core.DistanceFunctions;
 import com.github.jelmerk.hnswlib.core.Item;
 import com.github.jelmerk.hnswlib.core.hnsw.HnswIndex;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -22,7 +29,10 @@ public final class HnswRebuildProfile {
     private static final int SIZE = 10_000;
     private static final int DIMENSIONS = 384;
     private static final int LIMIT = 10;
+    private static final int M = 16, EF = 100, EF_CONSTRUCTION = 160;
     private static final String LIBRARY = "benchmark", COURSE = "candidate-v1";
+    private static final String RESTART_FILE = "trusted-float-graph.bin";
+    private static final int MAX_RESTART_BYTES = 32 * 1024 * 1024;
 
     private record Vector<V>(String id, V vector) implements Item<String, V> {
         @Override public int dimensions() { return DIMENSIONS; }
@@ -41,7 +51,9 @@ public final class HnswRebuildProfile {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 4) throw new IllegalArgumentException("Usage: MODE DB MODEL_DIR REPORT_DIR");
+        if (args.length < 4 || args.length != ("graph-reload".equals(args[0]) ? 5 : 4)) {
+            throw new IllegalArgumentException("Usage: MODE DB MODEL_DIR REPORT_DIR [TRUSTED_SAVE_SHA256]");
+        }
         var database = Path.of(args[1]);
         var model = Path.of(args[2]);
         var output = Path.of(args[3]);
@@ -55,6 +67,8 @@ public final class HnswRebuildProfile {
             case "sqlite" -> profile.sampleSql(database);
             case "float" -> profile.graph(database, Function.identity(), DistanceFunctions.FLOAT_COSINE_DISTANCE, "float");
             case "int8" -> profile.graph(database, HnswRebuildProfile::quantize, HnswRebuildProfile::byteCosine, "int8");
+            case "graph-save" -> profile.profileRestart(database, null);
+            case "graph-reload" -> profile.profileRestart(database, args[4]);
             case "integrated" -> profile.integrated(database, model);
             default -> throw new IllegalArgumentException("Unknown mode " + args[0]);
         }
@@ -102,15 +116,9 @@ public final class HnswRebuildProfile {
 
     private <V> List<Vector<V>> readVectors(Path file, Function<float[], V> convert) throws Exception {
         var vectors = new ArrayList<Vector<V>>(SIZE);
-        try (var db = DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath().toUri() + "?mode=ro")) {
+        try (var db = openReadOnly(file)) {
             db.setAutoCommit(false);
-            try (var revision = db.prepareStatement("SELECT value FROM revisions WHERE library=? AND course=?")) {
-                revision.setString(1, LIBRARY);
-                revision.setString(2, COURSE);
-                try (var rows = revision.executeQuery()) {
-                    if (!rows.next() || rows.getLong(1) != SIZE) throw new IllegalStateException("Unexpected fixture revision");
-                }
-            }
+            requireFixtureRevision(db);
             try (var query = db.prepareStatement("""
                     SELECT source, vector FROM pages WHERE library=? AND course=? AND model=? ORDER BY source
                     """)) {
@@ -132,6 +140,20 @@ public final class HnswRebuildProfile {
         return vectors;
     }
 
+    private static Connection openReadOnly(Path file) throws Exception {
+        return DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath().toUri() + "?mode=ro");
+    }
+
+    private static void requireFixtureRevision(Connection db) throws Exception {
+        try (var revision = db.prepareStatement("SELECT value FROM revisions WHERE library=? AND course=?")) {
+            revision.setString(1, LIBRARY);
+            revision.setString(2, COURSE);
+            try (var rows = revision.executeQuery()) {
+                if (!rows.next() || rows.getLong(1) != SIZE) throw new IllegalStateException("Unexpected fixture revision");
+            }
+        }
+    }
+
     private void sampleSql(Path database) throws Exception {
         long start = System.nanoTime();
         var vectors = readVectors(database, Function.identity());
@@ -145,13 +167,16 @@ public final class HnswRebuildProfile {
         var vectors = readVectors(database, convert);
         sample("sqlite-read-convert", elapsed(start));
         start = System.nanoTime();
-        HnswIndex<String, V, Vector<V>, Float> graph = HnswIndex.newBuilder(DIMENSIONS, distance, SIZE)
-                .withM(16).withEf(100).withEfConstruction(160).build();
-        vectors.forEach(graph::add);
-        if (graph.size() != SIZE) throw new IllegalStateException("Unexpected graph size");
+        var graph = build(vectors, distance);
         sample("hnsw-build", elapsed(start));
 
-        var queries = new ArrayList<V>();
+        var queries = readQueries(convert);
+        for (V query : queries) graph.findNearest(query, LIMIT);
+        sampleQueries(graph, queries, kind);
+    }
+
+    private <V> List<V> readQueries(Function<float[], V> convert) throws Exception {
+        var queries = new ArrayList<V>(200);
         try (var in = new DataInputStream(Files.newInputStream(reports.resolve("queries.f32")))) {
             if (!modelIdentity.equals(in.readUTF()) || in.readInt() != 200 || in.readInt() != DIMENSIONS) {
                 throw new IllegalStateException("Unexpected query vector identity or shape");
@@ -163,17 +188,104 @@ public final class HnswRebuildProfile {
             }
             if (in.read() != -1) throw new IllegalStateException("Unexpected query vector suffix");
         }
-        for (V query : queries) graph.findNearest(query, LIMIT);
+        return queries;
+    }
+
+    private static <V> HnswIndex<String, V, Vector<V>, Float> build(List<Vector<V>> vectors,
+                                                                 DistanceFunction<V, Float> distance) {
+        HnswIndex<String, V, Vector<V>, Float> graph = HnswIndex.newBuilder(DIMENSIONS, distance, SIZE)
+                .withM(M).withEf(EF).withEfConstruction(EF_CONSTRUCTION).build();
+        vectors.forEach(graph::add);
+        if (graph.size() != SIZE) throw new IllegalStateException("Unexpected graph size");
+        return graph;
+    }
+
+    private <V> void sampleQueries(HnswIndex<String, V, Vector<V>, Float> graph, List<V> queries, String kind) throws Exception {
         var latencies = new ArrayList<Double>();
         var hits = new ArrayList<String>();
         for (V query : queries) {
-            start = System.nanoTime();
+            long start = System.nanoTime();
             var result = graph.findNearest(query, LIMIT);
             latencies.add(elapsed(start));
             hits.add(String.join("\t", result.stream().map(hit -> hit.item().id()).toList()));
         }
         sample("hnsw-warm-p95", p95(latencies));
         Files.write(reports.resolve(kind + "-hits.tsv"), hits);
+    }
+
+    private String restartIdentity(Path database) throws Exception {
+        // This fixture is immutable during the trial. Its path, revision and embedding identity are part of the handoff.
+        return "studyhub-hnsw-profile-v1|" + database.toRealPath() + "|" + LIBRARY + "|" + COURSE + "|" + SIZE
+                + "|" + modelIdentity + "|float-cosine|" + DIMENSIONS + "|" + M + "|" + EF + "|" + EF_CONSTRUCTION;
+    }
+
+    private void profileRestart(Path database, String trustedDigest) throws Exception {
+        var queries = readQueries(Function.identity());
+        String identity = restartIdentity(database);
+        long start = System.nanoTime();
+        HnswIndex<String, float[], Vector<float[]>, Float> graph;
+        if (trustedDigest == null) {
+            graph = build(readVectors(database, Function.identity()), DistanceFunctions.FLOAT_COSINE_DISTANCE);
+        } else {
+            try (var db = openReadOnly(database)) { requireFixtureRevision(db); }
+            graph = reloadGraph(identity, trustedDigest);
+        }
+        double prepareMs = elapsed(start);
+        long queryStart = System.nanoTime();
+        var firstHits = graph.findNearest(queries.getFirst(), LIMIT);
+        double firstMs = elapsed(queryStart);
+        double readyAndFirstMs = elapsed(start);
+        if (firstHits.size() != LIMIT) throw new IllegalStateException("Incomplete first query");
+        System.out.printf(Locale.ROOT, "graph-ready ms=%.3f first-vector ms=%.3f%n", prepareMs, firstMs);
+        sample("graph-ready-and-first", readyAndFirstMs);
+        for (float[] query : queries) graph.findNearest(query, LIMIT);
+        sampleQueries(graph, queries, trustedDigest == null ? "graph-save" : "graph-reload");
+        if (trustedDigest == null) {
+            saveGraph(graph, identity);
+        } else {
+            long mismatch = Files.mismatch(reports.resolve("graph-save-hits.tsv"), reports.resolve("graph-reload-hits.tsv"));
+            if (mismatch != -1) throw new IllegalStateException("Reload changed the ordered query results at byte " + mismatch);
+        }
+    }
+
+    private void saveGraph(HnswIndex<String, float[], Vector<float[]>, Float> graph, String identity) throws Exception {
+        var temporary = Files.createTempFile(reports, "float-graph-", ".tmp");
+        var digest = MessageDigest.getInstance("SHA-256");
+        long start = System.nanoTime();
+        try {
+            try (var out = new DataOutputStream(new BufferedOutputStream(
+                    new DigestOutputStream(Files.newOutputStream(temporary), digest)))) {
+                out.writeUTF(identity);
+                graph.save(out);
+            }
+            long bytes = Files.size(temporary);
+            if (bytes > MAX_RESTART_BYTES) throw new IllegalStateException("Graph exceeds the fixture byte limit");
+            Files.move(temporary, reports.resolve(RESTART_FILE), StandardCopyOption.ATOMIC_MOVE);
+            System.out.printf(Locale.ROOT, "graph-save ms=%.3f bytes=%d sha256=%s%n",
+                    elapsed(start), bytes, HexFormat.of().formatHex(digest.digest()));
+        } finally { Files.deleteIfExists(temporary); }
+    }
+
+    private HnswIndex<String, float[], Vector<float[]>, Float> reloadGraph(String identity, String trustedDigest) throws Exception {
+        byte[] expected = HexFormat.of().parseHex(trustedDigest);
+        if (expected.length != 32) throw new IllegalArgumentException("Expected the save process SHA-256");
+        byte[] bytes;
+        try (var file = Files.newInputStream(reports.resolve(RESTART_FILE))) {
+            bytes = file.readNBytes(MAX_RESTART_BYTES + 1);
+        }
+        if (bytes.length > MAX_RESTART_BYTES || !MessageDigest.isEqual(expected, MessageDigest.getInstance("SHA-256").digest(bytes))) {
+            throw new IllegalStateException("Graph artifact size or checksum mismatch");
+        }
+        // HnswIndex uses Java object serialization. Only admit the exact bytes from this trial's trusted save process.
+        try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            if (!identity.equals(in.readUTF())) throw new IllegalStateException("Graph fixture identity mismatch");
+            HnswIndex<String, float[], Vector<float[]>, Float> graph = HnswIndex.load(in);
+            if (graph.size() != SIZE || graph.getDimensions() != DIMENSIONS || graph.getM() != M
+                    || graph.getEf() != EF || graph.getEfConstruction() != EF_CONSTRUCTION) {
+                throw new IllegalStateException("Unexpected graph shape");
+            }
+            return graph;
+        }
     }
 
     private void integrated(Path database, Path model) throws Exception {

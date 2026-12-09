@@ -106,6 +106,19 @@ The earlier 12.50 s / 1,322.1 MiB reference timed a JVM that had also built the 
 
 Keep the current production representation. The in-memory graph's build phase merits a separate persistence experiment if cold latency remains a priority. A derived graph cache needs an atomic publication tied to the committed scope, SQLite revision, model identity, and graph format. It must discard a stale, incomplete, or corrupt artifact and rebuild from SQLite on reopen. The HNSW library's Java-object serialization needs a trust and compatibility review before using on-disk graph artifacts. This experiment leaves SQLite as the source of truth and adds no new production cache or recovery path.
 
+### Process restart with a saved float graph
+
+On 2026-12-09 UTC, three pairs on Windows 11 x64 build 26300, Ryzen 9 7945HX and Oracle JDK 21.0.4 profiled a saved graph using the 10,000-passage v1 SQLite fixture and the same 200 held query vectors. Each rebuild and reload ran in a new JVM. Rebuild always preceded reload because it produced that trial's graph. The OS file cache could be warm. The probes read the held query vectors before timing and used the same float cosine distance and HNSW settings. [Raw phase measurements](verification/hnsw-v1-restart-windows-2026-12-09.csv)
+
+| Graph operation | Ready, ms | First vector query, ms | Ready and first query, ms | Warm vector query p95, ms | Process RSS after first / after warm, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rebuild from SQLite | 7,548–7,674 | 0.866–0.900 | 7,549–7,675 | 0.671–0.791 | 387.8–390.5 / 416.5–419.6 |
+| Reload verified artifact | 498–605 | 6.279–6.891 | 505–612 | 0.666–0.839 | 194.3–204.5 / 196.5–203.9 |
+
+Ready time includes SQLite vector reads and graph construction for rebuild, and the SQLite revision read, bounded file read, SHA-256 check and deserialization for reload. JFR samples process working set after the first query and after the warm run. Each reload preserved all 200 ordered top-ten results from its saved graph. Saving took 169–193 ms and used approximately 16.29 MiB on disk per artifact. The graph ready-and-first duration was below 2 seconds in the reload trials. Both modes omit ONNX and the rest of hybrid retrieval. The earlier full production-path cold, warm and RSS gates and final hybrid Recall@10 remain open.
+
+The test profiler loads only the graph bytes emitted by the trial's own save process. The caller passes the digest printed by that process. Reload verifies the exact bytes and a 32 MiB limit before deserialization, and verifies fixture path, scope, revision, model and graph settings. Publication uses an atomic rename in the scratch directory. There is no power-loss durability claim. Negative probes refused an identical database copied to a different path, a stale revision, truncation and an oversized artifact. The source SQLite hash stayed unchanged. Discard a rejected scratch graph and rerun `graph-save` from a fresh valid fixture if needed. Production continues to rebuild from SQLite. Adopting persistence would still need a bounded format suitable for the production trust boundary and a real hybrid A/B with recovery and eviction.
+
 ### Reproduce on Windows with cached dependencies and model
 
 Run from `packages/studyhub-spring` with Maven 3.9.16 and `JAVA_HOME` set to JDK 21. Set `$model` to the directory holding the pinned artifacts. The seed option expects a new SQLite path. The commands reproduce the timed and JFR phases as text receipts and calculate same-pass overlap. The separate Windows process watcher used for the supplemental peak column is outside this snippet.
@@ -145,6 +158,23 @@ foreach ($pass in 1,2) {
   "pass $pass vectorTop10Overlap=$overlap/2000"
 }
 Pop-Location
+```
+
+To reproduce one restart pair, retain the original `candidate.sqlite` and one `queries.f32` from the commands above. With those files already available, `mvn -o -B -ntp -pl studyhub-retrieval test-compile dependency:build-classpath '-Dmdep.outputFile=target/profile-classpath.txt'` prepares the classpath from `packages/studyhub-spring`. From `studyhub-retrieval`, with the same `$java` and `$classpath`, copy the query file into a new scratch directory for each pair. The restart modes use the held vectors without running ONNX.
+
+```powershell
+$queries = Join-Path $reports 'pass-1/queries.f32'
+$trial = Join-Path $reports ('restart-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $trial | Out-Null
+Copy-Item -LiteralPath $queries -Destination (Join-Path $trial 'queries.f32')
+$entry = 'io.studyhub.retrieval.HnswRebuildProfile'
+$build = & $java --enable-preview -cp $classpath $entry graph-save $database unused $trial
+if ($LASTEXITCODE -ne 0) { throw 'Graph rebuild failed' }
+$build
+$digest = [regex]::Match(($build -join ' '), 'sha256=([0-9a-f]{64})').Groups[1].Value
+if (!$digest) { throw 'Missing trusted save digest' }
+& $java --enable-preview -cp $classpath $entry graph-reload $database unused $trial $digest
+if ($LASTEXITCODE -ne 0) { throw 'Graph reload or ordered results comparison failed' }
 ```
 
 ## Implementation receipt
