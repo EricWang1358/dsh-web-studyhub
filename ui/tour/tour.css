@@ -29,6 +29,7 @@
   .study-app[data-tour-docked] > main::after {
     content: "";
     display: block;
+    visibility: hidden;
     height: var(--tour-dock-room, 0px);
   }
   /* On a narrow panel the card is docked along the bottom, so an anchor scrolled to sits lower under the top bar, with room to spare if what is above it settles. */
@@ -43,6 +44,8 @@
     }
     .tour-spot {
       position: absolute;
+      /* The motion preference can supply a global duration. Live geometry must paint without interpolation. */
+      transition-property: none;
       border-radius: var(--radius);
       box-shadow:
         0 0 0 2px var(--accent-soft),
@@ -51,6 +54,7 @@
     }
     .tour-pop {
       position: absolute;
+      transition-property: none;
       left: calc(50% - 190px);
       top: 30%;
       width: min(380px, calc(100% - 24px));

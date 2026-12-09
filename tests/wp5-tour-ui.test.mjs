@@ -15,7 +15,7 @@ const compiled = await build({
     export { default as FirstRunLine } from './ui/first-run/FirstRunLine.jsx';
     export { firstRunLine } from './ui/first-run/line.js';
     export { default as Tour, TourPopover } from './ui/tour/Tour.jsx';
-    export { placePopover, spotlightBox, driftedOut, dockedScrollDelta } from './ui/tour/geometry.js';
+    export { placePopover, spotlightBox, clearOfCard, driftedOut, dockedScrollDelta } from './ui/tour/geometry.js';
     export { readTourProgress, writeTourProgress, welcomeDismissed, dismissWelcome } from './ui/tour/progress.js';
     export { TOUR_STEPS } from './ui/tour/steps.js';`, resolveDir: process.cwd() },
   bundle: true, write: false, platform: "node", format: "cjs", external: ["react", "react-dom"], loader: { ".css": "text" }, logLevel: "silent",
@@ -205,6 +205,18 @@ test("a target too tall for any side is lit only above the card: the card never 
   assert.ok(!meet(cardOf(docked, sheet), docked.spot) && docked.spot.top === 96, JSON.stringify(docked));
   // A short target well above the sheet is lit whole.
   assert.deepEqual(ui.placePopover({ target: { left: 10, top: 100, width: 400, height: 80 }, popover: sheet, bounds: phone }).spot, undefined);
+});
+
+test("the ring clips to the real visible part, including when only its padding could be drawn", () => {
+  const clip = { left: 20, top: 51, width: 300, height: 400 };
+  const target = { left: 10, top: 35, width: 60, height: 60 };
+  const spot = ui.spotlightBox(target, clip);
+  assert.deepEqual(spot, { left: 20, top: 51, width: 56, height: 50 });
+  assert.equal(ui.spotlightBox({ ...target, height: 14 }, clip), null, "padding alone cannot cross the top bar");
+  assert.equal(ui.spotlightBox({ ...target, width: 8 }, clip), null, "padding alone cannot cross the horizontal clip");
+  assert.deepEqual(ui.clearOfCard(spot, target, { left: 10, top: 75, width: 100, height: 100 }),
+    { ...spot, height: 24 }, "the part of the target above a covering card stays lit");
+  assert.equal(ui.clearOfCard(spot, target, { ...spot, height: 44 }), null, "only padding remains below the card");
 });
 
 test("above a bar pinned to the bottom of a narrow panel: the sheet sits on top of it, not over it and not over the page's title", () => {

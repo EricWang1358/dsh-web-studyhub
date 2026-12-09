@@ -1,19 +1,18 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { ui, uiFormat } from "../i18n.js";
 import { AddSourceButton, Button, IconButton, Icon, ProgressBar } from "../components/index.js";
 import { useTopDialog } from "../components/dialog-stack.js";
 import { hasVisibleOverlayOutside, isImeComposing } from "../components/use-dismiss.js";
 import { trapTabInContainer } from "../components/focus-trap.js";
 import { useInjectCss } from "../shared.js";
-import { NARROW_WIDTH, dockedScrollDelta, driftedOut, inLayer, layerScale, placePopover, spotlightBox } from "./geometry.js";
-import { ANCHOR_WAIT_MS, closedFolds, isPinned, locateAnchor, pageLead } from "./anchor.js";
+import { NARROW_WIDTH, clearOfCard, dockedScrollDelta, driftedOut, inLayer, layerScale, placePopover, spotlightBox } from "./geometry.js";
+import { ANCHOR_WAIT_MS, closedFolds, findAnchor, isPinned, locateAnchor, pageLead } from "./anchor.js";
+import { anchorClip } from "./visible-anchor.js";
 import { chapterHeading, opensFromNav, tourKeyAction, tourNextChapter } from "./steps.js";
 import css from "./tour.css";
-import { usePolling } from '../use-polling.js';
 
 const cx = (...names) => names.filter(Boolean).join(" ");
-const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 const BLOCKING_OVERLAY_SELECTORS =
   'dialog[open], [role="dialog"], .sh-pop__popup:not([data-closed]), .sh-menu, .sh-popover:not([role="tooltip"]), .shortcut-sheet, .sh-confirm';
@@ -163,7 +162,7 @@ function planScrollRoom(element, delta) {
 function scrollRoom(element, delta) {
   const plan = planScrollRoom(element, delta);
   if (!plan) return null;
-  plan.scroller.scrollTo({ top: plan.next, behavior: reducedMotion() ? "auto" : "smooth" });
+  plan.scroller.scrollTo({ top: plan.next, behavior: "instant" });
   return plan;
 }
 
@@ -185,7 +184,7 @@ function stuckShift(element) {
   return 0;
 }
 
-const sameBox = (a, b) => !a === !b && (!a || ["left", "top", "width", "height"].every((key) => Math.abs(a[key] - b[key]) < 0.5));
+const sameBox = (a, b) => a === b || Boolean(a && b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height);
 
 /**
  * The running tour: switches to each step's page (onEnter does the switching
@@ -205,9 +204,6 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
   // The step whose target was scrolled to the top to make room for the card (at most once a step; the page keeps the room while the step lasts).
   const raisedRef = useRef("");
   const [entered, setEntered] = useState(null);
-  const enteredRef = useRef(null);
-  enteredRef.current = entered;
-  const [target, setTarget] = useState(null);
   const [layout, setLayout] = useState(null);
   const enter = useRef(onEnter);
   enter.current = onEnter;
@@ -219,7 +215,6 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     if (!step) return;
     let live = true;
     setEntered(null);
-    setTarget(null);
     targetRef.current = null;
     dockSizesRef.current = "";
     raisedRef.current = "";
@@ -237,7 +232,7 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
       if (last.retries >= 8) return false;
       if (last.scroller === plan.scroller && last.destTop !== null && Math.abs(plan.next - last.destTop) <= 1.5 && now - last.at < 800) return false;
     }
-    plan.scroller.scrollTo({ top: plan.next, behavior: reducedMotion() ? "auto" : "smooth" });
+    plan.scroller.scrollTo({ top: plan.next, behavior: "instant" });
     dockScrollRef.current = { scroller: plan.scroller, destTop: plan.next, at: now, retries: force ? 0 : last.retries + 1 };
     return true;
   };
@@ -263,7 +258,7 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     } else {
       const visible = view && box.top >= view.top + 8 && box.bottom <= view.bottom - 8;
       if (!visible) found.scrollIntoView({ block: box.height > (view?.height || 800) * 0.6 || (view?.width || 1000) <= 560 ? "start" : "center",
-        inline: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+        inline: "nearest", behavior: "instant" });
     }
   };
 
@@ -278,9 +273,8 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
       // A shut fold around the target is opened (as 找功能 does): its content has a size while shut, and a spotlight on it would light nothing.
       const found = locateAnchor(rootRef.current, anchors, { openSelf: false })?.element;
       if (found) {
-        targetRef.current = found;
+        targetRef.current = { stepId: step.id, element: found };
         bringIntoView(found);
-        setTarget(found);
         timer = setTimeout(hold, SETTLE_EVERY_MS);
         return;
       }
@@ -291,7 +285,7 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     for (const type of OWN_MOVES) document.addEventListener(type, own, { capture: true, passive: true });
     const hold = () => {
       if (!live || userMovedRef.current || Date.now() - started >= ANCHOR_WAIT_MS + SETTLE_FOR_MS) return;
-      const element = targetRef.current, view = layerRef.current?.getBoundingClientRect();
+      const element = targetRef.current?.element, view = layerRef.current?.getBoundingClientRect();
       if (element?.isConnected && view) {
         const scale = layerScale(view, layerRef.current), sheet = popoverRef.current;
         // Under the sheet along the bottom of a narrow panel is out of sight too: the room ends at the sheet.
@@ -317,47 +311,56 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     return () => { live = false; clearTimeout(timer); for (const type of OWN_MOVES) document.removeEventListener(type, own, true); };
   }, [entered, step?.id, anchorKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const measure = useCallback(() => {
+  const measure = useCallback((previous, input, time) => {
     const layer = layerRef.current, popover = popoverRef.current;
-    if (!layer || !popover) return;
-    let element = targetRef.current;
-    if (element && (!element.isConnected || !element.getBoundingClientRect().height || closedFolds(element).length)) {
-      // The page re-rendered the anchor (or shut the fold around it); follow the new element.
-      element = locateAnchor(rootRef.current, anchors, { openSelf: false })?.element ?? null;
-      targetRef.current = element;
+    if (!layer || !popover) return previous;
+    const scope = top?.dialog || rootRef.current;
+    const tracked = targetRef.current;
+    let element = entered === step?.id && tracked?.stepId === step?.id ? tracked?.element : null;
+    let screen = element?.getBoundingClientRect();
+    if (element && (!element.isConnected || !scope?.contains(element) || !anchors.includes(element.getAttribute("data-tour")) || !screen.width || !screen.height)) {
+      // Keep looking after a temporary unmount. Finding a replacement must not reopen a fold the learner closed.
+      element = findAnchor(scope, anchors);
+      if (element) tracked.element = element;
+      screen = element?.getBoundingClientRect();
     }
-    const rise = element ? settlePageRise(element) : 0;
+    if (element && closedFolds(element).length) element = null;
     const view = layer.getBoundingClientRect();
     // Rectangles are screen pixels; the layer is inside the app's CSS zoom (界面大小), so its left/top are its own pixels.
     const scale = layerScale(view, layer);
     const bounds = { width: view.width / scale, height: view.height / scale };
-    const screen = element?.getBoundingClientRect();
-    const box = screen ? inLayer(screen, view, scale) : null;
-    // A docked settings control can move behind the sticky bar while its page reflows.
-    // Light only the visible part and still use the real box for the scroll correction.
-    const belowBar = bounds.width <= NARROW_WIDTH && element && !element.closest(".topbar");
-    const lit = spotlightBox(box, belowBar ? { ...bounds, top: DOCK_CEILING - 6 } : bounds);
+    const box = element ? inLayer(screen, view, scale) : null;
+    const clip = element ? anchorClip(element, view, scale, scope) : null;
+    const lit = clip ? spotlightBox(box, clip) : null;
     const size = { width: popover.offsetWidth, height: popover.offsetHeight };
+    const dimensions = `${bounds.width}:${bounds.height}:${size.width}:${size.height}`;
+    // Target and clip are sampled on every frame. Re-read unrelated page headings only
+    // when placement inputs change or on the slower refresh used for those headings.
+    if (input.element === element && input.dimensions === dimensions && sameBox(input.box, box) &&
+      sameBox(input.lit, lit) && time - input.time < 300) return previous;
+    Object.assign(input, { element, dimensions, box, lit, time });
     // What the card keeps off besides the lit area (#1712): the title of the page (or dialog) on screen, and the first block for a step from the sidebar.
-    const lead = pageLead(layer.closest("dialog") || rootRef.current?.querySelector("main"));
-    const avoid = [lead.title, step && opensFromNav(step) ? lead.block : null].flatMap((rect) => {
-      const own = rect && inLayer(rect, view, scale);
-      return own && own.top < bounds.height && own.top + own.height > 0 ? [own] : [];
-    });
+    let avoid = [];
+    if (bounds.width > NARROW_WIDTH) {
+      const lead = pageLead(top?.dialog || rootRef.current?.querySelector("main"));
+      avoid = [lead.title, step && opensFromNav(step) ? lead.block : null].flatMap((rect) => {
+        const own = rect && inLayer(rect, view, scale);
+        return own && own.top < bounds.height && own.top + own.height > 0 ? [own] : [];
+      });
+    }
     const place = placePopover({ target: lit, popover: size, bounds, prefer: step?.placement, avoid, pinned: !!element && isPinned(element) });
-    const spot = place.spot || lit;
+    const spot = clearOfCard(place.spot || lit, box, { ...place, ...size });
     // No room around the target as it stands (a large 界面大小 leaves a small layer): its top goes under the top bar, with room after the page's end to get there.
-    const restTop = box ? box.top - rise : null;
-    const raise = place.crowded && element && box && raisedRef.current !== step?.id && restTop > HEADROOM + 1;
+    const raise = place.crowded && box && !userMovedRef.current && raisedRef.current !== step?.id && box.top > HEADROOM + 1;
     if (raise) raisedRef.current = step.id;
     setDockRoom(rootRef.current, place.docked || raisedRef.current === step?.id ? size.height : 0);
-    if (raise) scrollRoom(element, stuckShift(element) / scale + restTop - HEADROOM);
+    if (raise) scrollRoom(element, stuckShift(element) / scale + box.top - settlePageRise(element) - HEADROOM);
     if (place.side === "dock" && element && box && !element.closest?.(".topbar")) {
       const sizeKey = `${step?.id}:${Math.round(box.height)}:${Math.round(size.height)}`;
       const sizeChanged = Boolean(dockSizesRef.current && dockSizesRef.current.startsWith(`${step?.id}:`) && dockSizesRef.current !== sizeKey);
       if (sizeChanged || !dockSizesRef.current) dockSizesRef.current = sizeKey;
-      const restBox = { ...box, top: restTop + stuckShift(element) / scale };
-      if (enteredRef.current === step?.id && !userMovedRef.current && (sizeChanged || restBox.top < DOCK_CEILING - 1)) {
+      if (!userMovedRef.current && (sizeChanged || box.top < DOCK_CEILING - 1)) {
+        const restBox = { ...box, top: box.top - settlePageRise(element) + stuckShift(element) / scale };
         const floor = place.top - DOCK_MARGIN;
         const delta = dockedScrollDelta(restBox, { ceiling: DOCK_CEILING, floor, minimal: true });
         if (Math.abs(delta) > 0.5) scrollDocked(element, delta);
@@ -367,29 +370,31 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     const along = (start, length, offset, extent) => Math.round(Math.min(Math.max(start + length / 2 - offset, 22), extent - 22));
     const caret = !spot ? null : place.side === "bottom" || place.side === "top" ? along(spot.left, spot.width, place.left, size.width)
       : place.side === "right" || place.side === "left" ? along(spot.top, spot.height, place.top, size.height) : null;
-    setLayout((previous) => previous && sameBox(previous.spot, spot) && previous.place.left === place.left && previous.place.top === place.top &&
-      previous.place.side === place.side && previous.caret === caret ? previous : { spot, place, caret });
-  }, [anchorKey, step?.placement]); // eslint-disable-line react-hooks/exhaustive-deps
+    return previous && sameBox(previous.spot, spot) && previous.place.left === place.left && previous.place.top === place.top &&
+      previous.place.side === place.side && previous.caret === caret ? previous : { spot, place, caret };
+  }, [anchorKey, entered, rootRef, step?.id, step?.placement, top]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useLayoutEffect(() => { measure(); }, [measure, target, step?.id, top, entered]);
-  useEffect(() => () => setDockRoom(rootRef.current, 0), [rootRef]);
-  useEffect(() => {
-    let frame = 0;
-    const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-    window.addEventListener("resize", schedule);
-    document.addEventListener("scroll", schedule, true);
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
-    if (observer && popoverRef.current) observer.observe(popoverRef.current);
-    if (observer && target) observer.observe(target);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", schedule);
-      document.removeEventListener("scroll", schedule, true);
-      observer?.disconnect();
+  useLayoutEffect(() => {
+    if (!step?.id) return;
+    const input = {};
+    let current = measure(null, input, performance.now());
+    setLayout(current);
+    const track = (time) => {
+      frame = requestAnimationFrame(track);
+      const next = measure(current, input, time);
+      if (next !== current) {
+        current = next;
+        // Commit the ring in the measured frame, even during React's concurrent work.
+        flushSync(() => setLayout(next));
+      }
     };
-  }, [measure, target]);
-  // What the observers cannot see (a layout that settles late) is caught by a slow re-measure, not while the page is hidden.
-  usePolling(() => { requestAnimationFrame(measure); }, { intervalMs: 300, pauseWhenOffline: false });
+    let frame = requestAnimationFrame(track);
+    return () => cancelAnimationFrame(frame);
+  }, [measure, step?.id]);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    return () => setDockRoom(root, 0);
+  }, [rootRef]);
 
   // Focus moves to the step's card once it has a place.
   const focused = useRef("");
