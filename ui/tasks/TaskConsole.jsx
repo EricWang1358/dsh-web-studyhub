@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { loadJobTiming } from '../../lib/contracts/job-contract.js';
 import { ui, uiFormat } from '../i18n.js';
 import { hasChatHost } from '../host-copy.js';
 import { Banner, Button, Checkbox, EmptyState, Menu, PageHeader, SegmentedControl, Tooltip, useNow } from '../components/index.js';
@@ -209,7 +210,18 @@ function Detail({ task, data, openers, full, onFull, onDelete, undoable, jobTimi
   );
 }
 
-export default function TaskConsole({ data, openers, initialFilter = 'all', jobTiming }) {
+export default function TaskConsole({ data, openers, initialFilter = 'all', jobTiming: suppliedJobTiming }) {
+  const [loadedJobTiming, setJobTiming] = useState(null);
+  useEffect(() => {
+    if (suppliedJobTiming) return;
+    let mounted = true;
+    // The speed figures are optional. Keep task controls usable while their chunk loads or if it fails.
+    loadJobTiming().then(jobTiming => {
+      if (mounted) setJobTiming(() => jobTiming);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, [suppliedJobTiming]);
+  const jobTiming = suppliedJobTiming ?? loadedJobTiming;
   useInjectCss(denseCss, 'study-dense-surface');
   useInjectCss(css, 'study-task-console');
   const { lib, core } = useApp();

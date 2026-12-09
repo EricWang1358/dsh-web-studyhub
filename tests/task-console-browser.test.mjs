@@ -3,7 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { build } from 'esbuild';
+import { shimJsxRuntime } from '../scripts/host-react.mjs';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { drainLayoutStability, judgeLayoutStability } from '../scripts/qa/layout-stability.mjs';
@@ -254,6 +256,74 @@ test('归档 on a card of the audio page archives the task: the card goes, the f
     assert.deepEqual(errors, []);
     await context.close();
   } finally { await browser.close(); await running.close(); await rm(dist, { recursive: true, force: true }); }
+});
+
+test('a held timing chunk leaves the Task Console, archive and restore usable', { timeout: 600000 }, async (t) => {
+  let browser;
+  try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to measure with: ${String(error.message).split('\n')[0]}`); return; }
+  const timingDelivery = Promise.withResolvers();
+  const timingResponse = Promise.withResolvers();
+  let timingRequested = false, context, running;
+  try {
+    // The normal Preview IIFE embeds every lazy file. Build its real entry as split ESM
+    // so Chromium can hold exactly one downloaded chunk while other modules and RPCs run.
+    const split = await build({
+      entryPoints: ['ui/dev.jsx'], outdir: join(tmpdir(), 'study-console-split'), entryNames: 'app',
+      bundle: true, write: false, platform: 'browser', format: 'esm', splitting: true, plugins: [shimJsxRuntime],
+    });
+    const assets = new Map(split.outputFiles.map(file => [basename(file.path), file.contents]));
+    const [timingFile] = [...assets.keys()].filter(name => /^job-timing-[A-Z0-9]+\.js$/.test(name));
+    assert.ok(timingFile, 'the preview keeps its timing module in a separate chunk');
+    const splitBrowser = { async newContext(options) {
+      context = await browser.newContext(options);
+      await context.route(url => url.pathname === '/app.js', route =>
+        route.fulfill({ contentType: 'text/javascript', body: 'void import("/console-split/app.js");' }));
+      await context.route(url => url.pathname === '/app.css' || url.pathname.startsWith('/console-split/'), async route => {
+        const name = basename(new URL(route.request().url()).pathname);
+        if (name === timingFile) {
+          timingRequested = true;
+          await timingDelivery.promise;
+        }
+        const body = Buffer.from(assets.get(name));
+        try { await route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body }); }
+        finally { if (name === timingFile) timingResponse.resolve(); }
+      });
+      return context;
+    } };
+
+    running = await startConsole({ hold: false });
+    await startJobs(running);
+    await until(async () => !(await running.api('snapshot')).jobs.some(job => ['queued', 'running', 'cancelling'].includes(job.status)), 'the jobs to finish');
+    const { page, errors } = await openConsole(splitBrowser, running, { lang: 'zh', nav: 'audio' });
+    assert.equal(timingRequested, false, 'the audio page leaves timing unloaded');
+    await (await revealNavRow(page, 'tasks')).click();
+    await until(() => timingRequested, 'Chromium to request the held timing chunk');
+
+    const row = page.locator('.tc-row').filter({ hasText: '一致性模型' });
+    await row.click();
+    const jobId = await row.getAttribute('data-task-id');
+    const detail = page.locator('.tc-detail');
+    assert.equal(await detail.locator('[data-task-timing]').count(), 0);
+    await commitPreviewAction(page, 'job.archive', () => detail.getByRole('button', { name: '归档', exact: true }).click());
+    await page.locator('.tc-scope .sh-seg__item', { hasText: '已归档' }).click();
+    await detail.getByRole('button', { name: '取消归档', exact: true }).waitFor({ state: 'visible' });
+    await commitPreviewAction(page, 'job.unarchive', () => detail.getByRole('button', { name: '取消归档', exact: true }).click());
+    const snapshot = await running.api('snapshot');
+    assert.ok(snapshot.jobs.some(job => job.contract.jobId === jobId));
+    assert.ok(!snapshot.archivedJobs.some(job => job.contract.jobId === jobId));
+
+    timingDelivery.resolve();
+    await page.locator('.tc-scope .sh-seg__item', { hasText: '全部' }).click();
+    await row.click();
+    await detail.locator('[data-figure="ttft"]').waitFor({ state: 'visible' });
+    assert.deepEqual(errors, []);
+  } finally {
+    timingDelivery.resolve();
+    if (timingRequested) await timingResponse.promise;
+    await context?.close();
+    await browser.close();
+    await running?.close();
+  }
 });
 
 /* 2.6.2: the selection and archive UI as the owner saw it on a real screen (a 300px list, a non-default accent): the tooltip of the bar was clipped by the list column to an empty
