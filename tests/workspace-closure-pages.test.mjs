@@ -40,6 +40,7 @@ const ON_DEMAND = ['ui/Exam.jsx', 'ui/exam/ExamHub.jsx', 'ui/Board.jsx', 'ui/Das
   'ui/tour/steps.js',
   'ui/agent-prompts/index.js'];
 const DAILY = ['ui/StudyMap.jsx'];
+const BOOK_ON_DEMAND = ['ui/book/model.js', 'lib/contracts/book/navigation.js', 'lib/course-book-lookup.js', 'lib/course-book-card-index.js'];
 
 function closure({ metafile, outputFiles }) {
   const outputs = new Map(Object.entries(metafile.outputs).map(([path, output]) => [basename(path), output]));
@@ -77,6 +78,7 @@ test('the pages off the daily path are not in the workspace first load, and that
     const chunk = entryChunk(page);
     assert.ok(chunk && lazilyReached.has(chunk), `${page} has its own chunk, reached by a dynamic import`);
   }
+  for (const input of BOOK_ON_DEMAND) assert.ok(!inputs.has(input), `${input} stays out of the workspace before opening the book`);
   for (const page of DAILY) assert.ok(inputs.has(page), `${page} is on the daily path and stays in the first load`);
   assert.ok(bytes <= CEILING_BYTES, `the workspace static closure is ${bytes} bytes, over the ${CEILING_BYTES} ceiling: a page or a library joined the first load`);
   assert.ok(waves <= MAX_WAVES, `the loader needs ${waves} sequential waves before the workspace, more than ${MAX_WAVES}`);

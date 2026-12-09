@@ -2,7 +2,7 @@ import React, { Fragment, memo, useEffect, useMemo, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { useInjectCss } from '../shared.js';
 import { Button, Tooltip } from '../components/index.js';
-import { codeOf } from '../../lib/course-book-lookup.js';
+import { codeOf } from '../../lib/contracts/book/navigation.js';
 import { fillParts, templateParts } from './exam-kit-model.js';
 import { bookRows } from './model.js';
 import css from './book-kit.css';

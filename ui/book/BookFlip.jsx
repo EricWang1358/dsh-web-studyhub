@@ -7,7 +7,7 @@ import { bookRows } from './model.js';
 import { splitPoint, takeawayOf } from './point-parts.js';
 import { mistakeText, pointMeta, reasonText } from './crunch-words.js';
 import { pointMistakes } from '../../lib/book-flip.js';
-import { codeOf } from '../../lib/course-book-lookup.js';
+import { codeOf } from '../../lib/contracts/book/navigation.js';
 
 /* 翻看 (M7 + 5.0.0 Evolution 2 #1): the book for the last days before the exam. Every point in the plan's 翻看 order (the most 易错点 first, then the weakest;
    book.crunch's `plan.order.flip`, the book's order without a plan), each with its 易错点 open (what the learner once asked, an answer card's pitfalls, what was

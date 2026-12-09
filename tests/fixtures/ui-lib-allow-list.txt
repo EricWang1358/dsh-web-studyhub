@@ -28,6 +28,8 @@ lib/contexts/materials/unread-visuals.js
 lib/contexts/notes/note-links.js
 lib/contexts/study/fsrs-read.js
 lib/contexts/system/board-study-targets.js
+lib/contracts/book/link.js
+lib/contracts/book/navigation.js
 lib/contracts/failure-contract.js
 lib/contracts/generation-contract.js
 lib/contracts/job-contract.js
@@ -41,9 +43,6 @@ lib/contracts/study-contract.js
 lib/converted-document.js
 lib/course-book-ai-anchor.js
 lib/course-book-ai-text.js
-lib/course-book-card-index.js
-lib/course-book-links.js
-lib/course-book-lookup.js
 lib/course-book-own-titles.js
 lib/course-book-qa-text.js
 lib/course-method-gate.js
