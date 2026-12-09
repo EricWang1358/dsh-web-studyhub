@@ -166,6 +166,10 @@ The Markdown contract supplies formula scanning, model text decoding and the loc
 
 The document reader also uses [lib/contracts/reader-passage-contract.js](../lib/contracts/reader-passage-contract.js) to locate quotes, match ongoing passage jobs and identify paragraphs for bilingual view. Existing host callers retain their own entry points. The reader contract stays off the workspace and Desktop first-load graphs.
 
+## Browser Live transcript contract
+
+Live Class uses [lib/contracts/live-transcript.js](../lib/contracts/live-transcript.js) for excerpt selection, its bounds and the rule for displaying an already-Chinese line. The transcript contract loads with Live Class.
+
 ## Browser Study scheduling contract
 
 Workspace startup reads saved scheduling defaults from [the Store settings contract](../lib/contracts/store-contract.js) when opening or reconnecting a library. `fsrs-read.js` owns the settings type, defaults and limits.
