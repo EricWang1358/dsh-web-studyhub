@@ -5,7 +5,7 @@ import { META_DOT, joinMeta } from '../format.js';
 import SourcePicker, { chosenByChapters, documentSearchText, sourceFormatLabel } from '../SourcePicker.jsx';
 import { displayTitle } from '../../lib/document-title.js';
 import { sourceMatchesCourse } from '../../lib/contracts/materials/source-course.js';
-import { isPagedFormat } from '../../lib/office/limits.js';
+import { isPagedFormat } from '../../lib/contracts/materials/document-file.js';
 import { roleOf } from './form.js';
 import { maybePaperWords, reasonWords, roleOptions } from './form-words.js';
 

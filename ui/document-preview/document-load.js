@@ -1,4 +1,4 @@
-import { isOfficeFormat } from '../../lib/office/limits.js';
+import { isOfficeFormat } from '../../lib/contracts/materials/document-file.js';
 import { formatTransportFailure } from '../transport-error.js';
 
 const MISSING_BYTES_ERROR = '原文件暂时加载失败，可能是网络不稳定或连接中断。请重试。';

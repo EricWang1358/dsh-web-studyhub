@@ -34,6 +34,7 @@ lib/contracts/failure-contract.js | Browser task status and diagnostic copies sh
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
 lib/contracts/job-contract.js | The UI reads job status, type and stage fields through the browser job contract.
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
+lib/contracts/materials/document-file.js | Import, the source picker and document viewer share the host file types, limits and import rejection codes.
 lib/contracts/materials/document-groups.js | The browser uses the host document identities and page grouping through this read contract.
 lib/contracts/materials/organization.js | Sources browses folder structures and prepares typed pin requests through this contract.
 lib/contracts/materials/source-course.js | Browser pickers resolve source course membership through this contract.
@@ -64,7 +65,6 @@ lib/exam-timing.js | Written exam setup and mock paper use the exam clock rules 
 lib/fix-phrases.js | The review form edits repair phrases within the host's validation limits.
 lib/focus-points.js | Focus intake uses the existing topic matching and cleanup rules.
 lib/generation-path.js | The local path planner stays isolated to keep the Host workspace within six dependency waves.
-lib/import-errors.js | The import form maps the error codes emitted by the parser to user actions.
 lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds the host records.
 lib/jev-messages.js | The Jev controls display messages from the same flow used by the optional adapter.
 lib/jev-providers.js | The Jev controls use the provider aliases understood by the optional adapter.
@@ -85,7 +85,6 @@ lib/mineru-install-text.js | Conversion setup presents recovery and installation
 lib/model-effort.js | Effort controls prepare provider and effort options accepted by the host.
 lib/model-text.js | Study text renders the same sanitized presentation of model content as the backend.
 lib/notation.js | The Generate form displays and normalizes notation names accepted by generation.
-lib/office/limits.js | The picker and reader identify paged and slide formats and respect host loading limits.
 lib/plan-weekly.js | The book's exam-week view presents the shared plan sequence.
 lib/question-references.js | Question editors and case generation read the same example reference fields.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
