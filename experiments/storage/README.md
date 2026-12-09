@@ -85,6 +85,14 @@ To stage and exercise the current Windows runtime, use `node packages/studyhub-d
 
 This receipt covers the released MSI payload and the default storage path used by both sidecars. A regular Windows installation, a packaged frontend write and restart on the exact current commit, and downgrade remain unverified. The local Windows machine could resolve the locked Rust dependencies offline but could not link even a minimal MSVC-target executable because `link.exe` was unavailable.
 
+### Normal Windows MSI installation and rollback probe
+
+[Windows Desktop storage across MSI installs](../../.github/workflows/desktop-storage-msi.yml) is a manual GitHub-hosted Windows job. It verifies the current build-only installer run, source commit and MSI hash and checks the published v5.6.1 MSI against its pinned SHA-256 and Desktop checksum manifest. It uses the registered product and executable component to distinguish installation from extraction.
+
+The job installs the current MSI, writes a synthetic flashcard to a temporary default JSON library and reopens it through its bundled sidecar. It then installs the v5.6.1 MSI over the current product and requires that release to read the same revision, card and unchanged manifest and shard bytes. Finally it reinstalls the current MSI, checks the same library and uninstalls the remaining product. The pinned older MSI is configured to replace related products. A failed or refused install produces a failing stage with MSI logs and the observed registration. It cannot stand in for a previous-reader result.
+
+Use the default run, commit and hash for the first dispatch. When the build artifact expires, supply those three values from a new successful manual build-only release-desktop run in this repository. Before dispatch, the PowerShell probe's `-InspectOnly` mode can read the two verified local MSI files and check their product family and executable component without running Windows Installer actions. A read-only preparation run used the two administratively extracted payloads to check the actual sidecar protocol. The candidate wrote a schema 5 revision-1 JSON library. The v5.6.1 sidecar reopened its default path with the same card and exact manifest and shard digests. A hosted run is still needed to verify normal MSI registration and replacement.
+
 ## Full-snapshot performance
 
 Windows x64 build 10.0.26300, Node 22.22.3 and SQLite 3.51.3 ran six paired trials at each scale on 2026-12-09 UTC. Every trial started both ports from the same generated snapshot, and the order alternated. SQLite used WAL, synchronous FULL and its retained snapshot cache. JSON used the default sharded Store and its revision-checked snapshot sharing. Fresh-process timing starts inside a new child and can benefit from the OS file cache. The two-writer wall time includes both child lifetimes.
