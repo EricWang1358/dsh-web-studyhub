@@ -1,5 +1,5 @@
 Ohm's law states that the electric current flowing in a conductor is directly proportional to the voltage (the difference of electric potential) between the ends of the conductor.
-Introducing the constant of proportionality, the resistance R, this relationship can be described using the following equation: I=VR.
+Introducing the constant of proportionality, the resistance R, this relationship can be described using the following equation: I=V/R.
 Similarly, Ohm's law states that the voltage V between the ends of a conductor is directly proportional to the current I flowing in the conductor: V=IR.
 Equivalently, the equation can be expressed in terms of the electrical conductance G which is the reciprocal of the resistance R.
 More specifically, Ohm's law states that the R (or, equivalently, G) in this relation is constant, independent of the current.
