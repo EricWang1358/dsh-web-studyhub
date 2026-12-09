@@ -10,7 +10,7 @@ With dependencies installed, run these commands from the checkout root:
     node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --explainFiles --pretty false
     node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
 
-The domain trial intentionally exits 2. The reproduction config selects `lib/domain.js` as its sole root. `--showConfig` reported `allowJs`, `checkJs`, `strict` and `noEmit` enabled. `--explainFiles` listed 73 repository JavaScript files including the root. These import edges account for the main branches of the closure:
+At that baseline the domain trial exits 2. The reproduction config selects `lib/domain.js` as its sole root. `--showConfig` reported `allowJs`, `checkJs`, `strict` and `noEmit` enabled. `--explainFiles` listed 73 repository JavaScript files including the root. The current result is recorded below. These import edges account for the main branches of the original closure:
 
 - `lib/domain.js` directly imports `card-kinds.js`, `answer-card.js`, `focus-points.js`, `cloze-text.js`, `draft-fields.js`, `notation.js`, `quote-match.js`, `sm2.js` and `translation-source.js`.
 - `answer-card.js` imports `case-study.js` and `quote-locate.js`. `case-study.js` imports `courses.js` and the generation content-language helper.
@@ -208,4 +208,42 @@ Both typechecks, lint and the library graph check exit 0. Returning a string as 
 
 The first command passes all 193 tests with the parent production modules loaded through the Node module loader and on the candidate. It covers quote coordinates and visible text, legacy fingerprints, rubric IDs and coverage, repair-phrase and course-rule checks, public case grading, answer-card generation through a fake model and its persisted result. The second command ran with `STUDY_QA_REQUIRE_BROWSER=1` and all six DOM and Chromium tests passed. It exercised the answer-card view, the real preview with a fake model, and the practice-to-review-book path at 1280 and 420 px.
 
-B remains partial. The domain entry still reaches `focus-points.js` and the course graph. `case-study.js` remains outside the strict gate and is used by generation and grading entry points. Add `lib/domain.js` after addressing the remaining trial diagnostics, then `lib/store.js` and the wider job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
+### Focus matching and course paths
+
+From `db157bd42`, the card difficulty vocabulary lives in the already checked `lib/card-kinds.js`. The domain and focus-points exports still share that frozen list. The focus predicate uses `courses.courseOf` without a state argument, preserving the historical course-or-folder lookup and removing its return import into `focus.js`.
+
+The strict Program grows from 19 to 21 repository JavaScript files. It checks the existing `lib/course-tree.js` implementation and the topic intake, cached matching, and card and section matching now owned by `lib/contexts/study/focus-text.js`. The latter uses the real stored-card shape and cloze stem reader. Existing focus-points callers use the same exported implementations.
+
+| Strict root | Parent files / diagnostics | Candidate files / diagnostics |
+| --- | ---: | ---: |
+| `lib/domain.js` | 74 / 2,346 | 18 / 58 |
+| `lib/focus-points.js` | 67 / 2,288 | 64 / 2,129 |
+| `lib/course-tree.js` | 1 / 47 | 1 / 0 |
+| `lib/courses.js` | 62 / 2,179 | 62 / 2,119 |
+
+The domain trial still exits 2. Its 58 diagnostics are all in `lib/domain.js` and include the missing `node:crypto` declaration. The diagnostic drop primarily comes from removing the unnecessary focus and course dependency. Course-record resolution, focus inheritance and the broader store, jobs and generation graphs remain outside the strict gate.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+    npm run lib-graph
+
+The focused checks exercise course hierarchy, legacy folders, cloze and CJK matching, public card output, generation and scheduled reviews. In a side-by-side synthetic run, all 1,393 course path, focus and difficulty results matched the parent. Changing a course row's child count to a string raises TS2322. Changing matched topics to numbers raises TS2345 at the cache write and TS2322 at the matcher return. Both mutations were checked in the strict Program with the source read replaced in memory.
+
+The uncached production host build kept six workspace dependency waves. The direct browser import allow-list and the 422 top-level module count stayed unchanged.
+
+### Domain validation, grading and public review projection
+
+From `4bc8cf0be`, the strict gate includes `lib/domain.js` itself. Draft and publish validation narrow raw fields before reading them. Review ordering and grading use stored option and blank shapes. The public projection takes an option list when its caller supplies an order, and translated answer fields stay off the public card. The runtime imports and uses `randomInt` from `node:crypto`. The checker resolves its declaration to `node_modules/@types/node/crypto.d.ts` from the pinned Node 22 dev dependency. Only the strict and domain trial configurations request Node globals. The root opt-in configuration retains its existing ambient settings.
+
+The strict Program contains 22 repository JavaScript files, up from 21. The domain-only trial contains the same 18 repository JavaScript files as its parent and drops from 58 diagnostics to zero. In-memory mutations to the RNG argument and to the option identifiers in ordering, validation and public projection are rejected by the strict compiler.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+
+The focused suite covers draft editing and publication, fixed option order, multiline and legacy cloze, cached translation, citation grounding, rubrics and host review. A side-by-side comparison with the parent produced identical results for 421 combinations of deck validation, grading, public projection and stored option order. The uncached host build kept six workspace dependency waves and the domain plugins ran in an isolated runtime-only package tree.
+
+B remains partial. `lib/store.js`, course-record resolution and the wider jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
@@ -8,16 +8,19 @@ import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { openPage, startLateServer } from '../scripts/qa/layout-late.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { getSampleCompanionBundle } from '../web-demo/sample-companions.js';
 
 const course = 'Companion fixtures';
 const fixtures = [
   { name: 'linked', mode: 'linked' },
   { name: 'managed', mode: 'managed' },
   { name: 'linked with BOM', mode: 'linked', bom: true },
-].map(({ name, mode, bom }) => ({
+  { name: 'linked with a text extension', mode: 'linked', extension: 'txt' },
+].map(({ name, mode, bom, extension = 'html' }) => ({
   name,
   mode,
   bom,
+  extension,
   title: `Standalone ${name} fixture`,
   html: [
     '<!doctype html>',
@@ -32,12 +35,19 @@ async function seed(root) {
   try {
     await mkdir(root, { recursive: true });
     await service.call('source.add', { id: 'fixture-source', title: 'Fixture course source', course, text: 'A temporary source for the test course.' });
-    for (const { name, mode, title, html, bom } of fixtures) {
-      const file = join(root, `${name}.html`);
+    for (const { name, mode, title, html, bom, extension } of fixtures) {
+      const file = join(root, `${name}.${extension}`);
       await writeFile(file, bom ? `\uFEFF${html}` : html);
       const result = await service.call('companion.attach', { course, path: file, mode });
       assert.equal(result.companion.title, title);
       assert.equal(result.companion.mode, mode);
+      const opened = await service.call('companion.get', { course, id: result.companion.id });
+      if (extension === 'html') {
+        assert.deepEqual(await readFile(opened.htmlFile), Buffer.from(bom ? `\uFEFF${html}` : html, 'utf8'));
+      } else {
+        assert.equal(opened.htmlFile, null);
+        assert.equal(opened.file, await realpath(file));
+      }
     }
     await service.call('focus.set', { course });
   } finally {
@@ -85,4 +95,50 @@ test('Companion sandboxes local HTML previews and downloads the imported UTF-8 b
     await dialog.getByRole('button', { name: '关闭', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
   }
+});
+
+test('a saved companion renders and responds to host navigation under the Desktop app CSP', { timeout: 120000 }, async t => {
+  let browser;
+  try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return; }
+  const dist = await mkdtemp(join(tmpdir(), 'study-companion-csp-dist-'));
+  let running;
+  t.after(async () => {
+    await browser.close();
+    await running?.close();
+    await rm(dist, { recursive: true, force: true, maxRetries: 3 });
+  });
+  const { lesson } = getSampleCompanionBundle('comp-demo-damping', 'zh');
+  await buildPreview({ outdir: dist });
+  running = await startLateServer({ distDir: dist, seed: async root => {
+    const service = new StudyService(root);
+    try {
+      await service.call('source.add', { id: 'csp-source', title: '振动资料', course, text: '阻尼振动的伴学资料。' });
+      await service.call('companion.compile', { course, lesson });
+      await service.call('focus.set', { course });
+    } finally {
+      service.dispose();
+    }
+  } });
+  const { page } = await openPage(browser, running, { lang: 'zh', theme: 'dark' });
+  // Tauri adds hashes and the entry nonce. The hashes make 'unsafe-inline' ineffective in srcdoc.
+  const nonce = 'desktop-fixture-nonce';
+  const config = JSON.parse(await readFile(new URL('../packages/studyhub-desktop/src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+  const csp = config.app.security.csp.replace(/script-src [^;]+/, `$& 'nonce-${nonce}' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='`);
+  await page.route(new URL('/', running.server.url).href, async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('<script>', `<script id="studyhub-desktop-entry" nonce="${nonce}">`);
+    await route.fulfill({ response, body, headers: { ...response.headers(), 'content-security-policy': csp } });
+  });
+  await page.goto(running.server.url);
+  await (await revealNavRow(page, 'outline')).click();
+  await page.locator('.sh-comp-bar__row').filter({ hasText: lesson.title }).getByRole('button', { name: '打开', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: lesson.title });
+  const iframe = dialog.locator('iframe.sh-comp-viewer__frame');
+  const frame = iframe.contentFrame();
+  const heading = frame.locator('#stage').getByRole('heading', { level: 1 });
+  await heading.filter({ hasText: lesson.slides[0].title }).waitFor({ timeout: 10000 });
+  assert.equal(await iframe.getAttribute('sandbox'), 'allow-scripts');
+  assert.equal(await heading.evaluate(() => globalThis.origin), 'null');
+  await dialog.getByRole('button', { name: '下一张伴学页' }).click();
+  await heading.filter({ hasText: lesson.slides[1].title }).waitFor({ timeout: 10000 });
 });

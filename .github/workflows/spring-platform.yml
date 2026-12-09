@@ -2,6 +2,11 @@ name: StudyHub Spring platform
 
 on:
   workflow_call:
+    inputs:
+      main_base:
+        description: Last successful verify commit on main, or empty to require the Spring checks
+        type: string
+        default: ''
     outputs:
       required:
         description: "'true' when the change touches Spring itself, so verify lets this workflow's result block it"
@@ -34,13 +39,18 @@ jobs:
           fetch-depth: 2
       - id: changes
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || inputs.main_base }}
+          EVENT: ${{ github.event_name }}
         run: |
           # build: Spring ships with this code, so run its checks. required: the change is Spring itself, so a red result blocks it.
           build=true
           required=false
+          if [[ "$EVENT" == push ]]; then
+            required=true
+          fi
           if [[ -n "$BASE" && "$BASE" != 0000000000000000000000000000000000000000 ]]; then
             if git cat-file -e "$BASE^{commit}" || git fetch --depth=1 origin "$BASE"; then
+              required=false
               if git diff --quiet "$BASE" HEAD -- packages/studyhub-spring packages/studyhub-desktop lib ui locale \
                   scripts/build.mjs scripts/host-react.mjs scripts/qa tests/helpers package.json package-lock.json \
                   .npmrc .github/actions/setup-chromium .github/workflows/spring-platform.yml .github/workflows/verify.yml; then

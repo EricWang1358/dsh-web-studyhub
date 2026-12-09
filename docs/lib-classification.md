@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 96 |
-| Used by several contexts | 80 |
-| Used by exactly one context | 135 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 109 |
+| Used by ui | 91 |
+| Used by several contexts | 81 |
+| Used by exactly one context | 137 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 111 |
 
-## Used by ui (96)
+## Used by ui (91)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -27,10 +27,10 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/board-model.js`: 25 ui files; 15 other lib files
 - `lib/book-flip.js`: 1 ui file; 1 other lib file
 - `lib/book-settings.js`: 6 ui files; contexts generation, system; 7 other lib files
-- `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 28 other lib files
+- `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 29 other lib files
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
-- `lib/cloze-text.js`: 5 ui files; contexts authoring, bank, courses, generation, library, materials, notes, recording, study; 36 other lib files
+- `lib/cloze-text.js`: 5 ui files; contexts authoring, bank, courses, generation, library, materials, notes, recording, study; 35 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 4 other lib files
 - `lib/course-book-ai-anchor.js`: 1 ui file
 - `lib/course-book-ai-text.js`: 5 ui files; context generation; 10 other lib files
@@ -61,10 +61,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-prep-settings.js`: 2 ui files; contexts generation, system; 2 other lib files
 - `lib/exam-timing.js`: 3 ui files; context study; 3 other lib files
 - `lib/fix-phrases.js`: 2 ui files; 1 other lib file
-- `lib/focus-points.js`: 1 ui file; contexts generation, study; 20 other lib files
-- `lib/footnote-html.js`: 3 ui files; 3 other lib files
-- `lib/footnote-syntax.js`: 6 ui files; 5 other lib files
-- `lib/generation-failure.js`: 2 ui files; context generation; 7 other lib files
+- `lib/focus-points.js`: 1 ui file; contexts generation, study; 19 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
 - `lib/import-errors.js`: 1 ui file; context materials; 2 other lib files
 - `lib/inbox-kinds.js`: 2 ui files; context library; 3 other lib files
@@ -86,11 +83,9 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/math-scan.js`: 1 ui file; 3 other lib files
 - `lib/mineru-install-text.js`: 1 ui file; context audio; 1 other lib file
 - `lib/model-effort.js`: 5 ui files; contexts audio, generation; 9 other lib files
-- `lib/model-retry.js`: 2 ui files; contexts coach, generation; 8 other lib files
 - `lib/model-text.js`: 1 ui file; contexts bank, study; 1 other lib file
 - `lib/notation.js`: 1 ui file; context generation; 14 other lib files
 - `lib/passage-translation.js`: 2 ui files; contexts generation, materials; 1 other lib file
-- `lib/plain-reason.js`: 2 ui files; context audio; 3 other lib files
 - `lib/plan-weekly.js`: 1 ui file; 3 other lib files
 - `lib/question-references.js`: 3 ui files; context generation; 6 other lib files
 - `lib/question-voice.js`: 3 ui files; 3 other lib files
@@ -113,7 +108,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 14 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (80)
+## Used by several contexts (81)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 39 other lib files
@@ -147,7 +142,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-alignment.js`: contexts courses, library
 - `lib/experimental.js`: contexts generation, library, system
 - `lib/focus-progress.js`: contexts generation, library; 4 other lib files
-- `lib/focus.js`: contexts audio, authoring, bank, courses, generation, library, materials, recording, study; 33 other lib files
+- `lib/focus.js`: contexts audio, authoring, bank, courses, generation, library, materials, recording, study; 32 other lib files
 - `lib/followup.js`: contexts bank, coach, materials, notes, study; 5 other lib files
 - `lib/generation-modules.js`: contexts authoring, generation; 9 other lib files
 - `lib/generation-settings.js`: contexts audio, generation, materials, system; 17 other lib files
@@ -170,6 +165,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/material-source-versions.js`: contexts bank, generation, library, materials; 5 other lib files
 - `lib/mineru-history.js`: contexts audio, jobs, materials; 1 other lib file
 - `lib/mineru-job.js`: contexts audio, jobs; 2 other lib files
+- `lib/model-retry.js`: contexts coach, generation; 9 other lib files
 - `lib/oral-exam.js`: contexts library, study; 1 other lib file
 - `lib/practice-settings.js`: contexts coach, study, system; 12 other lib files
 - `lib/prereq.js`: contexts bank, coach, generation, library, notes, recording, study; 14 other lib files
@@ -196,7 +192,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (135)
+## Used by exactly one context (137)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -266,6 +262,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-coach.js`: context coach
 - `lib/existing-scope.js`: context generation; 2 other lib files
 - `lib/gemini.js`: context audio; 5 other lib files
+- `lib/generation-failure.js`: context generation; 8 other lib files
 - `lib/generation-limits.js`: context generation; 4 other lib files
 - `lib/generation-report.js`: context generation; 2 other lib files
 - `lib/generation-run-store.js`: context generation
@@ -301,6 +298,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/part-plan.js`: context generation; 3 other lib files
 - `lib/pdf-chunker.js`: context audio; 1 other lib file
 - `lib/pdf-text.js`: context materials; 1 other lib file
+- `lib/plain-reason.js`: context audio; 4 other lib files
 - `lib/plan-record.js`: context generation; 3 other lib files
 - `lib/plan-targets.js`: context generation; 2 other lib files
 - `lib/quote-match.js`: context generation; 3 other lib files
@@ -334,7 +332,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (109)
+## Used by none of these (other lib files, entry points, scripts and tests only) (111)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -373,6 +371,8 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/effort-rejection.js`: 1 other lib file
 - `lib/exam-day-band.js`: 1 other lib file
 - `lib/focus-image-stage.js`: 1 other lib file
+- `lib/footnote-html.js`: 4 other lib files
+- `lib/footnote-syntax.js`: 6 other lib files
 - `lib/generation-agent.js`: 1 other lib file
 - `lib/generation-continuable.js`: 1 other lib file
 - `lib/generation-yield.js`: 4 other lib files

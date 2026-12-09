@@ -112,6 +112,9 @@ The strict project currently checks:
 - [lib/fix-phrases.js](../lib/fix-phrases.js) for the library’s saved repair phrases.
 - [lib/short-text-list.js](../lib/short-text-list.js) for the shared normalization and validation of both lists.
 - [lib/shared/primitives.js](../lib/shared/primitives.js) for pure shared primitives including normalized course keys.
+- [lib/course-tree.js](../lib/course-tree.js) for course paths, ancestry and tree rows.
+- [lib/contexts/study/focus-text.js](../lib/contexts/study/focus-text.js) for compiling focus topics and matching card text.
+- [lib/domain.js](../lib/domain.js) for draft and publish validation, review ordering, cloze grading and public card projection.
 
 The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
@@ -120,6 +123,14 @@ The Generation UI uses [lib/contracts/generation-contract.js](../lib/contracts/g
 The checked form request builder in `ui/generate-form.js` prepares the payload for `generate`. The form prices its own estimate through `usage.estimate`. Exam Coach sends its calibrated request to `generate.preview`, which resolves plan and stage rules without enqueuing a job or calling a model. The host retains its existing continuation and case-paper inputs.
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
+
+## Browser failure diagnostics
+
+[lib/contracts/failure-contract.js](../lib/contracts/failure-contract.js) exposes the read-only helpers used by generation failure summaries, model action reports and copied diagnostics. Generation failure codes, model error metadata and redaction still come from their original modules. The retry loop stays behind its host entry. The legacy snapshot adapter keeps its own entry to preserve the six-wave workspace load. Task timing also retains its separate import so it loads with TaskConsole.
+
+## Browser Markdown reading contract
+
+The note, document and Review Book readers use [lib/contracts/markdown-contract.js](../lib/contracts/markdown-contract.js) for fences and citation marks. The document and math readers use [lib/contracts/page-footnotes-contract.js](../lib/contracts/page-footnotes-contract.js) for converted page footnotes. The document reader uses the typed slices to draw the footnote while retaining the stored text for passage selection. Host callers keep using the same parser implementations for quote matching and evidence extraction. The two browser entry points preserve the page-footnote parser's lazy loading.
 
 ## Browser Study scheduling contract
 

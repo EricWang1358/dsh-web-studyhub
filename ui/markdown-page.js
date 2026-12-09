@@ -1,7 +1,7 @@
 import { createMarkdown } from './note-markdown.js';
 import { renderStudyFormula } from './study-math-render.js';
 import { esc, withoutNamespace } from './static-page.js';
-import { AT_MARK, DEFINITION } from '../lib/footnote-syntax.js';
+import { AT_MARK, DEFINITION } from '../lib/contracts/markdown-contract.js';
 
 /* Markdown as the BODY of one self-contained static page (#896): the part every page the app saves as a file from Markdown shares (the whole review book,
    ui/book/book-html.js; the pocket review page, #887). Pure, no React, no script, no address: the page it builds names none.

@@ -6,7 +6,7 @@
    whether a whole-point block mostly restates the notes, and whether a block starts folded. Pure, no React, no DOM; nothing here changes a file. */
 import { aiBlocks, anchorIn, weaveBlocks, withoutAiBlocks } from '../../lib/course-book-ai-text.js';
 import { withoutQaMarkers } from '../../lib/course-book-qa-text.js';
-import { DEFINITION, MARK_SOURCE, MARKS } from '../../lib/footnote-syntax.js';
+import { DEFINITION, MARK_SOURCE, MARKS } from '../../lib/contracts/markdown-contract.js';
 import { withLines } from './ai-lines.js';
 
 const LABELS = {

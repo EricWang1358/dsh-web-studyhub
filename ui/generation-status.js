@@ -10,7 +10,7 @@ import {
   depthOf, GENERATION_SETTINGS_DEFAULTS, normalizeGenerationSettings, resolveGenerationRequest,
 } from '../lib/contracts/generation-contract.js';
 import { DIMENSIONS, issueCode, reasonLabel } from './quality-reasons.js';
-import { classifyFailure } from '../lib/generation-failure.js';
+import { classifyFailure } from '../lib/contracts/failure-contract.js';
 import { formatClauses } from './format.js';
 import { USAGE_STAGES, stageUsage } from '../lib/stage-usage.js';
 import { jobPart, partTitle } from './deck-parts.js';
