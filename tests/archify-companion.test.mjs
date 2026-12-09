@@ -74,6 +74,16 @@ test('the document is wrapped, not rewritten: one CSP meta and one click guard g
   assert.ok(m.framedDocument('<!doctype html><p>x').startsWith('<!doctype html><meta http-equiv="Content-Security-Policy" '), 'neither: right after the doctype');
 });
 
+test('the desktop frame applies its nonce without rewriting deeply nested imported markup', () => {
+  const opening = '<div>'.repeat(3000);
+  const closing = '</div>'.repeat(3000);
+  const content = '<!-- <script>comment</script> --><SCRIPT nonce=old>"<script>";</SCRIPT><script src="external.js"></script>';
+  const html = `<!DOCTYPE HTML><html><head></head><body>${opening}${content}${closing}</body></html>`;
+  const framed = m.framedDocument(html, null, 'desktop-nonce');
+  assert.equal(framed.slice(framed.indexOf('<body>')), html.slice(html.indexOf('<body>')).replace('nonce=old', 'nonce="desktop-nonce"'));
+  assert.match(framed, /<script nonce="desktop-nonce">document\.addEventListener/);
+});
+
 test('the guard script runs: an outside link is stopped and a # link is not', () => {
   const framed = m.framedDocument('<html><head></head><body></body></html>');
   const script = /<script>([\s\S]*?)<\/script>/.exec(framed)[1];
