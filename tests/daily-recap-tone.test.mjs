@@ -173,15 +173,16 @@ test('the rewrite stage of the fake model removes passages with internal terms a
 
 /* The generation pipeline: a leaking final writing is rewritten once before it is saved. */
 async function pipeline(t, complete, count) {
+  const recapDay = '2026-10-04';
   const root = await mkdtemp(join(tmpdir(), 'recap-tone-'));
   const service = new StudyService(root, { complete, ...switchOptions(SWITCH_MODE, { complete, paths: ['dailyRecap'] }) });
   t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   await service.store.update(state => {
     state.decks.push({ id: 'd', title: '数学', course: '数学', cards: Array.from({ length: count }, (_, i) => ({ id: `d-${i}`, kind: 'quiz', topic: `知识点 ${i % 3}`,
       prompt: `题目 ${i}`, answer: '正确答案', explanation: '先核对条件，然后展开推理。', options: [{ id: 'a', text: '正确选项', correct: true }, { id: 'b', text: '干扰选项' }] })) });
-    for (let i = 0; i < count; i++) state.attempts.push({ id: `a${i}`, runId: 'seed', deckId: 'd', quiz_id: `d-${i}`, timestamp: new Date().toISOString(), grade: 4, assessment: 'graded' });
+    for (let i = 0; i < count; i++) state.attempts.push({ id: `a${i}`, runId: 'seed', deckId: 'd', quiz_id: `d-${i}`, timestamp: `${recapDay}T12:00:00.000Z`, grade: 4, assessment: 'graded' });
   });
-  const { id } = await service.call('note.daily.generate', { course: '数学' });
+  const { id } = await service.call('note.daily.generate', { course: '数学', day: recapDay, timeZone: 'UTC' });
   // Poll by a deadline, not a count: a count of short polls is a wall-clock budget of about a second, which a busy CI machine overran.
   const deadline = Date.now() + 10_000;
   do {
