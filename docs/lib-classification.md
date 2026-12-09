@@ -61,7 +61,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-prep-roles.js`: 3 ui files; context generation
 - `lib/exam-prep-settings.js`: 2 ui files; contexts generation, system; 2 other lib files
 - `lib/exam-timing.js`: 3 ui files; context study; 3 other lib files
-- `lib/fix-phrases.js`: 2 ui files; 2 other lib files
+- `lib/fix-phrases.js`: 2 ui files; 1 other lib file
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 20 other lib files
 - `lib/footnote-html.js`: 3 ui files; 3 other lib files
 - `lib/footnote-syntax.js`: 6 ui files; 5 other lib files

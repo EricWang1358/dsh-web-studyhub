@@ -186,12 +186,14 @@ From `0f5dd7e25`, the single key-point identifier implementation moved to `lib/c
 
 Strict compiler results using the same Node 22.22.3 and TypeScript 5.9.3 configuration:
 
-| Root | Before | Key-point dependency move | With strict closure |
+| Root | Before | Key-point dependency move | With initial strict closure |
 | --- | ---: | ---: | ---: |
 | `lib/answer-card.js` | 65 JS files / 2,590 diagnostics | 8 JS files / 139 diagnostics | 8 JS files / 0 diagnostics |
 | `lib/domain.js` | 73 JS files / 2,786 diagnostics | 73 JS files / 2,534 diagnostics | 73 JS files / 2,395 diagnostics |
 
-The domain trial continues to exit 2 with 58 diagnostics in the entry module itself. Removing the import through `case-study.js` leaves the course graph reachable through focus. The strict Program contains nineteen repository JavaScript files. The answer-card root adds the key-point helper, review-integrity, course-rules, fix-phrases, short-text-list and shared primitives. Its eighth file, quote-locate, was already checked.
+The domain trial continues to exit 2 with 58 diagnostics in the entry module itself. Removing the import through `case-study.js` leaves the course graph reachable through focus. The strict Program contains nineteen repository JavaScript files. The answer-card root brings in the key-point helper, review integrity, course rules, the short-text list and shared primitives. Quote location was already checked. Saved repair phrases now have their own strict entry to preserve that coverage when course rules stop importing them.
+
+The production host build measured six sequential workspace startup waves at parent `455c037d4` and seven after removing the answer-card dependency on case-study at `0d5d46d5b`. Esbuild split review integrity and course rules into a new chunk, with the shared short-text list a further static dependency. Moving the shared limits to the short-text list lets course rules import them directly. Inlining the stateless list utility in the host build restores six waves at 1,404,540 shipped JavaScript bytes. Both source exports still expose the same frozen limits in Node.
 
     npm run typecheck:core
     npm run typecheck
