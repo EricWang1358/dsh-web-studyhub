@@ -14,7 +14,7 @@ function ChemistryTool() {
     event.preventDefault();
     const token = ++request.current; setWorking(true); setResult(null);
     try {
-      const { balanceEquation } = await import('../lib/chemistry-balance.js');
+      const { balanceEquation } = await import('./settings/chemistry-balance.js');
       const next = balanceEquation(input);
       if (request.current === token) setResult(next);
     } catch { if (request.current === token) setResult({ status: 'not_checked' }); }
@@ -44,7 +44,7 @@ function SymbolicTool() {
     event.preventDefault();
     const token = ++request.current; setWorking(true); setResult(null);
     try {
-      const { proveIdentity } = await import('../lib/symbolic-proof.js');
+      const { proveIdentity } = await import('./settings/symbolic-proof.js');
       const next = proveIdentity(left, right);
       if (request.current === token) setResult(next);
     } catch { if (request.current === token) setResult({ status: 'not_checked' }); }

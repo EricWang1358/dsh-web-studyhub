@@ -42,8 +42,10 @@ test('a handwritten reason is required, and a reason does not waive the import l
 });
 
 test('the scan sees dynamic imports, and nothing that is only a comment or build output', () => {
-  const dynamic = [...imports].filter(([, users]) => users.some(({ kind }) => kind === 'dynamic')).map(([target]) => target);
-  assert.ok(dynamic.includes('lib/chemistry-balance.js') && dynamic.includes('lib/symbolic-proof.js'), 'ScienceSettings loads these two with import()');
+  for (const tool of ['chemistry-balance', 'symbolic-proof']) {
+    const to = `ui/settings/${tool}.js`;
+    assert.deepEqual(edges.filter(edge => edge.to === to), [{ from: 'ui/ScienceSettings.jsx', to, kind: 'dynamic' }]);
+  }
   assert.ok(![...imports.keys()].some((target) => /^lib\/client(?:\.|\/)/.test(target)), 'lib/client*.js is build output');
   assert.ok(![...imports.keys()].includes('lib/types.js'), 'lib/types.js is named only in JSDoc type comments');
 });

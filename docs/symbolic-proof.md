@@ -1,6 +1,6 @@
 # Exact symbolic polynomial identities
 
-`lib/symbolic-proof.js` exports a synchronous, browser-safe `proveIdentity(left, right)` function. It uses only JavaScript and BigInt, with no provider call, dependency, `eval`, filesystem access, or numerical sampling.
+`ui/settings/symbolic-proof.js` exports a synchronous, browser-safe `proveIdentity(left, right)` function. It uses only JavaScript and BigInt, with no provider call, dependency, `eval`, filesystem access, or numerical sampling.
 
 ```js
 proveIdentity('(x+1)^2', 'x^2+2x+1');

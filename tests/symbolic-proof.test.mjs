@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { proveIdentity } from '../lib/symbolic-proof.js';
+import { proveIdentity } from '../ui/settings/symbolic-proof.js';
 
 test('proves polynomial identities by exact expansion', () => {
   const result = proveIdentity('(x+1)^2', 'x^2+2x+1');

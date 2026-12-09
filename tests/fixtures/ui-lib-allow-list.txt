@@ -7,7 +7,6 @@ lib/answer-card.js | Book HTML exports answer-card vocabulary shared with host g
 lib/application-messages-en.js | The English client catalogue loads translated backend messages on demand.
 lib/application-messages.js | The UI translates the same error and status messages the host emits.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
-lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
 lib/contexts/notes/note-links.js | Notes resolves the shared links and automatic titles written by the host.
 lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
 lib/contracts/board.js | Study Board and its launch controls use the same task projections, optimistic actions and link eligibility as the host.
@@ -51,5 +50,4 @@ lib/repair-evidence.js | Draft displays the repair evidence emitted by its revie
 lib/sections.js | Reader outlines and coverage forms use the same sections as host coverage calculations.
 lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
 lib/study-image-markdown.js | Draft previews read the saved local image markers used by the host.
-lib/symbolic-proof.js | Science Settings loads the local symbolic calculator on demand.
 lib/usage-registry.js | Usage surfaces label the stable operation names written to usage entries.

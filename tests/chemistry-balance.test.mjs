@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { balanceEquation } from '../lib/chemistry-balance.js';
+import { balanceEquation } from '../ui/settings/chemistry-balance.js';
 
 test('neutral molecular equations receive exact minimal positive integer coefficients', () => {
   for (const [input, coefficients, equation] of [

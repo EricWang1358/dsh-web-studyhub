@@ -4,7 +4,7 @@
  * Evaluates all 4 core StudyHub agent contracts defined in `evals/cases/*.json` against real StudyHub
  * engines (`lib/study-scene.js`, `lib/contexts/study/voice-handoff.js`, `lib/assistant-boundary.js`,
  * `lib/generation.js`, `lib/contexts/generation/content-language.js`, `lib/study-skills.js`,
- * `lib/calculation-check.js`, `lib/chemistry-balance.js`, and `ui/agent-prompts/*`).
+ * `lib/calculation-check.js`, `ui/settings/chemistry-balance.js`, and `ui/agent-prompts/*`).
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -18,7 +18,7 @@ import { parseJson, salvageAuthoredCards } from '../lib/generation.js';
 import { languageIssues, notEnglish, withContentLanguage } from '../lib/contexts/generation/content-language.js';
 import { parseSkill } from '../lib/study-skills.js';
 import { checkCalculation } from '../lib/calculation-check.js';
-import { balanceEquation } from '../lib/chemistry-balance.js';
+import { balanceEquation } from '../ui/settings/chemistry-balance.js';
 import { loadUi } from '../tests/helpers/ui-module.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
