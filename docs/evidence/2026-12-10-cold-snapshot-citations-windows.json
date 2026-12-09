@@ -1,0 +1,235 @@
+{
+  "dateTaipei": "2026-12-10",
+  "environment": {
+    "platform": "win32",
+    "node": "22.22.3",
+    "chromium": "158.0.8127.108",
+    "viewport": [
+      1440,
+      900
+    ],
+    "language": "zh",
+    "theme": "dark"
+  },
+  "baselineCommit": "381e0a056289e27423fae80c4fcf9aa80eae60b4",
+  "changedCoverageGitBlob": "877482597aeb491b54360c500976d24a8e575a82",
+  "seed": 7,
+  "fixture": [
+    {
+      "mode": "original",
+      "sources": 600,
+      "decks": 20,
+      "runs": 40,
+      "attempts": 2500,
+      "sectionSources": {
+        "1": 588,
+        "8": 12
+      },
+      "published": 10000,
+      "publishedExact": 0,
+      "embedded": 550,
+      "embeddedExact": 0,
+      "fingerprints": 5000,
+      "completeFingerprints": 5000,
+      "pubOnSingleSection": 9930,
+      "pubOnMultiSection": 70,
+      "sourceChars": 2237605
+    },
+    {
+      "mode": "exact",
+      "sources": 600,
+      "decks": 20,
+      "runs": 40,
+      "attempts": 2500,
+      "sectionSources": {
+        "1": 588,
+        "8": 12
+      },
+      "published": 10000,
+      "publishedExact": 10000,
+      "embedded": 550,
+      "embeddedExact": 550,
+      "fingerprints": 5000,
+      "completeFingerprints": 5000,
+      "pubOnSingleSection": 9930,
+      "pubOnMultiSection": 70,
+      "sourceChars": 2237605
+    }
+  ],
+  "host": {
+    "order": "ABBA per fixture",
+    "units": "milliseconds",
+    "comparisons": [
+      {
+        "fixture": "original",
+        "baseline": [
+          1589.99,
+          1394.51
+        ],
+        "candidate": [
+          1007,
+          909.42
+        ],
+        "baselineMedian": 1492.25,
+        "candidateMedian": 958.21,
+        "deltaPercent": -35.79,
+        "payloadSha": "fed6dc82156f5103318428e916b789e68af90d94b895920a60f134fafc21294f"
+      },
+      {
+        "fixture": "exact",
+        "baseline": [
+          673.05,
+          662.34
+        ],
+        "candidate": [
+          665.78,
+          682.21
+        ],
+        "baselineMedian": 667.69,
+        "candidateMedian": 674.0,
+        "deltaPercent": 0.94,
+        "payloadSha": "3c66405c85a1228a4394d825f7e6e3923ac60dd29fa17d1b7cffce3373c9e749"
+      }
+    ],
+    "fullResponseEqualityWithinEachFixture": true,
+    "manifestUnchangedInAllRuns": true
+  },
+  "browser": {
+    "assets": "Same production preview build for both host variants",
+    "fixture": "Default seed with unmatched citations",
+    "measurements": [
+      {
+        "variant": "baseline-1",
+        "firstRenderMs": 2692,
+        "firstSnapshot": {
+          "bytes": 1576687,
+          "parseMs": 3,
+          "roundTripMs": 1339.2000000001863,
+          "snapshotHostMs": 1317.36,
+          "serializeMs": 6.35,
+          "httpRemainderMs": 15.490000000186365,
+          "unchanged": false,
+          "afterParseToFirstInteractiveMs": 129
+        },
+        "afterFirstRender": {
+          "heapMb": 16,
+          "domNodes": 656
+        },
+        "manage": {
+          "page": "manage",
+          "openMs": 312,
+          "drawnCards": 120,
+          "domNodes": 1548,
+          "heapMb": 23.2,
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "scriptMs": 53,
+          "layoutMs": 19,
+          "styleMs": 70
+        },
+        "searchMs": 34.9,
+        "consoleErrors": 0,
+        "pageErrors": 0
+      },
+      {
+        "variant": "candidate-2",
+        "firstRenderMs": 2293,
+        "firstSnapshot": {
+          "bytes": 1576688,
+          "parseMs": 2.900000000372529,
+          "roundTripMs": 931.7999999998137,
+          "snapshotHostMs": 908.86,
+          "serializeMs": 6.3,
+          "httpRemainderMs": 16.63999999981372,
+          "unchanged": false,
+          "afterParseToFirstInteractiveMs": 130.1999999997206
+        },
+        "afterFirstRender": {
+          "heapMb": 16.1,
+          "domNodes": 656
+        },
+        "manage": {
+          "page": "manage",
+          "openMs": 306,
+          "drawnCards": 120,
+          "domNodes": 1548,
+          "heapMb": 23.2,
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "scriptMs": 48,
+          "layoutMs": 19,
+          "styleMs": 69
+        },
+        "searchMs": 39.5,
+        "consoleErrors": 0,
+        "pageErrors": 0
+      },
+      {
+        "variant": "candidate-3",
+        "firstRenderMs": 2465,
+        "firstSnapshot": {
+          "bytes": 1576689,
+          "parseMs": 3.2000000001862645,
+          "roundTripMs": 1038.2999999998137,
+          "snapshotHostMs": 1014.16,
+          "serializeMs": 6.36,
+          "httpRemainderMs": 17.779999999813768,
+          "unchanged": false,
+          "afterParseToFirstInteractiveMs": 134.89999999990687
+        },
+        "afterFirstRender": {
+          "heapMb": 16,
+          "domNodes": 656
+        },
+        "manage": {
+          "page": "manage",
+          "openMs": 321,
+          "drawnCards": 120,
+          "domNodes": 1548,
+          "heapMb": 23.2,
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "scriptMs": 56,
+          "layoutMs": 19,
+          "styleMs": 76
+        },
+        "searchMs": 35.3,
+        "consoleErrors": 0,
+        "pageErrors": 0
+      },
+      {
+        "variant": "baseline-4",
+        "firstRenderMs": 2615,
+        "firstSnapshot": {
+          "bytes": 1576687,
+          "parseMs": 3,
+          "roundTripMs": 1369.8000000002794,
+          "snapshotHostMs": 1347.15,
+          "serializeMs": 6.71,
+          "httpRemainderMs": 15.940000000279305,
+          "unchanged": false,
+          "afterParseToFirstInteractiveMs": 131.29999999981374
+        },
+        "afterFirstRender": {
+          "heapMb": 16.1,
+          "domNodes": 656
+        },
+        "manage": {
+          "page": "manage",
+          "openMs": 324,
+          "drawnCards": 120,
+          "domNodes": 1548,
+          "heapMb": 23.2,
+          "longTasks": 0,
+          "longTaskMs": 0,
+          "scriptMs": 56,
+          "layoutMs": 19,
+          "styleMs": 74
+        },
+        "searchMs": 37.9,
+        "consoleErrors": 0,
+        "pageErrors": 0
+      }
+    ]
+  }
+}
