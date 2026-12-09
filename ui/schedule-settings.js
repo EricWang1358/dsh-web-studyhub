@@ -1,6 +1,6 @@
-import { defaults } from '../lib/contexts/study/fsrs-read.js';
+import { scheduleDefaults } from '../lib/contracts/store-contract.js';
 
-const fields = Object.keys(defaults);
+const fields = Object.keys(scheduleDefaults);
 
 /** Refresh only pristine scheduling fields, preserving edits and other categories' values. */
 export function syncScheduleSettings(current = {}, before = {}, after = {}) {

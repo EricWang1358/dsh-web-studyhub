@@ -48,6 +48,17 @@ async function libraryWithCanonicalLock(t) {
   return { root, path };
 }
 
+test('a lazy directory lock creates a missing directory and releases the lock after work', async t => {
+  const { root } = await libraryWithCanonicalLock(t);
+  const directory = join(root, 'telemetry');
+  await assert.rejects(stat(directory), { code: 'ENOENT' });
+  const result = await withStoreLock(directory, async () => (await stat(directory)).isDirectory(), {
+    retry: 0, createDirectoryOnMissing: true,
+  });
+  assert.equal(result, true);
+  await assert.rejects(stat(`${directory}.lock`), { code: 'ENOENT' });
+});
+
 test('the process exit hook removes a held lock even when the writer never reaches its finally block', async t => {
   const { root, path } = await libraryWithCanonicalLock(t);
   const storeLock = new URL('../lib/store-lock.js', import.meta.url).href;

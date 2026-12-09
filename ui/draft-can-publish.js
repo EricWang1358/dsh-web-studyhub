@@ -1,4 +1,4 @@
-import { cardMatchesReview } from '../lib/review-integrity.js';
+import { cardMatchesReview } from '../lib/contracts/coverage-resume.js';
 import { draftWork } from './draft-work.js';
 
 /* Every question is what the review saw (lib/review-integrity.js: the stamped place of a citation, citation.at, is not part of what the review saw; any other difference is an edit, and the draft is looked at first). */

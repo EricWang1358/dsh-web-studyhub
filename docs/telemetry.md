@@ -56,3 +56,19 @@ On Windows with Node 22.22.3, we alternated six runs per variant of `node script
 | Amortized time per span in a 20-span burst | 0.271 / 0.302 | 0.237 / 0.261 |
 
 The isolated median improved by 13%, and all six trial medians with the shared descriptor were below the lowest baseline median. The lock alone took about 3 ms at p50. Reaching 1 ms for an isolated completed write would require cheaper cross-process coordination. An OS-backed lock needs a protocol that keeps older hosts from writing under a different lock. A single writer needs crash recovery and must acknowledge each span after its append, with readers and retention using the same coordination.
+
+### Locking an existing telemetry directory
+
+On 2026-12-09, Windows with Node 22.22.3 and a Ryzen 9 7945HX, we ran six alternating pairs of `node scripts/qa/trace-store-perf.mjs 200` against baseline `03adad0276` and the change. Each run used a fresh local library. The recorder now acquires the existing cross-process lease directly, with directory creation on a missing path. Directory validation before and after taking the lock and archive validation before writing still apply.
+
+| Measure | Baseline p50 / p95 (ms) | Change p50 / p95 (ms) |
+| --- | ---: | ---: |
+| Queue submission | 0.020 / 0.032 | 0.017 / 0.027 |
+| Isolated full span write | 4.417 / 5.220 | 3.764 / 4.260 |
+| Bare `appendFile` | 0.591 / 0.795 | 0.607 / 0.805 |
+
+The table gives medians of run-level percentiles. Each paired full-write p95 fell, by 18% at the median of run-level p95s. The portable lease remains the main cost. The stock lock-only probe uses the generic acquisition path and still had a p50 of about 3 ms. The opt-in lock path without archive I/O had a median run p50 of 2.50 ms in a separate six-pair isolation probe. The archive write target of under 1 ms p95 remains open.
+
+A separate offline check used the real Host `generate` and `job.wait` actions with a fixed one-card fixture and fake model responses. Each run used six alternating pairs with six jobs in each arm, after a warmup. All enabled jobs emitted four spans. Disabled jobs created no telemetry directory. Host submit p95 was 35.46 ms disabled and 35.92 ms enabled on the baseline, and 33.83 ms disabled and 31.25 ms enabled with the change. End-to-end job p95 was 282.52 and 277.98 ms on the baseline and 245.02 and 228.94 ms with the change. These aggregate timings varied across runs and include generation, storage and polling. Serial replay of 200 spans from that workload measured 0.072 and 0.069 ms enqueue p95 and 6.033 and 5.211 ms full-write p95, respectively.
+
+In a local recovery check, baseline and updated writers appended 30 spans each to one archive in separate processes. All 60 spans remained readable in each writer's order. After forcing a writer to exit while holding the lock with a partial line, the check aged the abandoned lease by 31 seconds to exercise stale-lock recovery. A new writer appended successfully, and the reader returned 61 valid spans and one damaged line.

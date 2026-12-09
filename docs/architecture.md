@@ -132,7 +132,7 @@ The Generation UI uses [lib/contracts/generation-contract.js](../lib/contracts/g
 
 The same request contract exposes formula notation, course rules, optional reference examples and generation effort fields used by Generate, Case Create and their settings. Their existing modules retain validation and defaults. The browser uses the effort field names while the host resolves the model route for each stage.
 
-The generation form, draft, materials view and task console use [lib/contracts/coverage-resume.js](../lib/contracts/coverage-resume.js) to read the existing coverage digest, saved rounds, deck parts and continuation options. The snapshot and `coverage.get` keep their existing shapes. The host and Node callers keep the original exports, including the documented [shortfall projection](../lib/shortfall.js).
+The generation form, draft, materials view and task console use [lib/contracts/coverage-resume.js](../lib/contracts/coverage-resume.js) to read the existing coverage digest, saved rounds, deck parts and continuation options. Draft, Manage and Home also read saved review status through that contract. Draft loads repair evidence with its editor. The snapshot and `coverage.get` keep their existing shapes. The host and Node callers keep the original exports, including the documented [shortfall projection](../lib/shortfall.js).
 
 The checked form request builder in `ui/generate-form.js` prepares the payload for `generate`. The form prices its own estimate through `usage.estimate`. Exam Coach sends its calibrated request to `generate.preview`, which resolves plan and stage rules without enqueuing a job or calling a model. The host retains its existing continuation and case-paper inputs.
 
@@ -167,6 +167,9 @@ The Markdown contract supplies formula scanning, model text decoding and the loc
 The document reader also uses [lib/contracts/reader-passage-contract.js](../lib/contracts/reader-passage-contract.js) to locate quotes, match ongoing passage jobs and identify paragraphs for bilingual view. Existing host callers retain their own entry points. The reader contract stays off the workspace and Desktop first-load graphs.
 
 ## Browser Study scheduling contract
+
+Workspace startup reads saved scheduling defaults from [the Store settings contract](../lib/contracts/store-contract.js) when opening or reconnecting a library. The scheduler preview loads with its settings panel.
+
 
 The review scheduling form uses [`lib/contracts/study-contract.js`](../lib/contracts/study-contract.js) for limits and its preview. `fsrs-read.js` owns the settings type, defaults and limits. `sm2.js` owns the calculation used by the checked `ui/settings/schedule-preview.js` caller. The initial workspace keeps its direct import of the defaults from `fsrs-read.js`. Routing that import through the preview contract caused the host build to load `ts-fsrs` in the workspace's first-load chunks.
 
