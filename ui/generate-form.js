@@ -9,7 +9,7 @@ import {
   autoCompleteOf, BASIC_KINDS, DEFAULT_LEVEL, densityOf, DEPTHS, GENERATION_LEARNER_LEVELS, kindsOfLegacyKind, legacyKindOf,
   levelOf, LEVELS, normalizeNotation, performanceOfDepth, requestKinds, splitCount, STRENGTH,
 } from '../lib/contracts/generation-contract.js';
-import { parseTokenBudget } from '../lib/coverage-run.js';
+import { parseTokenBudget } from '../lib/contracts/coverage-resume.js';
 import { GOAL_QUESTIONS_MAX } from '../lib/limits.js';
 import { nonEvidenceRanges } from '../lib/sections.js';
 import { countOf, levelLabel } from './coverage/copy.js';

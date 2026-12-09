@@ -6,7 +6,7 @@
    A line: { kind: 'writing' | 'failed' | 'undo', id (the block's id: a task's blockId, a deleted block's id), heading (the point's hid), mode, words, title
    (the point's title: a 加一段's block is about it), after (a follow-up continues that block), replace (重新生成 writes that block again), index (undo: where
    the block was among the point's blocks), block (undo: the deleted block), error (failed: the reason) }. */
-import { aiBlocks } from '../../lib/course-book-ai-text.js';
+import { aiBlocks } from '../../lib/contracts/book/content.js';
 
 const squash = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 

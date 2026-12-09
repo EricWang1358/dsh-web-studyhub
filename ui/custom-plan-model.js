@@ -3,7 +3,7 @@ import { formatList, joinMeta } from './format.js';
 import { levelText } from './outline/words.js';
 import { rangeTok } from './token-usage.js';
 import { BASIC_KINDS } from '../lib/contracts/generation-contract.js';
-import { closedParts, customDefaults, lockedParts, partsWithout } from '../lib/custom-plan.js';
+import { closedParts, customDefaults, lockedParts, partsWithout } from '../lib/contracts/book/plan.js';
 
 /* 「你的定制」 (深度定制, lib/custom-plan.js) in words and in toggles: the one-sentence summary of a course's 定制方案, the rough cost line, and the pure changes the card's
    switches make to the record. Every change is a whole, valid record again (the parts closed by lib/custom-plan.js, never a book with no part), so the card saves

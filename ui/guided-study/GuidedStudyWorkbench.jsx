@@ -18,7 +18,7 @@ import { useStudy } from '../study-context.jsx';
 import { useInjectCss } from '../shared.js';
 import css from './guided-study.css';
 import GuidedStudyStart from './GuidedStudyStart.jsx';
-import { hasOptions } from '../../lib/card-kinds.js';
+import { hasOptions } from '../../lib/contracts/question-presentation.js';
 import { fixedOptionLabel } from '../option-label.js';
 import { rubricAttemptPassed } from '../../lib/contracts/course-method-contract.js';
 import { playSound } from '../sound-effects.js';

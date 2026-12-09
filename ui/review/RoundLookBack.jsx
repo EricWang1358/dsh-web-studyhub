@@ -10,7 +10,7 @@ import { Badge, Button, ChunkedRows, Tooltip } from "../components/index.js";
 import { fixedOptionLabel, optionMark } from "../option-label.js";
 import OptionMark from "../OptionMark.jsx";
 import AnswerState from "./AnswerState.jsx";
-import { fixedOptionsOf, hasOptions, isGraded } from "../../lib/card-kinds.js";
+import { fixedOptionsOf, hasOptions, isGraded } from "../../lib/contracts/question-presentation.js";
 import { invalidate, useHostQuery } from "../host-query.js";
 import { useStudy } from "../study-context.jsx";
 import { AppContext } from "../app/app-context.js";

@@ -1,5 +1,5 @@
 import { getUiLanguage } from '../i18n.js';
-import { stripRubricKeyPoints } from '../../lib/card-kinds.js';
+import { stripRubricKeyPoints } from '../../lib/contracts/question-presentation.js';
 import { nameData, say } from './say.js';
 
 /* 'task.check': 「在主会话里检查」 on ui/TaskCardRun.jsx (#778). Hands a hands-on task card (any discipline: code, SQL, derivation,

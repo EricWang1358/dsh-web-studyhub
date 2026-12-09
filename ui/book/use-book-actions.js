@@ -6,7 +6,7 @@ import { useLiveEffect } from '../use-async.js';
 import { localDate } from '../../lib/board-model.js';
 import { goneSet, pointGenerationArgs, rowOf } from './model.js';
 import { STRUCTURE_DONE, structureFailureText } from './book-structure.js';
-import { STRUCTURE_FILE } from '../../lib/course-book-own-titles.js';
+import { STRUCTURE_FILE } from '../../lib/contracts/book/link.js';
 import { UNDO_TIMEOUT } from '../undoable.js';
 import { showBlock, showWords } from './ai-anchors.js';
 import { cardShown, showCard } from './term-card-go.js';

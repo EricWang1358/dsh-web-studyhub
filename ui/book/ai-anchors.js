@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { ui } from '../i18n.js';
-import { anchorSegments } from '../../lib/course-book-ai-anchor.js';
+import { anchorSegments } from '../../lib/contracts/book/content.js';
 import { scrollUnderBar } from './use-book-place.js';
 
 /* The dashed words of an AI block (复习全书 M4): after a paragraph of the book is drawn, the words each block is about get a dashed underline (a span, so it

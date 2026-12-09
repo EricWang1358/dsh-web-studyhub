@@ -5,7 +5,7 @@ import { useInjectCss } from '../shared.js';
 import { TokenEstimateView } from '../TokenUsage.jsx';
 import css from './coverage.css';
 import { COUNT_MAX, COUNT_MIN, COUNT_PRESETS, COVERAGE_CHOICES, CUSTOM_CHOICE, budgetNote, clampCount, coverageChoicePatch, coverageLead, customCountOf, effectiveCoverage, levelNote, levelsLine, suggestCount } from '../generate-form.js';
-import { parseTokenBudget } from '../../lib/coverage-run.js';
+import { parseTokenBudget } from '../../lib/contracts/coverage-resume.js';
 import { autoCompleteOf } from '../../lib/contracts/generation-contract.js';
 import { autoLabel, autoLine, cappedLine, levelLabel, materialsForecastLine, raisedLine, tokensText } from './copy.js';
 

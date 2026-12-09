@@ -2,7 +2,7 @@ import { ui, uiFormat, uiMessage } from '../i18n.js';
 import { hostWords } from '../host-copy.js';
 import { formatDateTime, formatDuration, formatElapsed, formatNumber, joinMeta } from '../format.js';
 import { formatCompactTokens, JOB_STATUS } from '../../lib/contracts/job-contract.js';
-import { runForecast } from '../../lib/coverage-run.js';
+import { runForecast } from '../../lib/contracts/coverage-resume.js';
 import { forecastTime } from '../coverage/copy.js';
 import { parallelNote, reuseNote } from '../audio/audio-notes.js';
 import { audioCallKinds } from './call-labels.js';

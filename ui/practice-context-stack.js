@@ -1,5 +1,5 @@
 import { reviewEntryKey } from './async.js';
-import { cardStemText, CLOZE_MARK } from '../lib/cloze-text.js';
+import { cardStemText, CLOZE_MARK } from '../lib/contracts/question-presentation.js';
 
 export const MAX_PRACTICE_STACK_DEPTH = 20;
 const STORAGE_PREFIX = 'studyhub:last-practice:';
