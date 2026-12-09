@@ -1,4 +1,4 @@
-// Behavioral + timing tests for TUI parallel cold-boot orchestration (#2484):
+// Behavior tests for TUI parallel cold-boot orchestration (#2484):
 // Run: node --test packages/studyhub-tui/tests/cli-parallel-boot.test.mjs
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -34,20 +34,18 @@ async function withUnhandledRejectionCapture(fn) {
 }
 
 describe('cli parallel cold-boot orchestration (#2484)', () => {
-  test('1. overlaps 60ms uiLoader and 60ms hostLoader (< 110ms wall clock)', async () => {
-    let uiResolvedAt = 0;
-    let hostStartedAt = 0;
-    const t0 = performance.now();
-
+  test('1. starts both loaders before either is allowed to finish', async () => {
+    const finish = Promise.withResolvers();
+    const started = new Set();
     const boot = startParallelBoot({
       loadUi: async () => {
-        await sleep(60);
-        uiResolvedAt = performance.now();
+        started.add('ui');
+        await finish.promise;
         return { uiReady: true };
       },
       loadHost: async () => {
-        hostStartedAt = performance.now();
-        await sleep(60);
+        started.add('host');
+        await finish.promise;
         return {
           host: { dispose: async () => {} },
           StudyHubTuiApp: function DummyApp() {
@@ -57,16 +55,18 @@ describe('cli parallel cold-boot orchestration (#2484)', () => {
       },
     });
 
-    const [ui, bundle] = await Promise.all([boot.uiPromise, boot.bootPromise]);
-    const elapsedMs = performance.now() - t0;
-
-    assert.deepEqual(ui, { uiReady: true });
-    assert.ok(bundle && typeof bundle.host.dispose === 'function', 'expected resolved host bundle');
-    assert.ok(
-      hostStartedAt <= uiResolvedAt,
-      `expected hostLoader to start (${hostStartedAt.toFixed(1)}) before uiLoader resolved (${uiResolvedAt.toFixed(1)})`,
-    );
-    assert.ok(elapsedMs < 110, `expected parallel overlap < 110ms, got ${elapsedMs.toFixed(1)}ms`);
+    try {
+      // The coordinator starts both loaders in the same turn, even while neither can finish.
+      assert.deepEqual(started, new Set(['ui', 'host']), 'both loaders must start before either finishes');
+      finish.resolve();
+      const [ui, bundle] = await Promise.all([boot.uiPromise, boot.bootPromise]);
+      assert.deepEqual(ui, { uiReady: true });
+      assert.ok(bundle && typeof bundle.host.dispose === 'function', 'expected resolved host bundle');
+    } finally {
+      finish.resolve();
+      await Promise.allSettled([boot.uiPromise, boot.bootPromise]);
+      await boot.cancel();
+    }
   });
 
   test('2. uiLoader rejection while hostLoader resolves late calls host.dispose() with 0 unhandled rejections', async () => {
