@@ -4,13 +4,17 @@
    tests/fsrs-parity.test.mjs. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { schedule, initialReview, defaults, checkSettings } from "../lib/domain.js";
 import { ratingOfGrade, nextIntervals, memoryState, previewSchedule, LEGACY_KEYS } from "../lib/sm2.js";
 import { cardLevel } from "../lib/mastery.js";
 import { StudyService } from "../lib/service.js";
+import { createDesktopHost } from "../packages/studyhub-desktop/application/desktop-host.js";
+import { createProviderDiscovery } from "../packages/studyhub-desktop/application/provider-discovery.js";
+import { defaultDesktopConfig } from "../packages/studyhub-desktop/domain/config-policy.js";
+import { createInProcessJobExecutor } from "../packages/studyhub-desktop/adapters/runtime/job-executor.mjs";
 
 const source = { id: "s1", title: "Memento notes",
   text: "The Caretaker manages snapshot history without inspecting snapshot contents. The Originator creates snapshots. A Memento holds state." };
@@ -218,4 +222,65 @@ test("the gap under an answer button reads as a person would say it, in both lan
   assert.equal(formatGap(undefined), "");
   setUiLanguage("en");
   try { assert.deepEqual([3, 200, 584].map(formatGap), ["3 d", "7 mo", "1.6 yr"]); } finally { setUiLanguage("zh"); }
+});
+
+test("StudyService and Desktop persist the same review and intervals for a legacy card with no due date", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "study-fsrs-host-"));
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = join(root, "dsh-home");
+  const service = new StudyService(join(root, "service"));
+  let desktop;
+  t.after(async () => {
+    try { await desktop?.dispose(); await service.dispose(); }
+    finally {
+      if (previousHome === undefined) delete process.env.DSH_HOME;
+      else process.env.DSH_HOME = previousHome;
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+  const providerDiscovery = createProviderDiscovery({
+    listCandidates: async () => [],
+    probeVersion: async () => ({ ok: false, version: "", reason: "" }),
+  });
+  let modelCalls = 0;
+  desktop = await createDesktopHost({
+    configStore: { load: async () => ({
+      config: defaultDesktopConfig(),
+      library: { root: join(root, "desktop"), confirmed: true, rootSource: "config" },
+    }) },
+    providerDiscovery,
+    injectedComplete: async () => { modelCalls++; throw new Error("Unexpected model call"); },
+    jobExecutor: createInProcessJobExecutor(),
+    ensureDir: (path) => mkdir(path, { recursive: true }),
+  });
+  const now = new Date(2026, 2, 8, 20, 0, 0, 125);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const settings = { request_retention: 0.9, maximum_interval: 45 };
+  const before = { repetitions: 3, interval_days: 8, ease_factor: 2.5, due_at: null };
+  const throughDesktop = async (action, args) => {
+    const result = await desktop.call(action, args);
+    assert.equal(result.ok, true, action + ": " + result.error);
+    return result.value;
+  };
+  async function reviewAt(call, grade) {
+    const seeded = deck();
+    seeded.id = "deck-" + grade;
+    const [card] = seeded.cards;
+    card.review = before;
+    const blank = await call("export");
+    await call("restore", { state: { ...blank, settings, sources: [source], decks: [seeded], runs: [] } });
+    const run = await call("review.start", { deckId: seeded.id, mode: "flashcard" });
+    const args = { runId: run.id, cardId: card.id };
+    const revealed = await call("review.reveal", args);
+    const { feedback } = await call("review.answer", { ...args, grade });
+    const state = await call("export");
+    return { intervals: revealed.intervals, review: state.decks[0].cards[0].review, grade: feedback.grade, nextDue: feedback.nextDue };
+  }
+  for (const grade of [1, 3, 4, 5]) {
+    const direct = await reviewAt(service.call.bind(service), grade);
+    assert.deepEqual(await reviewAt(throughDesktop, grade), direct);
+    const scheduled = schedule(before, grade, now.toISOString(), settings);
+    assert.deepEqual(direct, { intervals: nextIntervals(before, now.toISOString(), settings), review: scheduled, grade, nextDue: scheduled.due_at });
+  }
+  assert.equal(modelCalls, 0);
 });

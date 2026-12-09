@@ -144,4 +144,21 @@ Changing the normalized locate result from `start: where[hit]` to `start: String
 
 The 116 tests passed. They cover quote normalization and location, citation diagnostics, the generation and publication entry points, and architecture checks. `npm run lint` also passed.
 
-B remains partial. Direct dependencies still outside the strict gate include `answer-card.js`, `focus-points.js`, `sm2.js` and `translation-source.js`. The domain trial also reaches the course dependency graph. After those boundaries are checked, add `lib/domain.js`, then `lib/store.js` and the job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
+### Review scheduler and settings
+
+From `98b2dcb0d`, `lib/sm2.js` enters as a strict root. Its only repository JavaScript dependencies are `lib/contexts/study/fsrs-read.js` and `lib/contexts/system/preserve-unknown-keys.js`. The compiler resolves the installed `ts-fsrs` 5.4.2 declarations. The strict Program now contains ten repository JavaScript files, the seven above and these three.
+
+The standalone scheduler graph goes from 72 diagnostics to zero. The domain trial still exits 2 and goes from 2,896 to 2,830. Its scheduler module clears 39 diagnostics, the read helpers clear 26, and settings preservation clears 7. The net increase of six diagnostics outside this graph follows from the shared helper returning the validated shape with concrete types, which exposes untyped lookups in generation settings, practice settings and focus. The domain entry itself remains at 58 diagnostics.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+
+The two typecheck commands and lint exit 0 on Windows with Node 22.22.3 and TypeScript 5.9.3. Temporarily returning `new Date(aligned ?? due).getTime()` as `due_at` makes `npm run verify` stop at the strict gate with TS2322 and exit 2. The restored check exits 0.
+
+    node --test tests/fsrs-scheduler.test.mjs tests/fsrs-parity.test.mjs tests/fsrs-same-day-reviews.test.mjs tests/fsrs-mastery-and-safety.test.mjs tests/fsrs-local-days.test.mjs tests/fsrs-first-load-closure.test.mjs tests/exam-aware-schedule.test.mjs tests/exam-aware-dst.test.mjs tests/card-schedule-settings.test.mjs tests/focus-points-schedule.test.mjs tests/settings-preserve-unknown-keys.test.mjs tests/review-schedule-integrity.test.mjs tests/plan-schedule-review-cycle.test.mjs tests/pace-forecast.test.mjs tests/desktop-host-parity.test.mjs tests/architecture-boundaries.test.mjs tests/unified-runtime-layout.test.mjs
+
+The 180 tests cover the scheduler, ts-fsrs parity, same-day and local-day behavior, pace forecasts, settings round trips, exam bounds, review integrity and host and architecture checks. The scheduler test includes a fixed-clock StudyService and Desktop review of a legacy card without a due date and compares all four FSRS rating outcomes, their interval previews and stored results. The first-load fixture uses local times for its same-day assertion. Its previous UTC literals fell on different local days in Asia/Taipei. An additional offline comparison produced 2,541 equal results against the parent in each of Asia/Taipei and America/New_York, including both Date and ISO inputs, DST, legacy records and injected times.
+
+B remains partial. Direct dependencies still outside the strict gate include `answer-card.js`, `focus-points.js` and `translation-source.js`. The domain trial also reaches the course dependency graph. After those boundaries are checked, add `lib/domain.js`, then `lib/store.js` and the job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
