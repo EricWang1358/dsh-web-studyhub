@@ -12,6 +12,17 @@ Evidence checked on 2026-12-09 from main at `f59f0a396877013bb75063f2ed69a6cf510
 
 The supported everyday entry points are the [DSH install guide](install.md) and the [Desktop guide](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/desktop.md). The [English README](../README.md#experimental-clients) and [Chinese README](../README.zh-CN.md#实验客户端) link the two experiments and their limits. The [release diagram](architecture.md#product-runtimes-and-release-channels) maps clients to the shared runtime and the optional search extension.
 
+## First-reader README check
+
+On 2026-12-10 Taipei time, two fresh agent readers each opened only one README from commit 632aa4ad3d42563bf58f1141d0fae899d2ac4de8. Both received the same three questions about main clients, experimental clients and their versions or compatibility limits. The intervals are upper bounds from opening the file to the answer reaching the reviewer.
+
+| README | Opened | Answer received by | What the reader found |
+| --- | --- | --- | --- |
+| [English](../README.md) | 02:18:20.388 | 02:18:40 | DSH plugin and standalone Windows Desktop in lines 9 and 48-49. TUI 1.0.0-preview.4 and Spring 0.1.1-beta.1 in lines 52-55, with the terminal audio and WSL limits and the changing Spring formats. |
+| [Chinese](../README.zh-CN.md) | 02:18:57.103 | 02:19:15 | The same main clients and DSH range in lines 9 and 48-49. Both preview tags and the same limitations in lines 52-55. |
+
+Both answers arrived within 30 seconds. Each reader identified the inventory link at line 57 as the place to check the full matrix. This timed check exercised raw README text. A human reading the rendered page is a separate check.
+
 ## Retrieval compatibility evidence
 
 | Host or provider | Release pairing or fallback | Evidence |
