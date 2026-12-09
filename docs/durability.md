@@ -39,7 +39,8 @@ node scripts/qa/crash-consistency.mjs --stage after-manifest-replace --mode cras
 Command:
 
 ```sh
-node --test tests/crash-concurrent.test.mjs
+node scripts/qa/crash-consistency-concurrent.mjs
+node --test tests/crash-concurrent.test.mjs tests/store-lock-timeout.test.mjs
 ```
 
 Verified behavior:
@@ -50,11 +51,24 @@ Verified behavior:
 - final revision is 2,001 after the baseline commit;
 - no write is silently lost.
 
-`tests/store-lock-timeout.test.mjs` verifies the lock-refusal path directly. While `proper-lockfile` holds the library lock, a zero-retry `withStoreLock` writer fails instead of waiting silently; after the lock is released, the same library accepts another write.
+Both [Windows](evidence/storage-durability/2026-12-09-concurrent-windows.json) and [Linux](evidence/storage-durability/2026-12-09-concurrent-linux.json) reported the full per-worker counts on 2026-12-09.
+
+`tests/store-lock-timeout.test.mjs` verifies the lock-refusal path directly. While `proper-lockfile` holds the library lock, a zero-retry `withStoreLock` writer returns `ELOCKED`. After lock release, the same library accepts another write.
 
 ## 2,000-card crash runs
 
 `node scripts/qa/crash-consistency.mjs --rounds 1000` uses a temporary library with 2,000 cards across 20 decks. Each worker changes two deck titles and adds a note in one transaction. The parent terminates only that worker, waits for it to close, and starts a separate recovery reader to compare the full transaction digest. The digest excludes `settings` because unpersisted defaults can differ between processes. A dead writer's empty test-only lock is cleared after recovery so the same fixture can be reused in the next round. The scheduled Windows and Ubuntu workflow archives each platform's JSON report.
+
+### Current seven-boundary runs
+
+Measured on 2026-12-09 at `27f912c83dc689d3ab6b84e9530ae8c147fc23ed`. Per-stage attempts and distributions are in the linked reports.
+
+| Platform | Termination | Rounds | Old state | New state | Failures | Elapsed | Report |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Windows, NTFS, Node 22.22.3 | `taskkill /F` | 1,000 | 858 | 142 | 0 | 1,071,502 ms | [Windows JSON](evidence/storage-durability/2026-12-09-seven-boundaries-windows.json) |
+| Ubuntu 22.04 (WSL2), ext4, Node 22.23.2 | `SIGKILL` | 1,000 | 858 | 142 | 0 | 384,531 ms | [Linux JSON](evidence/storage-durability/2026-12-09-seven-boundaries-linux.json) |
+
+Each platform recovered the complete old state in all 143 trials at each of the six pre-commit boundaries. The 142 trials after manifest replacement all recovered the complete new state.
 
 ### Historical four-boundary runs
 

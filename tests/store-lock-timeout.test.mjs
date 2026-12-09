@@ -20,7 +20,7 @@ test('a zero-retry writer reports the held lock instead of waiting silently, the
   try {
     await assert.rejects(
       () => withStoreLock(root, async () => 'must not run', { retry: { retries: 0 } }),
-      error => error?.code === 'ELOCKED' || /lock/i.test(error?.message || ''),
+      { code: 'ELOCKED' },
     );
   } finally {
     await release();
