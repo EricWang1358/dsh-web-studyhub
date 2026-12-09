@@ -63,7 +63,7 @@ async function tasksFor(page, root) {
 
 /** Select, from the start of `from`, up to and with `to` in the first point's text, the way Shift+arrows do (selection.modify, one character at a time). */
 const selectByKeys = (page, from, to) => page.evaluate(([start, end]) => {
-  const paragraph = [...document.querySelectorAll('[data-book-point] .book-point__part .book-file p')].find(element => element.textContent.includes(start));
+  const paragraph = [...document.querySelectorAll('[data-book-point] .book-file p')].find(element => element.textContent.includes(start));
   paragraph.scrollIntoView({ block: 'center', behavior: 'instant' });
   const walker = document.createTreeWalker(paragraph, 4);
   let node = walker.nextNode();
@@ -386,7 +386,11 @@ test('复习全书 问 AI: the keyboard selection toolbar, the writing line and 
     await english.page.goto(running.server.url);
     await (await revealCourseView(english.page, 'book')).click({ timeout: 30000 });
     await english.page.locator('[data-book-point]').first().waitFor();
-    await selectByKeys(english.page, '只有架构师', '。');
+    const takeaway = english.page.locator('[data-book-point] .book-point__gist p').first();
+    assert.match(await takeaway.innerText(), /架构师的工作是把业务目标/);
+    assert.equal(await takeaway.evaluate(element => !!element.closest('.book-point__part')), false,
+      'the generated takeaway is rendered directly in the point, outside the labelled sections');
+    assert.equal(await selectByKeys(english.page, '架构师的工作', '业务目标'), '架构师的工作是把业务目标');
     await english.page.locator('.book-select[data-placed]').getByRole('button', { name: 'Explain', exact: true }).click();
     const reading = english.page.getByRole('dialog', { name: 'Explain' });
     await reading.getByRole('region', { name: 'Explanation' }).waitFor();
