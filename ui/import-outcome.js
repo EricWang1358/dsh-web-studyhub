@@ -2,7 +2,7 @@
    so the app shell does not pull ImportHub.jsx (50 KB + import-hub.css + LargeDocumentCard) into the workspace closure. */
 
 import { ui, uiFormat } from './i18n.js';
-import { isPagedFormat, isSlideFormat } from '../lib/office/limits.js';
+import { isPagedFormat, isSlideFormat } from '../lib/contracts/materials/document-file.js';
 import { pageListText } from './unread-visuals.js';
 
 /** The confirmation toast: “已导入「X」（N 页）” and what else happened. */

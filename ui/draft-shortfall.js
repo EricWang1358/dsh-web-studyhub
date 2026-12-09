@@ -13,7 +13,7 @@ import { JOB_STATUS } from '../lib/contracts/job-contract.js';
 import { jobRunLine } from './coverage/run-job.js';
 
 export { draftWork } from './draft-work.js';
-export { missingQuestions, canContinueDraft, canAddFromSources } from '../lib/draft-continuation.js';
+export { missingQuestions, canContinueDraft, canAddFromSources } from '../lib/contracts/coverage-resume.js';
 export { issueCode, reasonLabel } from './quality-reasons.js';
 export {
   describeGenerationRecord,

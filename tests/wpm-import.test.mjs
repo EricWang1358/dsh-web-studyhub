@@ -6,7 +6,9 @@ import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { documentBytes } from '../lib/contexts/materials/files.js';
-import { importError } from '../lib/import-errors.js';
+import { IMPORT_ERROR, importError } from '../lib/import-errors.js';
+import { maxBytesFor as hostMaxBytesFor } from '../lib/office/limits.js';
+import { IMPORT_ERROR as browserErrors, maxBytesFor as browserMaxBytesFor } from '../lib/contracts/materials/document-file.js';
 import { classifyImportFailure } from '../lib/large-documents.js';
 
 // UI wave 2, WP-M: the import hub reads one set of limits and formats, and classifies failures by code (#120 #121 #122 #127).
@@ -33,6 +35,11 @@ async function load(patches = []) {
 }
 const hub = await load();
 const failure = (code, limit, message = 'x') => Object.assign(new Error(message), { code, ...(limit === undefined ? {} : { details: { limit } }) });
+
+test('the file contract keeps the host size policy and rejection codes', () => {
+  assert.equal(browserMaxBytesFor, hostMaxBytesFor);
+  assert.equal(browserErrors, IMPORT_ERROR);
+});
 
 test('the backend names its import failures: a code and the limit it enforced (#122)', async () => {
   const error = importError('Document exceeds 8 MB', 'document-too-large', 8 * MB);

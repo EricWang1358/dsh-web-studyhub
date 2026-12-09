@@ -10,7 +10,7 @@ import ModelSetupGate from '../ModelSetupGate.jsx';
 import { modelReadiness } from '../generation-status.js';
 import { displayTitle } from '../../lib/document-title.js';
 import { canonicalSourceItemKey, groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
-import { COVERAGE_DEFAULT, bookCoverage } from '../../lib/book-settings.js';
+import { COVERAGE_DEFAULT, bookCoverage } from '../../lib/contracts/store-contract.js';
 import OutlineTree from './OutlineTree.jsx';
 import BookSample from '../book/BookSample.jsx';
 import BookPick, { hasUnbuiltParts, unbuiltText } from './BookPick.jsx';

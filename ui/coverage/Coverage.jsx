@@ -2,7 +2,7 @@ import React from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Button, Disclosure, StackedBar, Tooltip } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
-import { coverageFromDigest } from '../../lib/coverage.js';
+import { coverageFromDigest } from '../../lib/contracts/coverage-resume.js';
 import css from './coverage.css';
 import { countOf, coverageChipText, coverageHead, coverageLine, focusCoverageLine, planFinished, planFinishedLine, sectionName, shortfallLine, stateMeaning, stateWord, reasonWord, uncoveredHead, weightLine } from './copy.js';
 

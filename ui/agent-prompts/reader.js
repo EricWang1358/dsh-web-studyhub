@@ -1,6 +1,6 @@
 import { getUiLanguage } from '../i18n.js';
 import { PAGE_EVIDENCE_MAX, PAGE_RANGE_EVIDENCE_MAX } from '../../lib/ask-prompt.js';
-import { isSlideFormat } from '../../lib/office/limits.js';
+import { isSlideFormat } from '../../lib/contracts/materials/document-file.js';
 import { listText } from './message.js';
 import { nameData, say } from './say.js';
 import { VISUAL_NAMES, namedVisuals } from '../unread-visuals.js';

@@ -24,10 +24,18 @@ import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-ha
 
 const SHARED_MUST_EXCLUDE = [
   'lib/contracts/audio-setup-contract.js',
+  'lib/contracts/book/plan.js',
+  'lib/plan-weekly.js',
   'lib/contracts/course-method-card.js',
   'lib/course-method-gate.js',
   'lib/course-method-schedule.js',
   'lib/exam-prep-settings.js',
+  'lib/import-errors.js',
+  'lib/office/index.js',
+  'lib/pdf-runtime.js',
+  'lib/pdf-text.js',
+  'ui/ImportHub.jsx',
+  'ui/document-preview/DocumentViewer.jsx',
   'ui/outline/model.js',
   'lib/footnote-html.js',
   'ui/study-map/HomeActivity.jsx',

@@ -11,13 +11,11 @@ lib/ask-prompt.js | Reader range controls share page and evidence limits with th
 lib/assist-contract.js | Assist surfaces construct requests and interpret summaries using the shared action contract.
 lib/board-model.js | Dashboard and study-board controls read and edit the same board shapes as the host.
 lib/book-flip.js | The book's flip mode uses the same question projection as saved review content.
-lib/book-settings.js | Book, Practice settings and outline read the same defaults and optional fields the host persists.
 lib/card-kinds.js | Practice and task UI use the shared card-kind identifiers and option rules.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
 lib/cloze-text.js | Review, voice and display views read the same stored cloze markers as grading.
 lib/contexts/audio/live-excerpt-selection.js | Live Class submits excerpts in the same selection format as its host action.
-lib/contexts/generation/book/plan-parts.js | Book export and lookup display the parts selected by the saved generation plan.
 lib/contexts/generation/paper-selection.js | Course paper rules display the selected sample source using host selection logic.
 lib/contexts/materials/material-practice.js | Sources filters and orders material practice using the host's review urgency rules.
 lib/contexts/materials/unread-visuals.js | The reader and Sources render unread visual markers interpreted by material coverage.
@@ -27,13 +25,16 @@ lib/contexts/system/board-study-targets.js | Board shortcut suggestions and quic
 lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
 lib/contracts/book/link.js | Review Book interprets typed study links without loading its navigation index.
 lib/contracts/book/navigation.js | Book contents, lookup and quick reference use the shared index in the lazy reading view.
+lib/contracts/book/plan.js | Book plans show the shared weekly range, exam handover and the selected custom book parts.
 lib/contracts/course-method-card.js | The card requests the host stage view and falls back to the same progress, readiness and schedule for full state.
 lib/contracts/course-method-contract.js | Course methods and guided practice share stage options and grading with the host.
+lib/contracts/coverage-resume.js | The generation form, draft, materials view and task console share coverage counts, saved round state and whether a draft can continue.
 lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material role suggestions and personal defaults.
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
 lib/contracts/job-contract.js | The UI reads job status, type and stage fields through the browser job contract.
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
+lib/contracts/materials/document-file.js | Import, the source picker and document viewer share the host file types, limits and import rejection codes.
 lib/contracts/materials/document-groups.js | The browser uses the host document identities and page grouping through this read contract.
 lib/contracts/materials/organization.js | Sources browses folder structures and prepares typed pin requests through this contract.
 lib/contracts/materials/source-course.js | Browser pickers resolve source course membership through this contract.
@@ -46,25 +47,17 @@ lib/course-book-ai-anchor.js | Book rendering resolves AI selection anchors made
 lib/course-book-ai-text.js | Book views parse and preserve the same AI block markers the writer stores.
 lib/course-book-own-titles.js | Book history and actions use the title rules for user-owned book files.
 lib/course-book-qa-text.js | The book and practice view share the persisted Q&A marker and card identity rules.
-lib/course-rules.js | The course editor and generation form validate draft rule fields shared with the host.
 lib/course-setup.js | The setup checklist uses the same completion conditions as the saved course setup.
 lib/course-tree.js | Course and deck selectors need stable paths and inherited scope matching.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
-lib/coverage-run.js | Run details and Generate display rounds and token limits using the run owner's vocabulary.
-lib/coverage.js | Coverage and top-up pages interpret the course coverage fields prepared by generation.
-lib/crunch-plan.js | The book shows the same exam-week plan computed for the current material.
-lib/custom-plan.js | The plan editor presents and edits the shared customized study plan structure.
 lib/deck-format.js | The import prompt describes the deck format the host accepts.
-lib/deck-parts.js | The Manage and Draft pages display the deck part labels used by persistence.
 lib/document-title.js | Source picker and reader show stable names for the same imported document.
-lib/draft-continuation.js | The draft view interprets saved continuation requests and shortfall fields.
 lib/draft-fields.js | The draft editor normalizes editable fields consistently with validation and save.
 lib/exam-point-list.js | Exam Prep and practice use the same exam-point list and reader target identities.
 lib/exam-timing.js | Written exam setup and mock paper use the exam clock rules used by the host.
 lib/fix-phrases.js | The review form edits repair phrases within the host's validation limits.
 lib/focus-points.js | Focus intake uses the existing topic matching and cleanup rules.
 lib/generation-path.js | The local path planner stays isolated to keep the Host workspace within six dependency waves.
-lib/import-errors.js | The import form maps the error codes emitted by the parser to user actions.
 lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds the host records.
 lib/jev-messages.js | The Jev controls display messages from the same flow used by the optional adapter.
 lib/jev-providers.js | The Jev controls use the provider aliases understood by the optional adapter.
@@ -84,10 +77,6 @@ lib/math-scan.js | The UI renders the same formula boundaries recognized in stor
 lib/mineru-install-text.js | Conversion setup presents recovery and installation messages from the local importer.
 lib/model-effort.js | Effort controls prepare provider and effort options accepted by the host.
 lib/model-text.js | Study text renders the same sanitized presentation of model content as the backend.
-lib/notation.js | The Generate form displays and normalizes notation names accepted by generation.
-lib/office/limits.js | The picker and reader identify paged and slide formats and respect host loading limits.
-lib/plan-weekly.js | The book's exam-week view presents the shared plan sequence.
-lib/question-references.js | Question editors and case generation read the same example reference fields.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
 lib/recommend-text.js | Wrong Book shows the same recommendation text interpreted by study logic.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
@@ -95,9 +84,7 @@ lib/repair-evidence.js | Draft displays the repair evidence emitted by its revie
 lib/review-integrity.js | Draft and Manage interpret the same saved review state and publish eligibility.
 lib/sections.js | Reader outlines and coverage forms use the same sections as host coverage calculations.
 lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
-lib/shortfall.js | Coverage shows and resumes shortfalls recorded by generation.
 lib/source-provenance.js | Source and citation views report provenance written by the material library.
-lib/stage-effort.js | Generation Settings presents the effort policies applied to model stages.
 lib/stage-usage.js | Generation status groups persisted usage records by their shared stage keys.
 lib/study-image-markdown.js | Draft previews read the saved local image markers used by the host.
 lib/study-image-policy.js | Reader image previews apply the local path policy shared with the host.
