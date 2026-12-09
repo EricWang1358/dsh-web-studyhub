@@ -1,4 +1,4 @@
-import { isPagedFormat } from '../lib/office/limits.js';
+import { isPagedFormat } from '../lib/contracts/materials/document-file.js';
 import { readJSON, writeJSON } from './storage.js';
 
 /* 深度定制 (skills/study-custom): when the import list and the 解析历史 offer 「深度定制这本书」. The one decision lives here: a document of this many pages or

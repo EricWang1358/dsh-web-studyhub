@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 76 |
+| Used by ui | 75 |
 | Used by several contexts | 87 |
-| Used by exactly one context | 144 |
+| Used by exactly one context | 145 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 113 |
 
-## Used by ui (76)
+## Used by ui (75)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -52,7 +52,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/fix-phrases.js`: 2 ui files; 1 other lib file
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 19 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
-- `lib/import-errors.js`: 1 ui file; context materials; 2 other lib files
 - `lib/inbox-kinds.js`: 2 ui files; context library; 3 other lib files
 - `lib/jev-messages.js`: 1 ui file; 7 other lib files
 - `lib/jev-providers.js`: 1 ui file; 3 other lib files
@@ -183,7 +182,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (144)
+## Used by exactly one context (145)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -264,6 +263,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/generation-run-store.js`: context generation
 - `lib/guided-qa.js`: context study
 - `lib/host-capabilities.js`: context study; 10 other lib files
+- `lib/import-errors.js`: context materials; 2 other lib files
 - `lib/ingest.js`: context recording; 1 other lib file
 - `lib/insights.js`: context library
 - `lib/jev-course-suggest.js`: context library; 2 other lib files

@@ -6,7 +6,7 @@ import { useInjectCss } from './shared.js';
 import { Badge, Button, Disclosure, Hint, Icon, Tooltip } from './components/index.js';
 import { adviceTip } from './index-scope.js';
 import { formatNumber } from './format.js';
-import { megabytes } from '../lib/office/limits.js';
+import { megabytes } from '../lib/contracts/materials/document-file.js';
 import { useCopyFeedback } from './use-copy-feedback.js';
 import { LARGE_DOCUMENT_LIMITS, TOOLS, VERIFIED_AT, mcpConfigSnippet } from '../lib/large-documents.js';
 import ExtensionPanel from './ExtensionPanel.jsx';

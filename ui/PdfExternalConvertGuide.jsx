@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { formatNumber } from './format.js';
 import { LARGE_DOCUMENT_LIMITS } from '../lib/large-documents.js';
-import { MAX_OFFICE_BYTES, MAX_TEXT_DOCUMENT_BYTES, megabytes } from '../lib/office/limits.js';
+import { MAX_OFFICE_BYTES, MAX_TEXT_DOCUMENT_BYTES, megabytes } from '../lib/contracts/materials/document-file.js';
 import { useInjectCss } from './shared.js';
 import { Button, Disclosure, Hint, InlineMessage } from './components/index.js';
 import { useCopyFeedback } from './use-copy-feedback.js';

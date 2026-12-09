@@ -1,5 +1,5 @@
 import { ui, uiFormat } from '../i18n.js';
-import { MAX_OFFICE_BYTES, isSlideFormat } from '../../lib/office/limits.js';
+import { MAX_OFFICE_BYTES, isSlideFormat } from '../../lib/contracts/materials/document-file.js';
 import { formatBytes } from '../format.js';
 import { browserStorage, readJSON, writeJSON } from '../storage.js';
 

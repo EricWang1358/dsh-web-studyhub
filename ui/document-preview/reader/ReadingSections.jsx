@@ -4,7 +4,7 @@ import { Button, Icon, TextInput } from '../../components/index.js';
 import { HandOff } from '../../hand-off/HandOff.jsx';
 import { hasChatHost } from '../../hand-off/use-hand-off.js';
 import { StudyServicesContext } from '../../study-context.jsx';
-import { isSlideFormat } from '../../../lib/office/limits.js';
+import { isSlideFormat } from '../../../lib/contracts/materials/document-file.js';
 import { pagePicture, useVisionState, VISION_UNSUPPORTED_NOTICE } from '../PageAsk.jsx';
 import { lineBreakPieces, headingMark } from './text-sections.js';
 import { isFigurePlaceholder } from '../peek/peek-logic.js';
