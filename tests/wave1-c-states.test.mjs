@@ -216,7 +216,7 @@ test('the case report uses the shared spinner and error message', async () => {
 });
 
 test('loading text and errors in the pages of this package come from the shared components', async () => {
-  for (const file of ['ui/Dashboard.jsx', 'ui/WrongBook.jsx', 'ui/Graph.jsx']) {
+  for (const file of ['ui/Dashboard.jsx', 'ui/wrongbook/WrongBookView.jsx', 'ui/Graph.jsx']) {
     const source = await read(file);
     assert.doesNotMatch(source, /className="(?:dash-error|wb-error|graph-error|graph-state graph-error)"/, file);
     assert.doesNotMatch(source, /className="empty/, file);

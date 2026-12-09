@@ -9,6 +9,8 @@ import { loadUi } from './helpers/ui-module.mjs';
    it (ui/wrongbook-model.js) and the rendered page are tested here; the real browser at 1280 and 420 px is tests/wrongbook-filters-browser.test.mjs. */
 
 const m = await loadUi(`export { WrongBookView, wrongBookHeadline } from './ui/WrongBook.jsx';
+  export * as wrongBookModule from './ui/WrongBook.jsx';
+  export { default as WrongBookToolbar } from './ui/wrongbook/WrongBookToolbar.jsx';
   export * from './ui/wrongbook-model.js';
   export { setUiLanguage, uiCatalogue } from './ui/i18n.js';`);
 Object.assign(
@@ -36,6 +38,14 @@ const base = { data: { root: 'r', decks, focus: { course: 'PE', courses: [{ name
 const render = (extra = {}) => renderToStaticMarkup(React.createElement(WrongBookView, { ...base, ...extra }));
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const count = (html, pattern) => (html.match(pattern) || []).length;
+
+test('the WrongBook route keeps its default and named exports available at the original path', () => {
+  assert.deepEqual(Object.keys(m.wrongBookModule).sort(), [
+    'WeaknessBar', 'WrongBookView', 'createWrongDetailLoader', 'default', 'fetchWrongBookPage',
+    'resolveArrivalScope', 'weaknessFacts', 'wrongBookHeadline',
+  ]);
+  assert.ok(Object.values(m.wrongBookModule).every((entry) => typeof entry === 'function'));
+});
 /** The markup of the first button whose label (the text inside it) is `label`. */
 const buttonWith = (html, label) => (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).find((tag) => text(tag).trim() === label);
 const memoryStorage = (initial = {}) => { const map = new Map(Object.entries(initial)); return { getItem: (key) => (map.has(key) ? map.get(key) : null), setItem: (key, value) => { map.set(key, String(value)); }, map }; };
@@ -472,8 +482,12 @@ test('#10: Escape on .wb-search-input clears query first while keeping focus, th
   const app = mountSync(WrongBookView, { ...base, initial: { filter: { query: '熔断' } } });
   let tree = app.render();
   const findInput = () => {
+    let toolbar;
     let found = null;
-    walkEls(tree, (n) => { if (!found && n.props?.className === 'wb-search-input') found = n; });
+    walkEls(tree, (n) => { if (n.type === m.WrongBookToolbar) toolbar = n; });
+    assert.ok(toolbar, 'the view renders its toolbar');
+    walkEls(m.WrongBookToolbar(toolbar.props), (n) => { if (!found && n.props?.className === 'wb-search-input') found = n; });
+    assert.ok(found, 'the toolbar renders the search input');
     return found;
   };
   let prevented = false, stopped = false, blurred = false;
