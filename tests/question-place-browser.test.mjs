@@ -234,9 +234,10 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
       await placeLocator.click();
       const viewer = page.locator('.study-document-viewer');
       await viewer.waitFor({ timeout: 30000 });
-      await viewer.locator('.reader-section[data-study-page="3"]').waitFor({ timeout: 30000 });
-      assert.match(await viewer.innerText(), /Consensus, Paxos/, `${where}: the reader shows the cited chapter`);
-      const citedInView = await viewer.locator('.reader-section[data-study-page="3"]').evaluate((el) => {
+      const citedSection = viewer.locator('.reader-section[data-study-page="3"]');
+      await citedSection.filter({ hasText: /Consensus, Paxos/ }).waitFor({ timeout: 30000 });
+      assert.match(await citedSection.innerText(), /Consensus, Paxos/, `${where}: the cited page shows its chapter`);
+      const citedInView = await citedSection.evaluate((el) => {
         const box = el.getBoundingClientRect();
         return box.bottom > 0 && box.top < window.innerHeight;
       });
