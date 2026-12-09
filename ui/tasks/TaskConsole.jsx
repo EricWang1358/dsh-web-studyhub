@@ -95,7 +95,7 @@ function ArchivedNote({ task }) {
   );
 }
 
-function Detail({ task, data, openers, full, onFull, onDelete, undoable }) {
+function Detail({ task, data, openers, full, onFull, onDelete, undoable, jobTiming }) {
   const { core, settingsEntry, learn, host } = useApp();
   const quick = useQuickActions();
   const contract = contractOf(task), summary = taskSummary(task), actions = headerActions(task), archived = isArchivedTask(task);
@@ -192,7 +192,7 @@ function Detail({ task, data, openers, full, onFull, onDelete, undoable }) {
         </div>
       </header>
       <Metrics job={task} summary={summary} now={now} />
-      <TaskUsage contract={contract} />
+      <TaskUsage contract={contract} timing={jobTiming?.(contract.calls)} />
       <QueueNote task={task} />
       <RunLine task={task} shortfall={shortfall} coverage={shortfall && covered.view?.status === 'ok' ? covered.view.coverage : null} now={now} onOpenSource={learn?.openSourceAt} onOpenSettings={settingsEntry?.openSettings} />
       <TimeLimit task={task} now={now} steps={steps} onPick={(id) => setFocusCall({ id, at: Date.now() })} />
@@ -209,7 +209,7 @@ function Detail({ task, data, openers, full, onFull, onDelete, undoable }) {
   );
 }
 
-export default function TaskConsole({ data, openers, initialFilter = 'all' }) {
+export default function TaskConsole({ data, openers, initialFilter = 'all', jobTiming }) {
   useInjectCss(denseCss, 'study-dense-surface');
   useInjectCss(css, 'study-task-console');
   const { lib, core } = useApp();
@@ -320,7 +320,7 @@ export default function TaskConsole({ data, openers, initialFilter = 'all' }) {
                 {shown.map((item) => <TaskItem key={taskId(item)} task={item} summary={taskSummary(item)} picked={taskId(item) === picked} checked={selection.has(taskId(item))} onPick={pick} onCheck={check} />)}
               </div>
             </section>
-            {task && <Detail key={taskId(task)} task={task} data={data} openers={openers} full={full} onFull={toggleFull} onDelete={askDelete} undoable={undoable} />}
+            {task && <Detail key={taskId(task)} task={task} data={data} openers={openers} full={full} onFull={toggleFull} onDelete={askDelete} undoable={undoable} jobTiming={jobTiming} />}
           </div>}
     </div>
   );

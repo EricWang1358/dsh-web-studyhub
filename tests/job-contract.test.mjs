@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUSES, jobContract, checkAction, kindOf } from '../lib/job-contract.js';
+import { STATUSES, STATUS, isLiveStatus, archivedContract, jobContract, checkAction, kindOf } from '../lib/job-contract.js';
+import * as browserContract from '../lib/contracts/job-contract.js';
 
 // The public contract of a job (docs/job-contract.md): ONE adapter over the jobs the plugin already has. These tests are its shape.
 const at = (seconds) => new Date(Date.UTC(2026, 9, 5, 10, 0, seconds)).toISOString();
@@ -16,6 +17,11 @@ const generation = (extra = {}) => ({ id: 'gen-1', status: 'running', stage: 'Wr
 const pdf = (extra = {}) => ({ id: 'pdf-1', type: 'pdf-convert', filename: 'Book.pdf', status: 'running', phase: 'parse', done: 0, total: 0, startedAt: at(0), retryable: true, ...extra });
 
 test('the contract is versioned and every status of the lifecycle is a word of one vocabulary', () => {
+  assert.equal(browserContract.STATUS, STATUS);
+  assert.equal(browserContract.isLiveStatus, isLiveStatus);
+  assert.equal(browserContract.archivedContract, archivedContract);
+  assert.equal(isLiveStatus(STATUS.PAUSED), true);
+  assert.equal(isLiveStatus(STATUS.COMPLETE), false);
   assert.deepEqual(STATUSES, ['queued', 'running', 'pausing', 'paused', 'cancelling', 'cancelled', 'complete', 'failed', 'interrupted']);
   const view = jobContract(generation());
   assert.equal(view.contractVersion, 1);

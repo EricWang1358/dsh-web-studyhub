@@ -245,6 +245,10 @@ test('归档 on a card of the audio page archives the task: the card goes, the f
     assert.deepEqual((await folders()).filter((name) => !name.includes('.retired')), before, 'the working folder is still there');
     await (await revealNavRow(page, 'tasks')).dispatchEvent('click');
     await page.locator('.tc-detail').first().waitFor({ state: 'attached' });
+    await page.locator('.tc-row').filter({ hasText: '一致性模型' }).dispatchEvent('click');
+    const timing = page.locator('.tc-detail').locator('[data-figure="ttft"]');
+    await timing.waitFor({ state: 'visible' });
+    assert.match(await timing.innerText(), /首次响应/);
     await page.locator('.tc-scope .sh-seg__item').nth(3).dispatchEvent('click');
     await until(async () => (await page.locator(`.tc-row[data-task-id="${snapshot.archivedJobs.find((job) => job.id === id).contract.jobId}"]`).count()) === 1, 'the task under 已归档');
     assert.deepEqual(errors, []);

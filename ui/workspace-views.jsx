@@ -1,4 +1,5 @@
 import React from 'react';
+import { loadJobTiming } from '../lib/contracts/job-contract.js';
 import { deferredView } from './deferred-view.jsx';
 import { lazyBoundary } from './lazy-boundary.jsx';
 import { ui } from './i18n.js';
@@ -14,7 +15,10 @@ export const BlogNotes = deferredView(() => import("./BlogNotes.jsx"));
 export const Skeleton = deferredView(() => import("./Skeleton.jsx"));
 export const Workflows = deferredView(() => import("./Workflows.jsx"));
 export const Graph = deferredView(() => import("./Graph.jsx"));
-export const TaskConsole = deferredView(() => import("./tasks/TaskConsole.jsx"));
+export const TaskConsole = deferredView(async () => {
+  const [{ default: Console }, jobTiming] = await Promise.all([import('./tasks/TaskConsole.jsx'), loadJobTiming()]);
+  return { default: props => <Console {...props} jobTiming={jobTiming} /> };
+});
 export const AudioDashboard = deferredView(() => import("./AudioDashboard.jsx"));
 export const DocumentViewer = deferredView(() => import("./document-preview/DocumentViewer.jsx"));
 export const LiveClass = deferredView(() => import("./LiveClass.jsx"));
