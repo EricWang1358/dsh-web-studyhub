@@ -7,7 +7,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { click, loadInteractiveUi, textOf, withBrowserGlobals } from './helpers/react-harness.mjs';
 
-/* 课程准备 on the library home: one component, the state from lib/course-setup.js. A full card while the course is being
+/* 课程准备 on the library home: one component, the state from ui/course-setup.js. A full card while the course is being
    set up, one quiet line once the first questions exist or the course is in use, a one-time "done" note, nothing otherwise.
    Each step has one primary action that reuses an existing page or dialog, a "later" and its place in n/m. */
 const han = /[㐀-鿿]/;

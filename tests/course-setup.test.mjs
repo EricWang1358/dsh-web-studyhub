@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { courseSetup, SETUP_STEP_IDS } from '../lib/course-setup.js';
+import { courseSetup, SETUP_STEP_IDS } from '../ui/course-setup.js';
 import { skeletonSummary } from '../lib/skeleton.js';
 
 /* 课程准备: the once-per-course setup as a checklist derived from the library snapshot (no storage, no model calls).
