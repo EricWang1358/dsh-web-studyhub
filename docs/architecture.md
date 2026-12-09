@@ -564,7 +564,9 @@ const dispose = api.register({
 
 ### Practice preferences across the host boundary
 
-The Store contract in [lib/contracts/store-contract.js](../lib/contracts/store-contract.js) describes the browser-safe practice preferences and the patch passed through the host. Pages read settings from the library snapshot. Checked JavaScript builds the practice requests for Settings, the autopilot switch, repair phrases, and remembered rounds. The system context validates and writes those requests with the shared practice-settings implementation.
+The Store contract in [lib/contracts/store-contract.js](../lib/contracts/store-contract.js) describes the browser-safe practice preferences and the patch passed through the host. Pages read settings from the library snapshot. Checked JavaScript builds the practice requests for Settings, the autopilot switch, repair phrases, and remembered rounds. The system context validates and writes those requests with the shared practice-settings implementation. The same browser entry exposes the persisted Review Book preferences, including coverage and the exam handover window.
+
+The Review Book and custom plan card read the weekly chapter range, exam handover date and selected book parts through `lib/contracts/book/plan.js`. They load that projection with the book and course settings.
 
 A null remembered-round entry removes that course. A null map clears all remembered rounds. Reset restores defaults and preserves the learner’s saved repair phrases. The UI allow-list moves one entry from the implementation to the Store contract. The Store and its persistence adapters remain on the host.
 

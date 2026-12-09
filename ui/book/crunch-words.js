@@ -3,7 +3,7 @@
 import { ui, uiFormat } from '../i18n.js';
 import { formatList, joinMeta } from '../format.js';
 import { kindOf } from '../../lib/card-kinds.js';
-import { weekLine } from '../../lib/plan-weekly.js';
+import { weekLine } from '../../lib/contracts/book/plan.js';
 
 /** The one line of why a day holds what it holds (lib/crunch-plan.js and lib/plan-schedule.js `reason`; 'learn', 'learn-size', 'learn-over', 'learn-free', 'exam-today'
     and 'done' are the same code in both). */
