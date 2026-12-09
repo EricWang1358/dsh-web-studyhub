@@ -258,4 +258,16 @@ The strict Program grows from 22 to 23 repository JavaScript files. A separate s
 
 The Store regressions cover old JSON, unknown fields, absent plugins, partially damaged shard tables, atomic commits, recovery, competing writers and real writer termination. In a comparison with the parent, 72 header and read/write cases matched, including the serialized manifests. The strict compiler rejects a string version, string chunk size and numeric shard names injected into the actual metadata functions. The lock and on-disk transaction protocol are unchanged. The uncached host still loads the workspace in six dependency waves.
 
+### Jobs registry
+
+From `8113eab4`, strict core checks the registry executed by the real Job lifecycle on registration, submit, restore and scope disposal. Registry-owned types cover definition metadata, the scope and kind lookup, Cordis cleanup, pending loaders and resolved identities. The registry checks domain callbacks for callability. The lifecycle still owns their invocation and their domain-specific input.
+
+Registry defaults and validation use pause, execution and recovery vocabulary from `lib/jobs/constants.js`. The strict Program grows from 23 to 25 repository JavaScript files. The registry-only trial changes from 1 file / 29 diagnostics to 2 files / 0 diagnostics. The full lifecycle-rooted trial still reaches 45 repository JavaScript files, with 1,307 diagnostics down from 1,337. The lifecycle entry itself goes from 46 to 45. The lifecycle and durable-record validation are still outside the green gate.
+
+    npm run typecheck:core
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/jobs/lifecycle.js
+
+The runtime checks exercise definition selection, concurrent lazy resolution, scoped removal and replacement, durable workflow dispatch, cancellation and restore after interruption. All 48 eager and lazy registration cases matched the parent, including malformed definitions, asynchronous cleanup and extra metadata. In-memory mutations to the actual registry defaults, lookup, lazy publication and stored definition reject an invalid pause mode, numeric kind, unchecked loader result and incomplete registered definition. The uncached host build retains six workspace dependency waves.
+
 B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.
