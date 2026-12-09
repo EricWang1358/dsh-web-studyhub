@@ -28,7 +28,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/book-flip.js`: 1 ui file; 1 other lib file
 - `lib/book-settings.js`: 6 ui files; contexts generation, system; 7 other lib files
 - `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 28 other lib files
-- `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 21 other lib files
+- `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
 - `lib/cloze-text.js`: 5 ui files; contexts authoring, bank, courses, generation, library, materials, notes, recording, study; 36 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 4 other lib files
@@ -61,7 +61,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-prep-roles.js`: 3 ui files; context generation
 - `lib/exam-prep-settings.js`: 2 ui files; contexts generation, system; 2 other lib files
 - `lib/exam-timing.js`: 3 ui files; context study; 3 other lib files
-- `lib/fix-phrases.js`: 2 ui files; 2 other lib files
+- `lib/fix-phrases.js`: 2 ui files; 1 other lib file
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 20 other lib files
 - `lib/footnote-html.js`: 3 ui files; 3 other lib files
 - `lib/footnote-syntax.js`: 6 ui files; 5 other lib files
