@@ -5,7 +5,7 @@
    `cards` are the entries of materials.pages.cards: { deckId, cardId, level, due, inactive, links: [{ sourceId, start, end, selection? }] }.
    `outline` is the reader's structured outline (structureOutline: id, level, parent, ...). An entry's questions are its own and those of the
    sections below it, so a chapter's meter is the whole chapter's. A question that points at several places counts once in any range. */
-import { summarizeLinked } from '../../../lib/material-summary.js';
+import { summarizeLinked } from '../../../lib/contracts/materials/linked-card-projection.js';
 
 export const cardKey = card => `${card.deckId}|${card.cardId}`;
 const VISIT_LIMIT = 40;

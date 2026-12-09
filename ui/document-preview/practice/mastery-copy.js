@@ -1,7 +1,7 @@
 /* The words of the reading loop (资料掌握度, 做这几页的题). Every string is a literal ui()/uiFormat() call so the English catalogue
    (ui/locales/en.loop.json) is checked against it. Nothing here reads state: pass a summary from lib/material-summary.js. */
 import { ui, uiFormat } from '../../i18n.js';
-import { dueNewWeakLine } from '../../../lib/material-summary.js';
+import { dueNewWeakLine } from '../../../lib/contracts/materials/linked-card-projection.js';
 
 /** The plain label of a state: 还没出题 / 未学 / 学习中 / 熟悉 / 已掌握. */
 export function stateLabel(state) {

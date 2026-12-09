@@ -1,4 +1,4 @@
-import { assistanceEvidence } from '../../lib/study-progress.js';
+import { assistanceEvidence } from '../../lib/contracts/question-presentation.js';
 
 /* A question's unsubmitted answer on its way to the library (#537), without React: what is saved, which question it belongs to, and the one save channel.
    useReviewSession feeds the channel from the open entry and waits on it before a step; the host keeps the draft on the run (review.draft.save, a plain write of the

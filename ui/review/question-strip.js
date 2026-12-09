@@ -1,4 +1,4 @@
-import { fixedOptionsOf } from '../../lib/card-kinds.js';
+import { fixedOptionsOf } from '../../lib/contracts/question-presentation.js';
 
 /* 题干条 (#1012): what the narrow reader keeps of the question it was opened from, so the learner reads the material with the question in view. Only what
    the question itself shows before an answer: the stem (a cloze's text with its blanks as ＿＿, never what fills them; a flashcard's front, never its back)

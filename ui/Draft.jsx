@@ -34,7 +34,7 @@ import { topUpArgs, topUpNotice } from './coverage/top-up.js';
 import DeleteDraftDialog from './DeleteDraftDialog.jsx';
 import DraftBar from './DraftBar.jsx';
 import DraftCheckDialog from './DraftCheckDialog.jsx';
-import { fixedOptionsOf, hasOptions, kindOf, oneAnswer } from "../lib/card-kinds.js";
+import { fixedOptionsOf, hasOptions, kindOf, oneAnswer } from "../lib/contracts/question-presentation.js";
 import { fixedOptionLabel } from "./option-label.js";
 import { SimilarDetail, SimilarTag, plainStem } from "./DraftSimilar.jsx";
 import { useSimilarQuestions } from "./draft-similar.js";
