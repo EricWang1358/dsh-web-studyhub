@@ -10,7 +10,7 @@ With dependencies installed, run these commands from the checkout root:
     node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --explainFiles --pretty false
     node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
 
-The domain trial intentionally exits 2. The reproduction config selects `lib/domain.js` as its sole root. `--showConfig` reported `allowJs`, `checkJs`, `strict` and `noEmit` enabled. `--explainFiles` listed 73 repository JavaScript files including the root. These import edges account for the main branches of the closure:
+At that baseline the domain trial exits 2. The reproduction config selects `lib/domain.js` as its sole root. `--showConfig` reported `allowJs`, `checkJs`, `strict` and `noEmit` enabled. `--explainFiles` listed 73 repository JavaScript files including the root. The current result is recorded below. These import edges account for the main branches of the original closure:
 
 - `lib/domain.js` directly imports `card-kinds.js`, `answer-card.js`, `focus-points.js`, `cloze-text.js`, `draft-fields.js`, `notation.js`, `quote-match.js`, `sm2.js` and `translation-source.js`.
 - `answer-card.js` imports `case-study.js` and `quote-locate.js`. `case-study.js` imports `courses.js` and the generation content-language helper.
@@ -233,4 +233,17 @@ The focused checks exercise course hierarchy, legacy folders, cloze and CJK matc
 
 The uncached production host build kept six workspace dependency waves. The direct browser import allow-list and the 422 top-level module count stayed unchanged.
 
-B remains partial. `case-study.js` remains outside the strict gate and is used by generation and grading entry points. The next domain wave can now address the domain entry's own types and the real Node declaration dependency. Stage 2 covers the UI contract and allow-list work.
+### Domain validation, grading and public review projection
+
+From `4bc8cf0be`, the strict gate includes `lib/domain.js` itself. Draft and publish validation narrow raw fields before reading them. Review ordering and grading use stored option and blank shapes. The public projection takes an option list when its caller supplies an order, and translated answer fields stay off the public card. The runtime imports and uses `randomInt` from `node:crypto`. The checker resolves its declaration to `node_modules/@types/node/crypto.d.ts` from the pinned Node 22 dev dependency. Only the strict and domain trial configurations request Node globals. The root opt-in configuration retains its existing ambient settings.
+
+The strict Program contains 22 repository JavaScript files, up from 21. The domain-only trial contains the same 18 repository JavaScript files as its parent and drops from 58 diagnostics to zero. In-memory mutations to the RNG argument and to the option identifiers in ordering, validation and public projection are rejected by the strict compiler.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+
+The focused suite covers draft editing and publication, fixed option order, multiline and legacy cloze, cached translation, citation grounding, rubrics and host review. A side-by-side comparison with the parent produced identical results for 421 combinations of deck validation, grading, public projection and stored option order. The uncached host build kept six workspace dependency waves and the domain plugins ran in an isolated runtime-only package tree.
+
+B remains partial. `lib/store.js`, course-record resolution and the wider jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.

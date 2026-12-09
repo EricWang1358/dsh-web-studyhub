@@ -112,6 +112,9 @@ The strict project currently checks:
 - [lib/fix-phrases.js](../lib/fix-phrases.js) for the library’s saved repair phrases.
 - [lib/short-text-list.js](../lib/short-text-list.js) for the shared normalization and validation of both lists.
 - [lib/shared/primitives.js](../lib/shared/primitives.js) for pure shared primitives including normalized course keys.
+- [lib/course-tree.js](../lib/course-tree.js) for course paths, ancestry and tree rows.
+- [lib/contexts/study/focus-text.js](../lib/contexts/study/focus-text.js) for compiling focus topics and matching card text.
+- [lib/domain.js](../lib/domain.js) for draft and publish validation, review ordering, cloze grading and public card projection.
 
 The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
