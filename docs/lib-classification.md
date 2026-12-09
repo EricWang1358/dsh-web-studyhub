@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 35 |
-| Used by several contexts | 104 |
+| Used by ui | 34 |
+| Used by several contexts | 105 |
 | Used by exactly one context | 156 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 125 |
 
-## Used by ui (35)
+## Used by ui (34)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -45,14 +45,13 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/recommend-text.js`: 1 ui file; 1 other lib file
 - `lib/release-notes.js`: 1 ui file; 1 other lib file
 - `lib/repair-evidence.js`: 1 ui file; context generation
-- `lib/review-integrity.js`: 4 ui files; contexts authoring, bank, generation, library; 6 other lib files
 - `lib/sections.js`: 4 ui files; context generation; 12 other lib files
 - `lib/semver.js`: 2 ui files; context generation; 4 other lib files
 - `lib/study-image-markdown.js`: 1 ui file; contexts authoring, notes; 3 other lib files
 - `lib/symbolic-proof.js`: 1 ui file
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (104)
+## Used by several contexts (105)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 38 other lib files
@@ -140,6 +139,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/recommend.js`: contexts library, study; 2 other lib files
 - `lib/recording-state.js`: contexts library, recording
 - `lib/repeated-lines.js`: contexts generation, materials; 1 other lib file
+- `lib/review-integrity.js`: contexts authoring, bank, generation, library; 7 other lib files
 - `lib/rubric-grading.js`: contexts authoring, study; 4 other lib files
 - `lib/skeleton-diagrams.js`: contexts library, skeleton; 3 other lib files
 - `lib/skeleton.js`: contexts authoring, library, skeleton, study; 3 other lib files

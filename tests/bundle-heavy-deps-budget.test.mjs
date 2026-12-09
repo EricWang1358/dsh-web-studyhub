@@ -415,6 +415,17 @@ test('workspace and desktop static closures exclude UpdateCenter, ExtensionPanel
   }
 });
 
+test('draft repair evidence loads with Draft and stays off the workspace and Desktop first load', async () => {
+  const [{ metafile: host }, { metafile: desktop }] = await Promise.all([hostBuildPromise, desktopMetaPromise]);
+  const evidence = 'lib/repair-evidence.js';
+  for (const [label, metafile, entry] of [['workspace', host, 'ui/host/workspace.jsx'], ['desktop', desktop, 'ui/desktop.jsx']]) {
+    const initial = staticClosure(metafile, entry);
+    assert.equal(initial.inputs.has(evidence), false, label + ' must leave draft repair evidence behind its editor');
+    assert.ok(hasDynamicChunk(initial.outputs, 'ui/Draft.jsx'), label + ' must keep Draft loadable on demand');
+    assert.ok(staticClosure(metafile, 'ui/Draft.jsx').inputs.has(evidence), label + ' Draft still uses the full repair evidence');
+  }
+});
+
 test('update-watch keeps UpdateCenter lazy until clicked, preserves UpdateChip styling, handles loading/error/loaded states, and UpdateCenter re-exports watch APIs (#2354)', async () => {
   const interactive = await loadInteractiveUi(`
     export * as Watch from './ui/update-watch.jsx';
