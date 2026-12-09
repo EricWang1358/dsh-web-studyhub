@@ -1,6 +1,5 @@
 import { ui, uiFormat } from '../i18n.js';
-import { STRENGTH_LABEL } from '../../lib/model-effort.js';
-import { FOLLOW_MODEL, modelKey, modelOfKey } from '../../lib/job-model.js';
+import { FOLLOW_MODEL, modelKey, modelOfKey, STRENGTH_LABEL } from '../../lib/contracts/model-options.js';
 import { contractOf, isHeldTask, taskKindOf } from './task-model.js';
 import { followOption } from '../follow-session.js';
 import { effortNoteText, effortSelectModel } from '../EffortSelect.jsx';

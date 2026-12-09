@@ -1,0 +1,581 @@
+{
+  "dateUtc": "2026-12-09",
+  "base": "328e636b620f6a75241879054a8d648973f747c4",
+  "machine": {
+    "platform": "Windows x64",
+    "cpu": "AMD Ryzen 9 7945HX",
+    "node": "v22.22.3",
+    "chromium": "151.0.7922.34"
+  },
+  "fixture": {
+    "kind": "synthetic",
+    "seed": 7,
+    "decks": 1,
+    "cards": 10000,
+    "filePathAndContentSha256": "52ae21daff6a72e85f4d6381769b41fd58a9d41e2f0b354fd0df085bb134e582",
+    "files": 668
+  },
+  "settings": {
+    "width": 1440,
+    "height": 900,
+    "locale": "en",
+    "theme": "light",
+    "build": "production preview with fake models",
+    "traversal": "accelerate by bringing the current chunk edge into view"
+  },
+  "prototypeDepthRuns": [
+    {
+      "mode": "append",
+      "trial": 1,
+      "width": 1440,
+      "samples": [
+        {
+          "label": "entry",
+          "block": 1,
+          "drawnCards": 120,
+          "domNodes": 1538,
+          "heapMiB": 35.4
+        },
+        {
+          "label": "depth",
+          "block": 10,
+          "drawnCards": 1200,
+          "domNodes": 12338,
+          "heapMiB": 46.3
+        },
+        {
+          "label": "depth",
+          "block": 25,
+          "drawnCards": 3000,
+          "domNodes": 30338,
+          "heapMiB": 65
+        },
+        {
+          "label": "depth",
+          "block": 50,
+          "drawnCards": 6000,
+          "domNodes": 60338,
+          "heapMiB": 95.9
+        },
+        {
+          "label": "depth",
+          "block": 84,
+          "drawnCards": 10000,
+          "domNodes": 100337,
+          "heapMiB": 137.4
+        }
+      ],
+      "flow": {
+        "boundaryFocus": true,
+        "fullSearchSuspendResume": true,
+        "draftAndReview": true
+      },
+      "chromium": "151.0.7922.34",
+      "openMs": 682,
+      "reached": 84,
+      "traverseMs": 46977,
+      "longTasks": {
+        "count": 114,
+        "ms": 21212,
+        "worstMs": 385
+      },
+      "errors": [],
+      "fakeModelCalls": 0
+    },
+    {
+      "mode": "window",
+      "trial": 2,
+      "width": 1440,
+      "samples": [
+        {
+          "label": "entry",
+          "block": 1,
+          "drawnCards": 120,
+          "domNodes": 1540,
+          "heapMiB": 35.5
+        },
+        {
+          "label": "depth",
+          "block": 10,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 36.5
+        },
+        {
+          "label": "depth",
+          "block": 25,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 36.3
+        },
+        {
+          "label": "depth",
+          "block": 50,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 35.9
+        },
+        {
+          "label": "depth",
+          "block": 84,
+          "drawnCards": 160,
+          "domNodes": 1941,
+          "heapMiB": 34.6
+        }
+      ],
+      "flow": {
+        "boundaryFocus": true,
+        "fullSearchSuspendResume": true,
+        "draftAndReview": true
+      },
+      "chromium": "151.0.7922.34",
+      "openMs": 847,
+      "reached": 84,
+      "traverseMs": 4959,
+      "longTasks": {
+        "count": 0,
+        "ms": 0,
+        "worstMs": 0
+      },
+      "errors": [],
+      "fakeModelCalls": 0
+    },
+    {
+      "mode": "window",
+      "trial": 3,
+      "width": 1440,
+      "samples": [
+        {
+          "label": "entry",
+          "block": 1,
+          "drawnCards": 120,
+          "domNodes": 1540,
+          "heapMiB": 35.5
+        },
+        {
+          "label": "depth",
+          "block": 10,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 36.5
+        },
+        {
+          "label": "depth",
+          "block": 25,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 36.2
+        },
+        {
+          "label": "depth",
+          "block": 50,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 35.9
+        },
+        {
+          "label": "depth",
+          "block": 84,
+          "drawnCards": 160,
+          "domNodes": 1941,
+          "heapMiB": 34.6
+        }
+      ],
+      "flow": {
+        "boundaryFocus": true,
+        "fullSearchSuspendResume": true,
+        "draftAndReview": true
+      },
+      "chromium": "151.0.7922.34",
+      "openMs": 925,
+      "reached": 84,
+      "traverseMs": 5005,
+      "longTasks": {
+        "count": 0,
+        "ms": 0,
+        "worstMs": 0
+      },
+      "errors": [],
+      "fakeModelCalls": 0
+    },
+    {
+      "mode": "append",
+      "trial": 4,
+      "width": 1440,
+      "samples": [
+        {
+          "label": "entry",
+          "block": 1,
+          "drawnCards": 120,
+          "domNodes": 1538,
+          "heapMiB": 35.3
+        },
+        {
+          "label": "depth",
+          "block": 10,
+          "drawnCards": 1200,
+          "domNodes": 12338,
+          "heapMiB": 46.3
+        },
+        {
+          "label": "depth",
+          "block": 25,
+          "drawnCards": 3000,
+          "domNodes": 30338,
+          "heapMiB": 64.9
+        },
+        {
+          "label": "depth",
+          "block": 50,
+          "drawnCards": 6000,
+          "domNodes": 60338,
+          "heapMiB": 95.8
+        },
+        {
+          "label": "depth",
+          "block": 84,
+          "drawnCards": 10000,
+          "domNodes": 100337,
+          "heapMiB": 137.2
+        }
+      ],
+      "flow": {
+        "boundaryFocus": true,
+        "fullSearchSuspendResume": true,
+        "draftAndReview": true
+      },
+      "chromium": "151.0.7922.34",
+      "openMs": 836,
+      "reached": 84,
+      "traverseMs": 39253,
+      "longTasks": {
+        "count": 107,
+        "ms": 17822,
+        "worstMs": 369
+      },
+      "errors": [],
+      "fakeModelCalls": 0
+    }
+  ],
+  "productionWindowRuns": [
+    {
+      "mode": "production",
+      "trial": 1,
+      "width": 1440,
+      "samples": [
+        {
+          "label": "entry",
+          "block": 1,
+          "drawnCards": 120,
+          "domNodes": 1540,
+          "heapMiB": 35.6
+        },
+        {
+          "label": "depth",
+          "block": 10,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 36.7
+        },
+        {
+          "label": "depth",
+          "block": 25,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 36.4
+        },
+        {
+          "label": "depth",
+          "block": 50,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 36
+        },
+        {
+          "label": "depth",
+          "block": 84,
+          "drawnCards": 160,
+          "domNodes": 1941,
+          "heapMiB": 34.7
+        }
+      ],
+      "flow": {
+        "boundaryFocus": true,
+        "fullSearchSuspendResume": true,
+        "draftAndReview": true
+      },
+      "chromium": "151.0.7922.34",
+      "openMs": 650,
+      "reached": 84,
+      "traverseMs": 4941,
+      "longTasks": {
+        "count": 0,
+        "ms": 0,
+        "worstMs": 0
+      },
+      "errors": [],
+      "fakeModelCalls": 0
+    },
+    {
+      "mode": "production",
+      "trial": 2,
+      "width": 1440,
+      "samples": [
+        {
+          "label": "entry",
+          "block": 1,
+          "drawnCards": 120,
+          "domNodes": 1540,
+          "heapMiB": 35.5
+        },
+        {
+          "label": "depth",
+          "block": 10,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 36.6
+        },
+        {
+          "label": "depth",
+          "block": 25,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 36.4
+        },
+        {
+          "label": "depth",
+          "block": 50,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMiB": 35.9
+        },
+        {
+          "label": "depth",
+          "block": 84,
+          "drawnCards": 160,
+          "domNodes": 1941,
+          "heapMiB": 34.7
+        }
+      ],
+      "flow": {
+        "boundaryFocus": true,
+        "fullSearchSuspendResume": true,
+        "draftAndReview": true
+      },
+      "chromium": "151.0.7922.34",
+      "openMs": 805,
+      "reached": 84,
+      "traverseMs": 5014,
+      "longTasks": {
+        "count": 0,
+        "ms": 0,
+        "worstMs": 0
+      },
+      "errors": [],
+      "fakeModelCalls": 0
+    }
+  ],
+  "firstOpenProbe": [
+    {
+      "mode": "append",
+      "scenario": "first",
+      "trial": 1,
+      "openMs": 695,
+      "deckMs": 430,
+      "afterDeckMs": 146,
+      "fakeModelCalls": 0
+    },
+    {
+      "mode": "window",
+      "scenario": "first",
+      "trial": 2,
+      "openMs": 836,
+      "deckMs": 403,
+      "afterDeckMs": 136,
+      "fakeModelCalls": 0
+    },
+    {
+      "mode": "window",
+      "scenario": "first",
+      "trial": 3,
+      "openMs": 840,
+      "deckMs": 404,
+      "afterDeckMs": 135,
+      "fakeModelCalls": 0
+    },
+    {
+      "mode": "append",
+      "scenario": "first",
+      "trial": 4,
+      "openMs": 810,
+      "deckMs": 383,
+      "afterDeckMs": 127,
+      "fakeModelCalls": 0
+    },
+    {
+      "mode": "append",
+      "scenario": "first",
+      "trial": 5,
+      "openMs": 912,
+      "deckMs": 374,
+      "afterDeckMs": 244,
+      "fakeModelCalls": 0
+    },
+    {
+      "mode": "window",
+      "scenario": "first",
+      "trial": 6,
+      "openMs": 833,
+      "deckMs": 395,
+      "afterDeckMs": 137,
+      "fakeModelCalls": 0
+    }
+  ],
+  "keyboardNeighborControl": {
+    "prototype": {
+      "mode": "window",
+      "scenario": "keyboard",
+      "trial": 1,
+      "openMs": 646,
+      "deckMs": 408,
+      "afterDeckMs": 132,
+      "beforeTabMounted": [
+        "0",
+        "30"
+      ],
+      "priorFocusPinned": true,
+      "afterTab": "30",
+      "keptLogicalNext": false,
+      "fakeModelCalls": 0
+    },
+    "testedCorrection": {
+      "mode": "window-pinned",
+      "scenario": "keyboard",
+      "trial": 1,
+      "openMs": 619,
+      "deckMs": 384,
+      "afterDeckMs": 130,
+      "beforeTabMounted": [
+        "0",
+        "30"
+      ],
+      "priorFocusPinned": true,
+      "afterTab": "1",
+      "keptLogicalNext": true,
+      "fakeModelCalls": 0
+    }
+  },
+  "nativeTouchAndReturn": {
+    "width": 420,
+    "height": 900,
+    "observations": [
+      {
+        "mode": "append",
+        "touchPointer": true,
+        "firstAction": {
+          "rpc": "card.suspend",
+          "correctCard": true,
+          "persisted": true
+        },
+        "boundaryAction": {
+          "rpc": "card.suspend",
+          "correctCard": true,
+          "persisted": true
+        },
+        "beforeReturn": {
+          "scrollTop": 16718,
+          "offset": 344,
+          "focusInside": false
+        },
+        "onReturn": {
+          "scrollTop": 0,
+          "firstWindowRows": 120,
+          "anchorPresent": false
+        },
+        "modelCalls": 0
+      },
+      {
+        "mode": "production",
+        "touchPointer": true,
+        "firstAction": {
+          "rpc": "card.suspend",
+          "correctCard": true,
+          "persisted": true
+        },
+        "boundaryAction": {
+          "rpc": "card.suspend",
+          "correctCard": true,
+          "persisted": true
+        },
+        "beforeReturn": {
+          "scrollTop": 16510,
+          "offset": 344,
+          "focusInside": false
+        },
+        "onReturn": {
+          "scrollTop": 0,
+          "firstWindowRows": 120,
+          "anchorPresent": false
+        },
+        "modelCalls": 0
+      }
+    ]
+  },
+  "repeatedCliDepth": {
+    "firstRenderMs": 3211,
+    "pages": [
+      {
+        "page": "manage",
+        "openMs": 592,
+        "drawnCards": 120,
+        "domNodes": 1540,
+        "heapMb": 35.8,
+        "longTasks": 1,
+        "longTaskMs": 74,
+        "scriptMs": 72,
+        "layoutMs": 22,
+        "styleMs": 78
+      }
+    ],
+    "manageDepth": {
+      "samples": [
+        {
+          "reachedCards": 120,
+          "drawnCards": 120,
+          "domNodes": 1540,
+          "heapMb": 35.8
+        },
+        {
+          "reachedCards": 1200,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMb": 36.9
+        },
+        {
+          "reachedCards": 3000,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMb": 36.6
+        },
+        {
+          "reachedCards": 6000,
+          "drawnCards": 240,
+          "domNodes": 2742,
+          "heapMb": 36.1
+        },
+        {
+          "reachedCards": 10000,
+          "drawnCards": 160,
+          "domNodes": 1941,
+          "heapMb": 34.9
+        }
+      ],
+      "elapsedMs": 4603,
+      "longTasks": 0,
+      "longTaskMs": 0,
+      "worstLongTaskMs": 0
+    },
+    "consoleErrors": [],
+    "pageErrors": []
+  }
+}

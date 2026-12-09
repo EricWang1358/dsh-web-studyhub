@@ -1,9 +1,9 @@
 /* The pure side of the local live engine's card (ui/LiveLocalCard.jsx): which state the card shows, the one wording of each, the one fix of each
    failure, the three steps of an install and the honest facts (no key, the sound stays on this computer, the sizes, accuracy and speed). No React, so
-   it runs in tests. The stage names are the backend's own (lib/live-local-install-text.js), translated through the catalogue. */
+   it runs in tests. The stage names are the backend's own (lib/contracts/local-tool-progress.js), translated through the catalogue. */
 
 import { ui, uiFormat, uiMessage } from './i18n.js';
-import { LIVE_LOCAL_STAGE_NAMES } from '../lib/live-local-install-text.js';
+import { LIVE_LOCAL_STAGE_NAMES } from '../lib/contracts/local-tool-progress.js';
 import { sizeLabel } from './mineru-flow.js';
 import { PAUSED_CODES } from './setup-fixes.js';
 

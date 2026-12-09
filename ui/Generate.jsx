@@ -16,7 +16,7 @@ import GenerationPath from './GenerationPath.jsx';
 import TooBigChoice, { FocusHelp } from './TooBigChoice.jsx';
 import { useGenerationPath } from './use-generation-path.js';
 import { MODES, availableModes, effectiveMode, pathSummary, showsChoice } from './too-big-choice.js';
-import { courseForSources } from '../lib/source-courses.js';
+import { courseForSources } from '../lib/contracts/course-scope.js';
 import { generationRulesOf } from '../lib/courses.js';
 import { Button, Disclosure, EmptyState, Hint, Icon, InlineMessage, PageHeader, SegmentedControl, Tooltip, addSourceAction } from './components/index.js';
 import ModelSetupGate from './ModelSetupGate.jsx';
@@ -38,9 +38,9 @@ import {
   DIFFICULTIES, LANGUAGES, LEARNER_LEVELS, appendFocus, applySuggestion, autoOf, customCountOf, courseHasCaseExam, coverageStructure,
   NOTATION_CHOICES, caseEvidence, chosenOptions, customValuesOf, difficultyNote, estimateMinutes, estimateRequestOf, importDialog, kindNote, kindsOfForm, kindsPatch, learnerLevelLabel, learnerLevelNote, moreValuesOf, notationNote, roleOpenByDefault, selectionStats, summaryLine,
 } from './generate-form.js';
-import { DEFAULT_LEVEL, levelOf } from '../lib/coverage-strength.js';
-import { writesInOnePass } from '../lib/one-pass/route.js';
-import { DEPTHS, depthApplies, depthOf, performanceOfDepth, presetCell } from '../lib/contexts/generation/presets.js';
+import {
+  DEFAULT_LEVEL, depthApplies, depthOf, DEPTHS, levelOf, performanceOfDepth, presetCell, writesInOnePass,
+} from '../lib/contracts/generation-contract.js';
 import { depthOffReason, matrixColumns } from './presets/copy.js';
 import { PresetPicker } from './presets/Presets.jsx';
 import { deferredView } from './deferred-view.jsx';

@@ -1,6 +1,6 @@
-import { groupSourcesByDocument } from '../../lib/source-groups.js';
-import { sourceMatchesCourse } from '../../lib/source-courses.js';
-import { bigDocuments } from '../../lib/large-documents.js';
+import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
+import { sourceMatchesCourse } from '../../lib/contracts/course-scope.js';
+import { bigDocuments } from '../../lib/contracts/materials/document-file.js';
 import { courseNamesOf } from '../PageScope.jsx';
 
 /* 课程准备 (ui/SetupChecklist.jsx): each step reuses a page or dialog that already exists. Making the first questions opens

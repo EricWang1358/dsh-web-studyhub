@@ -282,6 +282,11 @@ test('generated native modules resolve through classic chunk factories and share
       assert.equal(typeof module.UpdateDialog, 'function');
       assert.equal(typeof module.UpdateSettingsPanel, 'function');
     }],
+    // The Task Console requests the timing fold from its mount effect, outside its React.lazy loader.
+    ['lib/job-timing.js', module => {
+      const timing = module.jobTiming([{ startedAt: 1000, firstOutputAt: 1250, endedAt: 1750, outputTokens: 20 }]);
+      assert.deepEqual({ ...timing }, { ttftMs: 250, ttftSteps: 1, decodeMs: 500, decodeTokens: 20 });
+    }],
     // #2482: selection-job helpers load on demand when a selection-to-cards job is active or tracked.
     ['ui/document-preview/selection-job.js', module => {
       assert.equal(typeof module.startedNotice, 'function');
@@ -297,7 +302,9 @@ test('generated native modules resolve through classic chunk factories and share
       `only a dynamic import reaches ${entryPoint}`);
     verify(await loadDynamicBoundary(name));
   }
-  assert.equal(cache.size, files.size, 'every emitted module can materialize');
+  const unmaterialized = [...files.keys()].filter(name => !cache.has(name === 'client.js' ? packageId : packageId + '/' + name));
+  assert.deepEqual(unmaterialized, [], 'every emitted module can materialize');
+  assert.equal(cache.size, files.size, 'only emitted modules materialize');
   const notes = cache.get(`${packageId}/${basename(notesEntry[0])}`);
   assert.equal(React.isValidElement(React.createElement(notes.default, {})), true);
   const native = slots.find(slot => slot.descriptor.id === 'study-selection-learning');

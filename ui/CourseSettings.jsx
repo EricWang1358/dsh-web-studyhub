@@ -23,7 +23,7 @@ import { alignmentReceipt } from './exam-alignment-words.js';
 import { examProfile, EXAM_SETTING_LIMITS } from '../lib/courses.js';
 import { EXAM_FORMAT_LABELS, examCountdown, examFormatLabel } from './ExamCountdown.jsx';
 import { mergeSavedRules } from './course-rules/rule-draft.js';
-import { courseRelative } from '../lib/course-tree.js';
+import { courseRelative } from '../lib/contracts/course-scope.js';
 import { courseNameKey, findDuplicateCourses, groupCourseNames, rankCourses, similarCourses } from './course-names.js';
 import css from './course-settings.css';
 import focusIntakeCss from './focus-intake.css';

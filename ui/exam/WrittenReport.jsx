@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { plainPrompt, useInjectCss } from '../shared.js';
 import { Badge, Button, ErrorState, PageHeader, ProgressBar, Tooltip } from '../components/index.js';
 import { formatDuration } from '../format.js';
-import { fixedOptionsOf } from '../../lib/card-kinds.js';
+import { fixedOptionsOf } from '../../lib/contracts/question-presentation.js';
 import { fixedOptionLabel } from '../option-label.js';
 import OptionMark from '../OptionMark.jsx';
 import AnswerState from '../review/AnswerState.jsx';

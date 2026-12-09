@@ -1,3 +1,4 @@
+// @ts-check
 /* The reader's own marks and its 待出题 list as plain data (owner request 2026-11-11): what the right-click menu offers, how marks are painted with
    the link layer's ranges, and the ONE ordinary question run a list of waiting passages becomes. Pure, so it runs under node:test; the
    components are marks/SelectionMenu.jsx and marks/QueueChip.jsx, the store is materials.marks.* (lib/contexts/materials/mark-operations.js). */
@@ -98,7 +99,10 @@ export function selectionStatsText(quote) {
   return uiFormat('{0} 字', [chars]);
 }
 
-/** Format a quote with its material title and page/slide location for cited copying. */
+/**
+ * Format a quote with its material title and page/slide location for cited copying.
+ * @param {{quote?: string, title?: string, page?: number | string, slides?: boolean}} [citation]
+ */
 export function formatCitedQuote({ quote, title, page, slides = false } = {}) {
   const text = String(quote ?? '').trim();
   if (!text) return '';
@@ -152,6 +156,14 @@ export function batchFocus(queue, perPassage = DEFAULT_PER_PASSAGE) {
  * The ONE ordinary question run (`generate`, the same request the 出题 page sends, ui/generate-form.js) that the waiting passages become: the
  * saved 出题偏好 (kind, difficulty, language), only the sources the passages are in, a focus naming each passage, a count of `perPassage` each,
  * and no going on by itself. Without `course` the run takes the material's own course from its sources (an empty course would file it under 未分类). It writes a draft like any run, shown in the 任务 console.
+ * @param {{
+ *   queue: ReadonlyArray<{selection: {sourceId: string, quote: string}}>,
+ *   perPassage?: number,
+ *   settings?: {generation?: Record<string, unknown>},
+ *   title?: string,
+ *   course?: string | undefined,
+ *   language?: string,
+ * }} options
  */
 export function batchRequest({ queue, perPassage = DEFAULT_PER_PASSAGE, settings, title = '', course, language }) {
   const sourceIds = [...new Set(queue.map(item => item.selection.sourceId))];

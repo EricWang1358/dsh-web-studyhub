@@ -1,3 +1,4 @@
+// @ts-check
 /* A passage supplement as the learner sees it (the reader's learning panel). It is an ordinary background job
    (lib/contexts/generation/selection-jobs.js); this module reads that job into plain words: which phase it is in,
    how many questions passed, how long it has run, why some did not pass, what failed and which retry is safe.
@@ -5,7 +6,7 @@
 import { ui, uiFormat } from '../i18n.js';
 import { jobCode, describeFailure, stageCodeLabel } from '../generation-status.js';
 import { shortfall } from '../shortfall-report.js';
-import { passageKey } from '../../lib/selection-evidence.js';
+import { passageKey } from '../../lib/contracts/reader-passage-contract.js';
 import { isActiveJob, JOB_STATUS } from '../../lib/contracts/job-contract.js';
 import { formatClock } from '../format.js';
 
@@ -88,7 +89,14 @@ export function failureCopy(job) {
   return { kind: found.kind, action: found.action, retry: 'retry', title: found.title, hint: found.hint, retryLabel: ui('重试') };
 }
 
-/** The running or queued job that already works on this passage for this deck, if any (the backend refuses the second one too). */
+/**
+ * The running or queued job already working on this passage for this deck.
+ * @template {import('../../lib/contracts/job-contract.js').JobStatusInput & {deckId?: string | null, selection?: import('../../lib/contracts/reader-passage-contract.js').PassageIdentity | null}} T
+ * @param {readonly (T | null | undefined)[]} [jobs]
+ * @param {import('../../lib/contracts/reader-passage-contract.js').PassageIdentity | null} [selection]
+ * @param {string | null} [deckId]
+ * @returns {T | null}
+ */
 export const blockingJob = (jobs = [], selection, deckId) =>
   jobs.find((job) => isActive(job) && job.deckId === deckId && passageKey(job.selection) === passageKey(selection)) || null;
 

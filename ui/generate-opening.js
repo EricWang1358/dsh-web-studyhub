@@ -1,7 +1,7 @@
 import { ui, uiFormat } from './i18n.js';
-import { groupSourcesByDocument } from '../lib/source-groups.js';
-import { sourceMatchesCourse } from '../lib/source-courses.js';
-import { LARGE_DOCUMENT_LIMITS, bigDocuments } from '../lib/large-documents.js';
+import { groupSourcesByDocument } from '../lib/contracts/materials/document-groups.js';
+import { sourceMatchesCourse } from '../lib/contracts/course-scope.js';
+import { LARGE_DOCUMENT_LIMITS, bigDocuments } from '../lib/contracts/materials/document-file.js';
 
 /* 创建题组, the form as it opens (the way ui/exam-prep/form.js opens 备考补习): the documents of the current course that have no question yet are ticked, so the
    main path is one press of 生成. Pure, no React. The guess is conservative on purpose: it ticks only what it can say a reason for ("还没出过题"), leaves a whole book

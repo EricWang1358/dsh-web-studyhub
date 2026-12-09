@@ -2,7 +2,7 @@ import React, { createContext, useContext, useId, useState } from 'react';
 import { ui, uiFormat, errorMessage } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { Badge, Button, InlineMessage, Switch, Tooltip } from './components/index.js';
-import { courseScope } from '../lib/course-tree.js';
+import { courseScope } from '../lib/contracts/course-scope.js';
 import css from './course-active.css';
 
 /* 有效课程 (2.3.2): one switch per course, one chip, one notice for every place that parks or revives a course.

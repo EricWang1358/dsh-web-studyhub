@@ -1,7 +1,7 @@
 import React from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { Field, Hint, Select } from './components/index.js';
-import { STRENGTH_LABEL, chooseEffort, effortChoices, effortNote } from '../lib/model-effort.js';
+import { STRENGTH_LABEL, chooseEffort, effortChoices, effortNote } from '../lib/contracts/model-options.js';
 import { followOption } from './follow-session.js';
 
 /* The one control for a reasoning preference: the audio settings (校正, 翻译, 课堂校正) and the per-stage levels of 出题偏好 are all this select.

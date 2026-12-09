@@ -4,6 +4,7 @@ import { basename } from 'node:path';
 import { default_w, forgetting_curve } from 'ts-fsrs';
 import { buildHostClient } from '../scripts/build.mjs';
 import * as fsrsRead from '../lib/contexts/study/fsrs-read.js';
+import * as studyContract from '../lib/contracts/study-contract.js';
 import * as sm2 from '../lib/sm2.js';
 import { cardScheduleSettings } from '../lib/card-schedule.js';
 import { planPath } from '../lib/mastery.js';
@@ -46,12 +47,18 @@ test('workspace first-load static closure excludes ts-fsrs and lib/sm2.js while 
     const lazyChunk = entryChunk(lazyEntry);
     assert.ok(lazyChunk, `${lazyEntry} lazy chunk must exist`);
     const lazyInputs = chunkClosureInputs(outputs, lazyChunk);
+    assert.equal(lazyInputs.has('ui/settings/schedule-preview.js'), true, `${lazyEntry} uses the checked chart calculation`);
+    for (const hostOnly of ['lib/service.js', 'lib/store.js']) {
+      assert.equal(lazyInputs.has(hostOnly), false, `${hostOnly} stays outside the scheduling settings closure`);
+    }
     assert.equal(lazyInputs.has('lib/sm2.js'), true, `${lazyEntry} still loads lib/sm2.js on demand`);
     assert.equal([...lazyInputs].some((path) => /(?:^|[/\\])ts-fsrs(?:[/\\]|$)/.test(path)), true, `${lazyEntry} still loads ts-fsrs on demand`);
   }
 });
 
 test('lib/sm2.js re-exports match fsrs-read.js identically and match ts-fsrs decay/weights', () => {
+  assert.strictEqual(studyContract.LIMITS, fsrsRead.LIMITS);
+  assert.strictEqual(studyContract.previewSchedule, sm2.previewSchedule);
   const sharedExports = [
     'FSRS6_WEIGHTS',
     'defaults',

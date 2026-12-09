@@ -1,6 +1,6 @@
 /* The flow around a step plan (lib/generation-path.js): the selection it is made from, the page ranges and matter words of the brief that opens a conversation
    so the learner can shape the chapters with the AI (ui/agent-prompts/path.js), and queuing the steps as generation jobs. Pure; the host call is injected, so it is tested without a host. */
-import { groupSourcesByDocument } from '../lib/source-groups.js';
+import { groupSourcesByDocument } from '../lib/contracts/materials/document-groups.js';
 
 /** The documents of a selection, restricted to the selected pages (each item keeps only what is selected: pages, chapters and chars follow). */
 export function selectedItems(sources, selectedIds) {

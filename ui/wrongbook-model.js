@@ -1,8 +1,8 @@
 import { ui, uiFormat } from './i18n.js';
-import { normalizeTopic, deckShortTitles } from '../lib/recommend-text.js';
+import { deckShortTitles, normalizeTopic, retellSignal } from '../lib/contracts/wrong-book-read.js';
 import { queryTokens } from './components/option-list.js';
 import { plainPrompt } from './shared.js';
-import { leechMisses, retellSignal } from '../lib/leech.js';
+import { leechMisses } from '../lib/contracts/store-contract.js';
 import { refKey } from './card-ref.js';
 import { browserSession, browserStorage, readJSON, readText, removeKey, writeJSON, writeText } from './storage.js';
 
@@ -219,7 +219,7 @@ export function takeArrival(root, storage = browserSession()) {
 /** How many of these rows are 顽固题. */
 export const leechCount = (rows = []) => (rows || []).filter((item) => item.leech).length;
 
-/** What the 顽固 mark says, from the learner's own thresholds ({ failures, window, rate } of lib/leech.js leechLimits): one sentence, and what follows from it. */
+/** What the 顽固 mark says, from the learner's own thresholds ({ failures, window, rate } from the shared practice settings): one sentence, and what follows from it. */
 export const leechWords = ({ failures, window, rate }) => ({
   sentence: uiFormat('累计答错 {0} 次，或最近 {1} 次作答里答错 {2} 次以上（{3}%；作答不满 {1} 次时也这样算）。', [failures, window, leechMisses({ window, rate }), rate]),
   consequence: uiFormat('最近 {0} 次全部答对后，这个标记就会消失。题目本身也可能有问题：展开这一行，有几个办法。', [window]),

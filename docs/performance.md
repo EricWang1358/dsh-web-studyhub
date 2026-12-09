@@ -256,6 +256,91 @@ The browser regression opens a seeded 252-card deck at 1440 px in Chinese dark m
 
 Both browser layouts and all nine local checks passed. In the negative control, setting the chunk size to infinity caused the render test to report 10,000 rows against the 120-row budget. Restoring the chunk passed again; the standalone NFR and Manage test command completed together in 1.30 s.
 
+### Current build and deep scrolling
+
+At `632aa4ad3d42563bf58f1141d0fae899d2ac4de8`, Chromium 151.0.7922.34 on the same Windows machine and viewport still drew 120 cards at entry. Three single-deck runs reached the first Manage question in 734–768 ms, with 1,538 DOM nodes and 41.3 MiB of heap after GC. Two 20-deck runs repeated the same fixture counts and reached Manage in 468–474 ms. Cold sidebar readiness took 3,155–3,335 ms for the single deck. Its first snapshot consumed 1,584–1,664 ms on the host and 3.3–3.4 ms in serialization. Opening Manage and building the cold snapshot have separate costs.
+
+The optional depth probe uses the same 10,000-card deck and repeatedly scrolls the current end marker into view. It records growth after the ordinary 600 px sample. The elapsed time includes the automation and measurement steps. The DOM and heap samples show the accumulated cost of keeping the drawn rows. The [raw run](evidence/2026-12-10-manage-depth-windows.json) used a byte-identical copy of the seeded library. The runner labels all copied inputs as real libraries, including synthetic copies.
+
+    npm run build
+    node scripts/qa/perf-browser.mjs --manage-only --manage-depth --out output/perf/browser/2511-depth --json output/perf/browser/2511-depth/result.json
+
+| Drawn cards | DOM nodes | Heap after GC |
+| ---: | ---: | ---: |
+| 120 | 1,538 | 41.3 MiB |
+| 1,200 | 12,338 | 65.2 MiB |
+| 3,000 | 30,338 | 86.5 MiB |
+| 6,000 | 60,338 | 137.7 MiB |
+| 10,000 | 100,337 | 205.4 MiB |
+
+The accelerated run recorded 151 long tasks and a longest task of 937 ms. In a separate wheel-input check, the first three chunk appends moved the prior boundary row by less than 0.01 px within the scroll content. Keyboard focus stayed on the previous action during append, and the next Tab entered the new row. An exact search found the final card and suspending it with the keyboard persisted the change while retaining the search.
+
+This baseline preserved the 120-row entry budget and showed that deep traversal could reach the same DOM size as eager rendering. Deep browsing motivated the bounded window comparison below. Cold startup remains a separate host snapshot measurement.
+
+### Fixed-page comparison in an isolated preview
+
+At `95aeb688454aa64946393f0a9fda668ed5580a2b`, two paired production-mode Chromium previews opened byte-identical copies of the synthetic 10,000-card deck. The temporary pagination variant rendered the same Manage cards and actions, 120 per page, with Previous, Next and Last controls. The standard build used progressive append. Both ran in English at 1440 × 900, with a separate functional pass at 420 px. The [measurements](evidence/2026-12-10-manage-pagination-windows.json) use Node 22.22.3 and Chromium 151.0.7922.34 on Windows.
+
+| Desktop metric | Progressive append | Fixed pagination |
+| --- | ---: | ---: |
+| First question after Manage navigation | 662–782 ms | 917–1,043 ms |
+| DOM nodes on a full initial page | 1,538 | 1,542 |
+| DOM nodes at the end | 100,337 | 742 |
+| Heap at the end after GC | 137.2 MiB | 33.0 MiB |
+| Accelerated traversal across all 84 ranges | 36.5–37.0 s | 4.4–5.6 s |
+| Long tasks during accelerated traversal | 112–114 | 0 |
+
+The last page contained 40 cards. The traversal uses different controls and includes automation and measurement time. It characterizes rendering growth during sequential access. Opening the last page directly took 44 ms in both desktop trials and 28 ms at 420 px. Full traversal was measured at 1440 px.
+
+Both builds found the final card through the same exact search, persisted pause and resume, returned focus to Search when the row left the paused filter, and opened the draft editor and practice. With append, the old row kept keyboard focus and the next Tab entered the appended rows. With pagination, the pager kept focus and Tab entered the new page. Returning to the prior page recovered its order. The paged prototype replaces the visible rows on navigation, so restoring a previously focused card on return would need its own interaction test.
+
+The comparison supports fixed pages as an option for repeated deep browsing. The experiment identified page position, focus restoration, touch and screen readers as follow-up work. A scrolling window needs height measurements for variable Markdown rows and a tested keyboard focus policy. The full host snapshot cost remains a separate problem.
+
+For a detached replay, set `$repo` to a checkout containing the baseline Git object, `$modules` to an existing dependency directory matching its lockfile and `$patch` to the absolute path of the [pagination patch](evidence/2511-manage-fixed-pages.patch). In PowerShell 7, create a fresh scratch source tree and build the original preview.
+
+```powershell
+$scratch = New-Item -ItemType Directory (Join-Path $env:TEMP ("studyhub-manage-" + [guid]::NewGuid()))
+$archive = Join-Path $scratch.FullName 'source.tar'
+git -C $repo archive -o $archive 95aeb688454aa64946393f0a9fda668ed5580a2b
+$source = New-Item -ItemType Directory (Join-Path $scratch.FullName 'source')
+tar.exe -xf $archive -C $source.FullName
+New-Item -ItemType Junction (Join-Path $source.FullName 'node_modules') -Target $modules
+Set-Location $source.FullName
+$env:STUDY_BUILD_CACHE = '0'
+$env:STUDY_QA_REQUIRE_BROWSER = '1'
+node --input-type=module -e 'import {buildPreview} from "./scripts/build.mjs"; await buildPreview({production:true});'
+node --import ./scripts/qa/test-preload.mjs scripts/qa/perf-browser.mjs --manage-only --manage-depth --seed 600 --lang en --theme light --width 1440 --out (Join-Path $scratch.FullName 'append-results')
+```
+
+The stock probe drives the append sentinel and clears its results directory on startup, so use a fresh output subdirectory. To check fixed pages, apply the patch in that same scratch tree, rebuild and launch the fake-model preview with a separate, matching synthetic library.
+
+```powershell
+git apply --unidiff-zero --check $patch
+git apply --unidiff-zero $patch
+node --input-type=module -e 'import {buildPreview} from "./scripts/build.mjs"; await buildPreview({production:true});'
+node --import ./scripts/qa/test-preload.mjs --input-type=module -e 'import {join} from "node:path"; import {seedLibrary} from "./scripts/qa/perf-seed.mjs"; import {createPreviewServer} from "./scripts/preview-server.mjs"; import {createFakeModel} from "./scripts/fake-model.mjs"; const home = process.argv[1], libraryRoot = join(home, "library"); await seedLibrary(libraryRoot,{sources:600,decks:1,cards:10000}); const server = await createPreviewServer({home,libraryRoot,port:0,model:createFakeModel({latencyMs:0})}); console.log(server.url);' (Join-Path $scratch.FullName 'paged')
+```
+
+Open Manage in English and measure DOM size at pages 1, 10, 25, 50 and 84. Use Next for sequential traversal. Then return to page 1 and use Last for the direct jump. Check that Tab moves from the focused pager into the current page, then search for the last card, pause and resume it, and open the deck editor and Practice. The paired timings above use browser automation on both variants, so manual timings depend on the observer.
+
+### Bounded Manage scrolling for large lists
+
+On 2026-12-09 UTC, Windows Chromium 151.0.7922.34 ran the same synthetic 10,000-card library from the earlier Manage checks against base `328e636b6` and the production window. Each run copied the library before launch. The depth measurement scrolled the current chunk boundary into view at 1440 × 900. The two baseline runs preceded the two production window runs. A separate alternating prototype probe decomposed opening time around the `deck.get` response. [Raw measurements](evidence/2026-12-09-manage-window-windows.json)
+
+| Metric | Progressive append | Bounded window |
+| --- | ---: | ---: |
+| First Manage question | 682–836 ms | 650–805 ms |
+| Drawn cards at entry | 120 | 120 |
+| DOM nodes around card 6,000 | 60,338 | 2,742 |
+| Heap after GC around card 6,000 | 95.8–95.9 MiB | 35.9–36.0 MiB |
+| DOM nodes at the end | 100,337 | 1,941 |
+| Accelerated deep traversal | 39.25–46.98 s | 4.94–5.01 s |
+| Long tasks during traversal | 107–114 | 0 |
+
+Manage keeps progressive append below 1,200 matches. At or above that count it draws a 120-card first window, keeps visited chunk heights for scrolling, and draws additional chunks near the viewport. Filtering still searches the full deck. A pointer can scroll far while the keyboard has focus on an earlier card. At 150% interface size, the browser checks Tab across the chunks, entry from Search, reverse entry from a notice, and exit from both ends. The layout check also preserves the visible row when a connected workspace is hidden and shown. A separate mixed-height resize from 1,440 px to 420 px and back shifted the first visible card by eight positions within its chunk. The same resize held its row in the progressive baseline. In a 420 px Chromium touch context, the same first-row and cross-boundary taps persisted the selected card on both versions. On leaving Manage through Library and reopening the deck, both versions opened at the top with Search cleared. Returning to a saved row across that navigation and testing an external screen reader remain open.
+
+Build the production preview with `node --input-type=module -e "import { buildPreview } from './scripts/build.mjs'; await buildPreview({production:true})"`. Run `node scripts/qa/perf-browser.mjs --manage-only --manage-depth --lang en --theme light --width 1440 --out <fresh-scratch-directory>`. Add `--library <seeded-library-copy>` to compare the same saved fixture in two checkouts. The depth report distinguishes the number of cards reached from the number drawn at that moment. Run `node --test tests/manage-scale.test.mjs tests/manage-scale-browser.test.mjs` to check the entry budget, stock small-list path and keyboard boundary. Reverting the window change restores progressive rendering. These measurements cover Manage and leave the separate cold host snapshot target open.
+
 ## Production host startup bundle (#2512-C)
 
 Run `node --test tests/bundle-heavy-deps-budget.test.mjs tests/client-bundle.test.mjs`. The guard uses the production DSH host build, follows static ES module edges from the host entry and workspace, and sums the level-9 gzip size of each individual chunk. The combined total counts shared chunks once.
@@ -300,6 +385,24 @@ The separate trace `trace-200p-run-3.json` recorded a 197.7 ms final-page jump. 
 The existing browser checks for native PDF page turns and converted formula scrolling passed together (five test cases). The native regression jumped to page 180 in 229 ms at 1440 px and 206 ms at 420 px and verified zoom and reading position on the same view. The converted chapter rendered 200 formulas in its separate path, passed citation, copy and find checks, and reported no long tasks during its 20 measured scroll steps at either width. That test reported host lookup and temporary-library teardown messages separately from its render assertions.
 
     node --test --test-concurrency=1 tests/reader-pdf-view-browser.test.mjs tests/reader-formula-scroll-browser.test.mjs
+
+### Main rerun and Chromium working set
+
+On 2026-12-09, a second run at main commit `c1ace28150a3d5b75e929b825430a486f6f04370` used Windows 11, Ryzen 9 7945HX, Node 22.22.3 and headless Chromium 151.0.7922.34. It used the same fixtures and the Chinese light-theme reader at device scale 1. The standard probe writes a separate trace.
+
+    npm run build
+    node scripts/qa/perf-reader.mjs --rounds 3 --width 1440 --trace --out output/perf/reader-2512-main
+
+All nine standard samples across 20, 100 and 200 pages had zero main-thread tasks over 200 ms. The 200-page samples painted page 1 in 528.8–570.7 ms, reached page 200 in 199.5–202.7 ms, returned to the cached first page in 42.3–43.6 ms and peaked at 44.1–44.5 MiB of page V8 heap. The output directory contains `result.json`, screenshots and the separate trace.
+
+A diagnostic run repeated the same journey twice per page count and viewport. It sampled Chromium's process list through CDP `SystemInfo.getProcessInfo` and read each process's Windows working set with psutil 7.0.0. The 200-page journeys had 12–15 working-set samples per run, with observed median sample intervals of 112–128 ms. Each row below gives the range of the two per-run peaks.
+
+| 200-page viewport | Sum of Chromium working sets (MiB) | Largest renderer working set (MiB) | Page V8 heap (MiB) | Tasks over 200 ms |
+| --- | ---: | ---: | ---: | --- |
+| 1440 × 900 | 624.1–672.1 | 275.3–277.9 | 44.2–47.2 | One per run, 214 and 230 ms |
+| 420 × 900 | 597.1–601.1 | 268.5–271.6 | 40.2–41.3 | Zero in both runs |
+
+The process sum includes browser, renderer, GPU and utility process working sets and can count shared resident pages more than once. The PDF worker's heap, canvas allocations and GPU device memory remain outside the breakdown. The two wide-screen tasks appeared only during the additionally instrumented runs. The measurements leave their cause open. The working-set figures characterize this fixture on this machine. Memory on lower-spec hardware and with scanned or image-heavy originals still needs measurement.
 
 ## Switches and contracts
 

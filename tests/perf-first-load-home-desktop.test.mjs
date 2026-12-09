@@ -23,6 +23,30 @@ import { loadUi } from './helpers/ui-module.mjs';
 import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const SHARED_MUST_EXCLUDE = [
+  'lib/contexts/generation/paper-selection.js',
+  'lib/contracts/audio-setup-contract.js',
+  'lib/contracts/local-tool-progress.js',
+  'lib/contracts/book/content.js',
+  'lib/contracts/book/plan.js',
+  'lib/course-book-ai-anchor.js',
+  'lib/plan-weekly.js',
+  'lib/contracts/course-method-card.js',
+  'lib/course-method-gate.js',
+  'lib/course-method-schedule.js',
+  'lib/exam-prep-settings.js',
+  'lib/exam-timing.js',
+  'lib/import-errors.js',
+  'lib/job-timing.js',
+  'lib/contracts/jev-contract.js',
+  'lib/jev-messages.js',
+  'lib/jev-providers.js',
+  'lib/office/index.js',
+  'lib/pdf-runtime.js',
+  'lib/pdf-text.js',
+  'ui/ImportHub.jsx',
+  'ui/document-preview/DocumentViewer.jsx',
+  'ui/outline/model.js',
+  'lib/footnote-html.js',
   'ui/study-map/HomeActivity.jsx',
   'ui/study-map/JobCard.jsx',
   'ui/first-run/FirstRunLine.jsx',
@@ -198,6 +222,24 @@ test('DSH Host client.workspace excludes conditional home panels, helper barrel 
   const closure = measureStaticClosure(built.metafile, built.outputFiles, 'ui/host/workspace.jsx');
   t.diagnostic(`DSH Host workspace: ${closure.chunks.size} chunks, ${closure.waves} waves, ${closure.inputs.size} modules, ${closure.metaBytes} B meta / ${closure.rawBytes} B raw / ${closure.gzBytes} B gz`);
   assertHomeDesktopGuardrails('DSH Host', closure, SHARED_MUST_EXCLUDE, HOST_BUDGET);
+  for (const entry of ['ui/LiveClass.jsx', 'ui/PdfConversion.jsx']) {
+    const { inputs } = measureStaticClosure(built.metafile, built.outputFiles, entry);
+    for (const file of ['lib/live-local-install-text.js', 'lib/live-loopback-install-text.js', 'lib/mineru-install-text.js'])
+      assert.ok(!inputs.has(file), `${entry} reads the stage names without loading installer messages from ${file}`);
+  }
+  for (const entry of ['ui/book/BookEditor.jsx', 'ui/book/BookExport.jsx']) {
+    const { inputs } = measureStaticClosure(built.metafile, built.outputFiles, entry);
+    for (const file of ['lib/contracts/book/content.js', 'lib/course-book-ai-anchor.js', 'lib/book-flip.js'])
+      assert.ok(!inputs.has(file), `${entry} loads without the book reading projection ${file}`);
+  }
+  for (const entry of ['ui/Draft.jsx', 'ui/Review.jsx']) {
+    const { inputs } = measureStaticClosure(built.metafile, built.outputFiles, entry);
+    assert.ok(!inputs.has('lib/exam-timing.js'), `${entry} loads without the written exam clock`);
+  }
+  for (const entry of ['ui/document-preview/DocumentViewer.jsx', 'ui/book/BookPage.jsx']) {
+    const { inputs } = measureStaticClosure(built.metafile, built.outputFiles, entry);
+    assert.ok(!inputs.has('lib/study-image-markdown.js'), `${entry} loads without the draft image text projection`);
+  }
 });
 
 test('Desktop desktop.js excludes conditional home panels, desktop setup/upgrade/notice parts, helper leaks, and stale CSS', async (t) => {

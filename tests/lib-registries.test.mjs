@@ -5,6 +5,10 @@ import * as jobStatus from '../lib/job-status.js';
 import * as jobContract from '../lib/contracts/job-contract.js';
 import * as browserJobVisibility from '../ui/job-visibility.js';
 import * as providers from '../lib/audio-providers.js';
+import * as audioSetupContract from '../lib/contracts/audio-setup-contract.js';
+import * as textConcurrency from '../lib/contexts/audio/text-concurrency.js';
+import * as textProblems from '../lib/contexts/audio/text-problems.js';
+import * as localModels from '../lib/live-local-models.js';
 import * as formats from '../lib/audio-formats.js';
 import * as limits from '../lib/limits.js';
 import { KEY_FIELDS, AUDIO_DEFAULTS, publicAudioSettings } from '../lib/audio-settings.js';
@@ -17,10 +21,20 @@ import { loadUi } from './helpers/ui-module.mjs';
 // #128 #119 #120 #121: constants that used to be written out in several places live in one pure module that both
 // the browser and the host import.
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
-const BROWSER_SAFE = ['lib/job-status.js', 'lib/audio-providers.js', 'lib/audio-formats.js', 'lib/limits.js'];
+const BROWSER_SAFE = ['lib/job-status.js', 'lib/audio-providers.js', 'lib/audio-formats.js', 'lib/contracts/audio-setup-contract.js', 'lib/contracts/board.js', 'lib/contracts/course-scope.js', 'lib/contracts/exam-run.js', 'lib/limits.js'];
 
 test('the registries are pure data: no Node imports, so the browser can bundle them', async () => {
   for (const path of BROWSER_SAFE) assert.doesNotMatch(await source(path), /from\s+['"]node:|require\(/, path);
+});
+
+test('audio setup re-exports the registries and preflight values used by the host', () => {
+  for (const [owner, names] of [
+    [formats, ['AUDIO_EXTENSIONS', 'AUDIO_MIME', 'MAX_AUDIO_BYTES', 'MAX_SUBTITLE_BYTES', 'REQUEST_LIMIT_MINUTES', 'SUBTITLE_EXTENSIONS', 'SUBTITLE_TIMED_EXTENSIONS']],
+    [providers, ['AUDIO_PROVIDERS', 'AUDIO_TIERS', 'KEY_FIELDS', 'providerOf', 'providersFor']],
+    [textConcurrency, ['TEXT_CONCURRENCY', 'textLimitsUnder']],
+    [textProblems, ['NO_GEMINI_KEY', 'NO_HOST_MODEL', 'NO_TEXT_KEY']],
+    [localModels, ['DEFAULT_LOCAL_MODEL', 'LOCAL_MODELS']],
+  ]) for (const name of names) assert.equal(audioSetupContract[name], owner[name], name);
 });
 
 test('job status: what is active, what can be stopped, and the job types', async () => {

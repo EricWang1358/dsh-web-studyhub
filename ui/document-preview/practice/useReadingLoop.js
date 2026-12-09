@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { summarizeLinked } from '../../../lib/material-summary.js';
+import { summarizeLinked } from '../../../lib/contracts/materials/linked-card-projection.js';
 import { assignCards, chapterEntryIds, entrySummaries, rangeOptions, recordVisit, refsOf, sourceIdsOf, sourcePlacer } from './practice-range.js';
 import { captureAnchor, restoreTop } from './reading-position.js';
 import { domPlacer, nodeTop, outlineNode, pageOfNode } from './place-dom.js';

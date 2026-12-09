@@ -1,6 +1,5 @@
-import { groupSourcesByDocument } from '../lib/source-groups.js';
-import { displayTitle } from '../lib/document-title.js';
-import { isPagedFormat } from '../lib/office/limits.js';
+import { groupSourcesByDocument, displayTitle } from '../lib/contracts/materials/document-groups.js';
+import { isPagedFormat } from '../lib/contracts/materials/document-file.js';
 
 /* The per-source coverage list of a draft, by document (#201): the rows the generation recorded are one per source (one per PDF page), so a book
    shows up once per page with its whole file name. Grouped, the book is named once (as the 资料 page names it, without the file's extension or

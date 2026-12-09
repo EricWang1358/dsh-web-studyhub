@@ -3,7 +3,7 @@ import { ui } from '../i18n.js';
 import { Button, Hint, useToast } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { generationRulesOf, ownGenerationRulesOf } from '../../lib/courses.js';
-import { normalizeGenerationRules } from '../../lib/course-rules.js';
+import { normalizeGenerationRules } from '../../lib/contracts/generation-contract.js';
 import CourseRulesEditor from './CourseRulesEditor.jsx';
 import CoursePaperRules from './CoursePaperRules.jsx';
 import { rebaseRules, rulesDirty } from './rule-draft.js';

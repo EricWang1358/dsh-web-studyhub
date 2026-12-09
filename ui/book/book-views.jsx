@@ -12,7 +12,7 @@ import MockPaper from './MockPaper.jsx';
 import { AiFoldContext } from './ai-fold.js';
 import { fileOptionsOf } from './model.js';
 import { plannedLookup } from './book-parts.js';
-import { bookLookup } from '../../lib/course-book-lookup.js';
+import { bookLookup } from '../../lib/contracts/book/navigation.js';
 import { deferredView } from '../deferred-view.jsx';
 
 // CodeMirror and its Markdown/HTML/JavaScript grammars arrive only when 编辑这个知识点 opens, not with the workspace (#561).

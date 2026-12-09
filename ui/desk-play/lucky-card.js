@@ -1,7 +1,7 @@
 /* Pure helpers for Desk Serendipity Slip («随手抽一签») and the 5-stage
    Origami Progress Mark. Zero I/O, zero DOM, 100% deterministic in tests. */
 
-import { resolvePracticeSettings } from '../../lib/practice-settings.js';
+import { resolvePracticeSettings } from '../../lib/contracts/store-contract.js';
 import { plainPrompt } from '../shared.js';
 
 export const ORIGAMI_STAGES = Object.freeze([

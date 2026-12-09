@@ -10,7 +10,7 @@ With dependencies installed, run these commands from the checkout root:
     node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --explainFiles --pretty false
     node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
 
-The domain trial intentionally exits 2. The reproduction config selects `lib/domain.js` as its sole root. `--showConfig` reported `allowJs`, `checkJs`, `strict` and `noEmit` enabled. `--explainFiles` listed 73 repository JavaScript files including the root. These import edges account for the main branches of the closure:
+At that baseline the domain trial exits 2. The reproduction config selects `lib/domain.js` as its sole root. `--showConfig` reported `allowJs`, `checkJs`, `strict` and `noEmit` enabled. `--explainFiles` listed 73 repository JavaScript files including the root. The current result is recorded below. These import edges account for the main branches of the original closure:
 
 - `lib/domain.js` directly imports `card-kinds.js`, `answer-card.js`, `focus-points.js`, `cloze-text.js`, `draft-fields.js`, `notation.js`, `quote-match.js`, `sm2.js` and `translation-source.js`.
 - `answer-card.js` imports `case-study.js` and `quote-locate.js`. `case-study.js` imports `courses.js` and the generation content-language helper.
@@ -208,4 +208,202 @@ Both typechecks, lint and the library graph check exit 0. Returning a string as 
 
 The first command passes all 193 tests with the parent production modules loaded through the Node module loader and on the candidate. It covers quote coordinates and visible text, legacy fingerprints, rubric IDs and coverage, repair-phrase and course-rule checks, public case grading, answer-card generation through a fake model and its persisted result. The second command ran with `STUDY_QA_REQUIRE_BROWSER=1` and all six DOM and Chromium tests passed. It exercised the answer-card view, the real preview with a fake model, and the practice-to-review-book path at 1280 and 420 px.
 
-B remains partial. The domain entry still reaches `focus-points.js` and the course graph. `case-study.js` remains outside the strict gate and is used by generation and grading entry points. Add `lib/domain.js` after addressing the remaining trial diagnostics, then `lib/store.js` and the wider job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
+### Focus matching and course paths
+
+From `db157bd42`, the card difficulty vocabulary lives in the already checked `lib/card-kinds.js`. The domain and focus-points exports still share that frozen list. The focus predicate uses `courses.courseOf` without a state argument, preserving the historical course-or-folder lookup and removing its return import into `focus.js`.
+
+The strict Program grows from 19 to 21 repository JavaScript files. It checks the existing `lib/course-tree.js` implementation and the topic intake, cached matching, and card and section matching now owned by `lib/contexts/study/focus-text.js`. The latter uses the real stored-card shape and cloze stem reader. Existing focus-points callers use the same exported implementations.
+
+| Strict root | Parent files / diagnostics | Candidate files / diagnostics |
+| --- | ---: | ---: |
+| `lib/domain.js` | 74 / 2,346 | 18 / 58 |
+| `lib/focus-points.js` | 67 / 2,288 | 64 / 2,129 |
+| `lib/course-tree.js` | 1 / 47 | 1 / 0 |
+| `lib/courses.js` | 62 / 2,179 | 62 / 2,119 |
+
+The domain trial still exits 2. Its 58 diagnostics are all in `lib/domain.js` and include the missing `node:crypto` declaration. The diagnostic drop primarily comes from removing the unnecessary focus and course dependency. Course-record resolution, focus inheritance and the broader store, jobs and generation graphs remain outside the strict gate.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+    npm run lib-graph
+
+The focused checks exercise course hierarchy, legacy folders, cloze and CJK matching, public card output, generation and scheduled reviews. In a side-by-side synthetic run, all 1,393 course path, focus and difficulty results matched the parent. Changing a course row's child count to a string raises TS2322. Changing matched topics to numbers raises TS2345 at the cache write and TS2322 at the matcher return. Both mutations were checked in the strict Program with the source read replaced in memory.
+
+The uncached production host build kept six workspace dependency waves. The direct browser import allow-list and the 422 top-level module count stayed unchanged.
+
+### Domain validation, grading and public review projection
+
+From `4bc8cf0be`, the strict gate includes `lib/domain.js` itself. Draft and publish validation narrow raw fields before reading them. Review ordering and grading use stored option and blank shapes. The public projection takes an option list when its caller supplies an order, and translated answer fields stay off the public card. The runtime imports and uses `randomInt` from `node:crypto`. The checker resolves its declaration to `node_modules/@types/node/crypto.d.ts` from the pinned Node 22 dev dependency. Only the strict and domain trial configurations request Node globals. The root opt-in configuration retains its existing ambient settings.
+
+The strict Program contains 22 repository JavaScript files, up from 21. The domain-only trial contains the same 18 repository JavaScript files as its parent and drops from 58 diagnostics to zero. In-memory mutations to the RNG argument and to the option identifiers in ordering, validation and public projection are rejected by the strict compiler.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+
+The focused suite covers draft editing and publication, fixed option order, multiline and legacy cloze, cached translation, citation grounding, rubrics and host review. A side-by-side comparison with the parent produced identical results for 421 combinations of deck validation, grading, public projection and stored option order. The uncached host build kept six workspace dependency waves and the domain plugins ran in an isolated runtime-only package tree.
+
+### Store manifest and collection metadata
+
+From `c661ac106`, the strict core checks the actual `lib/runtime/store-manifest.js` module. Store uses it to recognize sharded files, check the state header before migration, resolve persisted and registered collection definitions, and enumerate shard references during load and recovery. The original Store and restore exports remain available. Manifest headers accept the legacy layouts, and the recognized fields coexist with arbitrary persisted extension fields.
+
+The strict Program grows from 22 to 23 repository JavaScript files. A separate strict trial with `lib/store.js` as its sole root reaches 83 repository JavaScript files and reports 2,458 diagnostics, down from 2,520 across 82 files. The entry file itself goes from 164 to 112 diagnostics. The new manifest module has none. The remaining diagnostics include the atomic writer callback options, single-flight load and cache state, transaction hints and broad course and runtime dependencies. The full Store root remains outside the green gate.
+
+    npm run typecheck:core
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/store.js
+
+The Store regressions cover old JSON, unknown fields, absent plugins, partially damaged shard tables, atomic commits, recovery, competing writers and real writer termination. In a comparison with the parent, 72 header and read/write cases matched, including the serialized manifests. The strict compiler rejects a string version, string chunk size and numeric shard names injected into the actual metadata functions. The lock and on-disk transaction protocol are unchanged. The uncached host still loads the workspace in six dependency waves.
+
+### Jobs registry
+
+From `8113eab4`, strict core checks the registry executed by the real Job lifecycle on registration, submit, restore and scope disposal. Registry-owned types cover definition metadata, the scope and kind lookup, Cordis cleanup, pending loaders and resolved identities. The registry checks domain callbacks for callability. The lifecycle still owns their invocation and their domain-specific input.
+
+Registry defaults and validation use pause, execution and recovery vocabulary from `lib/jobs/constants.js`. The strict Program grows from 23 to 25 repository JavaScript files. The registry-only trial changes from 1 file / 29 diagnostics to 2 files / 0 diagnostics. The full lifecycle-rooted trial still reaches 45 repository JavaScript files, with 1,307 diagnostics down from 1,337. The lifecycle entry itself goes from 46 to 45. The lifecycle and durable-record validation are still outside the green gate.
+
+    npm run typecheck:core
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/jobs/lifecycle.js
+
+The runtime checks exercise definition selection, concurrent lazy resolution, scoped removal and replacement, durable workflow dispatch, cancellation and restore after interruption. All 48 eager and lazy registration cases matched the parent, including malformed definitions, asynchronous cleanup and extra metadata. In-memory mutations to the actual registry defaults, lookup, lazy publication and stored definition reject an invalid pause mode, numeric kind, unchecked loader result and incomplete registered definition. The uncached host build retains six workspace dependency waves.
+
+### Atomic Store writes
+
+From `6143b7ae`, strict core checks the file writer used by Store's shard and manifest commits. The existing implementation lives in `lib/runtime/atomic-file.js`, and `lib/atomic-json.js` still exports the same file write and retry functions for its sidecar callers. Store uses the checked writer's phase and callback options. Exclusive temp creation, fsync, closing the handle, the pre-replace hook, rename retries and temp cleanup keep their existing order. Each retry renames the same prepared file.
+
+The strict Program grows from 25 to 26 repository JavaScript files. The same Store-rooted trial above reaches 86 files / 2,424 diagnostics, compared with 85 files / 2,457 at the parent. The Store entry itself goes from 112 to 98 diagnostics. The trial rooted at `lib/atomic-json.js` goes from 81 to 61 diagnostics. The checked atomic writer has zero. The JSON policy and recovery callbacks in `atomic-json.js`, Store locks and transactions remain separate work.
+
+The type gate rejects a nonexistent temp stage and numeric paths at the real replacement hook and rename call. Ten file-write cases matched the parent byte for byte, including strings and buffers, retry, persistent denial, non-retryable failure and a pre-replace hook failure. The tests also exercise competing writes and process termination before and after manifest replacement. The uncached host still loads the workspace in six dependency waves.
+
+### Generation request checks and start claims
+
+From `6143b7ae`, strict core checks production request validation and the claims held until a generation job starts. Both `generate` and `generate.preview` validate the request through the same preparation code. The submit path holds and releases the target claim. The request policy now gets kind and coverage vocabularies, round limits and question limits from the small request-options module. The existing settings, coverage and limits exports retain their names and values. The source-dependent check for adding material to an existing draft runs in the same order through the existing materials module.
+
+| Strict root | Parent JS files / diagnostics | Candidate JS files / diagnostics |
+| --- | ---: | ---: |
+| `generate/args.js` | 36 / 906 | 4 / 0 |
+| `generate/run-claim.js` | 37 / 929 | 5 / 0 |
+| `generate/operation.js` | 394 / 14,439 | 395 / 14,350 |
+| `generate/preview.js` | 395 / 14,486 | 396 / 14,397 |
+
+This batch grows strict coverage from 25 to 29 repository JavaScript files on its original parent. It reaches 30 with the parallel atomic Store writer batch. The full operation and preview still need work on their assembled request and state types. The narrower request graph reaches neither coverage planning nor settings normalization.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/contexts/generation/generate/operation.js
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/contexts/generation/generate/preview.js
+
+The compiler rejects a numeric source identifier returned by the real parser with TS2322 and a numeric reservation key passed to the claim set with TS2345. In-memory execution of the parent and candidate matched 556 request, refusal and claim cases. The real service regression accepts only one concurrent continuation and releases claims when starting a job fails. The Chromium preview test verifies zero model calls before submission and uses the fake model for generation after submission. The uncached production workspace remains six dependency waves, with 1,396,298 shipped JavaScript bytes versus 1,396,424 at the parent.
+
+### Store locks
+
+From `7496d0ad3`, the real `lib/store-lock.js` module enters strict core. The pinned `@types/proper-lockfile` 4.1.4 declaration describes the existing 4.1.2 runtime library. The typed acquisition returns an async release callback, the held-library context contains path keys, and the in-process queue holds promise tails. The Store constructor and restore callback share the lock module's retry type. Removing comments produces identical JavaScript for Store and its lock.
+
+The strict Program grows from 30 to 31 repository JavaScript files. The lock-only trial falls from four diagnostics to zero. The Store-rooted trial reaches the same 84 repository files and falls from 2,357 to 2,351 diagnostics, including 98 to 96 in the entry itself. Mutations at the actual lock call, held-library context, release call and retry option all fail the strict compiler.
+
+    npm run typecheck:core
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node --test tests/store-lock-timeout.test.mjs tests/store-write-queue.test.mjs tests/crash-consistency.test.mjs
+
+The checks cover ordered writes in one process, 30 writes from two real workers, lease refresh while an operation is held, release, cleanup when a process exits inside the callback, takeover of a pre-existing stale lock, and crash recovery. The uncached host build remains at six workspace dependency waves.
+
+### Jobs attempt timers and owner checks
+
+From `29ea077a1`, strict core checks the timer operations installed by the real Job lifecycle and the owner marker read by Job visibility, cancellation and restore. The timer set carries actual Node timeout handles. Only queue, execution and request deadlines can call the timer's stop callback. Removing an absent deadline is a no-op. The owner marker stays non-enumerable and compares the original opaque identity. Failed admission, cancellation, restarts and the persisted record format retain their existing behavior.
+
+Strict core grows from 31 to 33 repository JavaScript files with zero diagnostics. The standalone trial for both files falls from 11 diagnostics to zero. A standalone trial rooted at `lib/jobs/lifecycle.js` still reaches 46 repository JavaScript files and falls from 1,287 diagnostics to 1,276, with 45 in the entry itself. Its lazy assembly, kernel state and durable record validation remain outside the gate.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/jobs/lifecycle.js
+    node --test tests/unified-runtime-lifecycle.test.mjs tests/unified-runtime-cancel-pause-race.test.mjs tests/unified-runtime-recovery.test.mjs tests/multi-library-lifecycle.test.mjs
+
+The strict compiler rejects adding a string to the real timeout set, passing an unsupported stop reason, scheduling a string delay and returning the owner instead of the marked work record. Lifecycle tests cover queue, execution and request expiry, an absent and an invalid request deadline, cancellation cleanup, owner isolation, cold restore with an authorized executor, and injected native-admission and binding-write failures. The uncached production host emits byte-identical browser assets and stays at six workspace dependency waves.
+
+### Atomic JSON recovery and restore-point reads
+
+From `44af3f64a`, strict core checks `lib/atomic-json.js` and its stored-JSON utility. These modules write daily restore-point manifests, replace and quarantine library sidecars through a full restore, and run serialized JSON updates used by settings and history. Parsed JSON starts as unknown. A recovery callback returns skip, recover with an optional pre-write callback, or abort. A failed pre-write backup still refuses replacement. Restore-point reads use the existing manifest predicate and keep rejecting array shard tables, whereas the live manifest read still accepts the legacy array shape.
+
+| Standalone root | Repository JS files | Diagnostics before | Diagnostics after |
+| --- | ---: | ---: | ---: |
+| `lib/atomic-json.js` | 3 | 61 | 0 |
+| `lib/runtime/store-restore.js` | 7 | 140 | 75 |
+| `lib/store.js` | 85 | 2,350 | 2,285 |
+
+Strict core grows from 33 to 35 repository JavaScript files, with zero diagnostics. The Store entry itself still has 96 and the restore entry has 43. Restore orchestration, restore-point retention and Store commit assembly still need typing.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/runtime/store-restore.js
+    node --test tests/p3-lib-atomic-json-convergence.test.mjs tests/restore-sidecar-safety.test.mjs tests/store-corrupt-restore.test.mjs tests/restore-points.test.mjs tests/crash-consistency.test.mjs
+
+Mutations in real JSON paths fail compilation for a mis-encoded read, a non-callable backup callback, incorrect parser and mutator arguments, and reading a field on unchecked JSON. Store regression fixtures exercise legacy companion backups, byte-preserving quarantine, process crash recovery, injected I/O errors and malformed restore-point manifests. Removing the array check makes the malformed point reach restore and fails the test. The uncached host still ships byte-identical browser assets in six workspace dependency waves.
+
+### First-round knowledge-point allocation
+
+From `adc0973e8`, strict core checks the allocator used by both the zero-call generation preview and actual first-round planning. It checks point priorities, verified span coordinates, section budgets, numeric quotas and their reasons, and the assignments saved by the planner. The same frozen coverage strength table and default level live in `lib/contexts/generation/coverage-levels.js` and retain their existing exports through `lib/coverage-strength.js`.
+
+| Standalone root | Repository JS files before / after | Diagnostics before / after |
+| --- | ---: | ---: |
+| `generate/point-allocate.js` | 9 / 4 | 376 / 0 |
+| `generate/operation.js` | 399 / 400 | 14,454 / 14,396 |
+| `generate/preview.js` | 400 / 401 | 14,501 / 14,443 |
+
+Strict core grows from 35 to 37 repository JavaScript files with zero diagnostics. The full operation and preview still need their assembled request and state types.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/contexts/generation/generate/operation.js
+    node --test tests/point-round1-allocation.test.mjs tests/point-import-order.test.mjs tests/coverage-strength.test.mjs tests/generation-family-baseline-restart-supplement.test.mjs
+
+Type mutations at the actual allocation sites reject an unsupported reason, a numeric evidence source identifier, a string budget and a string capacity. A seeded 750-case comparison against the previous allocator preserves quota outputs, evidence assignments, and additional point fields. The real service preview creates no job or model call and its quota matches the saved one-pass run. Existing fake-model tests exercise staged planning and interrupted supplements. The uncached host retains six workspace dependency waves. Boot gzip changes from 8,602 to 8,609 bytes and the combined boot and workspace closure from 506,627 to 506,645 bytes.
+
+### Restore-point scanning, retention and shard protection
+
+From `ea29213b`, strict core checks the complete `lib/contexts/library/restore-points.js` module. The actual daily commit, listing, restore lookup and garbage collector all use it. String shard names are narrowed from parsed JSON before they enter the protected, pending-release and released sets. Scan results distinguish absent, unreadable, corrupt and valid files. A corrupt or unreadable scan still prevents collection until storage is readable, whereas a missing directory permits it.
+
+| Standalone root | Repository JS files | Diagnostics before / after |
+| --- | ---: | ---: |
+| `lib/contexts/library/restore-points.js` | 6 | 32 / 0 |
+| `lib/runtime/store-restore.js` | 7 | 75 / 43 |
+| `lib/store.js` | 86 | 2,285 / 2,253 |
+
+Strict core grows from 37 to 38 repository JavaScript files with zero diagnostics. The remaining restore diagnostics are in the orchestration itself, including its Store callbacks and assembled state.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/runtime/store-restore.js
+    node --test tests/restore-points.test.mjs tests/store-corrupt-restore.test.mjs tests/restore-sidecar-safety.test.mjs tests/crash-consistency.test.mjs
+
+Mutations in the actual reader, protection and write paths reject non-UTF-8 input, a numeric shard key, a shard map instead of a manifest, and a non-boolean newline option. Existing Store tests exercise fail-closed collection, corrupt manifest and shard quarantine, legacy sidecar restore, and real process crashes. A restore with a historical BOM and malformed summary matches the parent and preserves the point's bytes. Changing the scanner to coerce string figures fails that regression. The uncached host emits byte-identical browser assets and retains six workspace dependency waves.
+
+### Generation round execution and deadlines
+
+From `589beed7e`, strict core checks the real round execution boundary in `generate/round-clock.js`. The executor passes its existing `stepOfRound` implementation. The checked code owns the sequence of arming the coverage deadline, awaiting the step and assigning its result, interpreting expiry and cancellation, then disarming before the next round or failure settlement. The clock pauses work-time accumulation while the queue or learner holds the run. A plain run still uses the executor's whole-job deadline.
+
+| Standalone root | Repository JS files | Diagnostics before / after |
+| --- | ---: | ---: |
+| `generate/round-clock.js` | 1 | 15 / 0 |
+| `generate/execute.js` | 393 | 14,182 / 14,164 |
+| `generate/operation.js` | 400 | 14,396 / 14,378 |
+| `generate/preview.js` | 401 | 14,443 / 14,425 |
+
+Strict core grows from 38 to 39 repository JavaScript files with zero diagnostics. The executor entry falls from 41 to 38. Its full run state, settlement and queued-start preparation still need typing.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/contexts/generation/generate/execute.js
+    node --test tests/coverage-run-exec.test.mjs tests/point-round1-allocation.test.mjs tests/generation-transparency-851-852.test.mjs tests/unified-runtime-supplement-publish.test.mjs
+
+Mutations in the actual round implementation reject a string deadline, an abort controller passed as a timer handle, a substituted preparation argument, and a string stored as a round result. The fake production executor runs completed and stalled rounds, confirms pause time is excluded, and retains approved questions on learner cancellation both before and after the change. The preview tests still assert zero calls. The uncached host emits byte-identical browser assets with six workspace dependency waves.
+
+B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.

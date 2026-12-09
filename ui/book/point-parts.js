@@ -4,9 +4,8 @@
    line is taken off (the point's toolbar offers both). A file the learner rewrote without the labels is one untitled part, shown as it is. Also the cheap
    checks of the AI blocks of the learner's own file: which part holds a block's words (the block goes right after that paragraph, ui/book/PointBody.jsx),
    whether a whole-point block mostly restates the notes, and whether a block starts folded. Pure, no React, no DOM; nothing here changes a file. */
-import { aiBlocks, anchorIn, weaveBlocks, withoutAiBlocks } from '../../lib/course-book-ai-text.js';
-import { withoutQaMarkers } from '../../lib/course-book-qa-text.js';
-import { DEFINITION, MARK_SOURCE, MARKS } from '../../lib/footnote-syntax.js';
+import { aiBlocks, anchorIn, weaveBlocks, withoutAiBlocks, withoutQaMarkers } from '../../lib/contracts/book/content.js';
+import { DEFINITION, MARK_SOURCE, MARKS } from '../../lib/contracts/markdown-contract.js';
 import { withLines } from './ai-lines.js';
 
 const LABELS = {

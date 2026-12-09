@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ui } from '../i18n.js';
 import { LoadingState } from '../components/index.js';
 import { META_DOT } from '../format.js';
-import { crunchWindow } from '../../lib/book-settings.js';
+import { crunchWindow } from '../../lib/contracts/store-contract.js';
 import { daysUntilExam } from '../../lib/courses.js';
 import { lazyBoundary } from '../lazy-boundary.jsx';
 

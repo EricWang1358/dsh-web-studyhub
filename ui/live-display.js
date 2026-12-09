@@ -1,4 +1,4 @@
-import { mainlyChinese } from '../lib/live-correction-settings.js';
+import { mainlyChinese } from '../lib/contracts/live-transcript.js';
 
 /* How the live page shows text it does not own: spacing and punctuation between Chinese characters (the recogniser writes a space between every word, and
    half-width marks), whether a sentence is Chinese, and the "recent part" the selection bar picks. Display only: nothing here changes a stored sentence. */

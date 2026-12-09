@@ -144,6 +144,26 @@ test('S1-2 request timeout waits for actual request cleanup and explicitly retai
   held.resolve(); assert.equal((await f.port.wait(job.jobId)).detail.stopReason, 'request-timeout');
 });
 
+test('S1-2 a request with no deadline runs, and an invalid deadline never starts the request', async t => {
+  let requests = 0;
+  const f = fixture(t, {
+    run: (context, options) => context.request(async () => {
+      requests++;
+      return { refs: [] };
+    }, options),
+  });
+  const unlimited = await f.port.submit('probe', {});
+  assert.equal((await f.port.wait(unlimited.jobId)).status, 'complete');
+  assert.equal(f.lifecycle.diagnostics(f.owner).activeTimers, 0);
+
+  const invalid = await f.port.submit('probe', { timeoutMs: -1 });
+  const failed = await f.port.wait(invalid.jobId);
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.error.message, /Invalid request-timeout duration/);
+  assert.equal(f.lifecycle.diagnostics(f.owner).activeTimers, 0);
+  assert.equal(requests, 1);
+});
+
 test('S1-2 retry changes only the legacy facade ID, rejects old capability writes and failed native admission is atomic', async t => {
   const contexts = [];
   const f = fixture(t, { capabilities: { retry: true }, run: async context => { contexts.push(context); if (contexts.length === 1) throw new Error('controlled'); return { refs: [] }; } });

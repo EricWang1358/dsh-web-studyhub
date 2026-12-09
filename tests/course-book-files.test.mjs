@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { StudyService } from '../lib/service.js';
 import { openCourseBook, remapManifest, genText } from '../lib/course-book-files.js';
 import { assignHeadingIds, bookIndex, bookLinks, parseBookLink, plainBook, stitchBook } from '../lib/course-book-links.js';
+import { parseBookLink as readBookLink } from '../lib/contracts/book/link.js';
 import { courseOutlineMaterial, materialsFingerprint } from '../lib/course-outline-book.js';
 import { courseNotesMaterial } from '../lib/course-book.js';
 import { buildOutlineIndex } from '../lib/course-outline-index.js';
@@ -145,6 +146,9 @@ test('heading ids are stable when sections are inserted before, moved or deleted
 });
 
 test('only the three question links (and a footnote\'s place) are interpreted (I5)', () => {
+  assert.equal(readBookLink, parseBookLink, 'the old Node path and the browser read contract use the same parser');
+  assert.deepEqual(readBookLink(bookLinks.card('d/课', 'q 1')), { kind: 'card', deckId: 'd/课', cardId: 'q 1' });
+  assert.equal(readBookLink('studyhub://source/%E0%A4'), null);
   assert.deepEqual(parseBookLink(bookLinks.card('d', 'q 1')), { kind: 'card', deckId: 'd', cardId: 'q 1' });
   assert.deepEqual(parseBookLink(bookLinks.practice('h3')), { kind: 'practice', heading: 'h3', n: 5 });
   assert.deepEqual(parseBookLink('studyhub://practice?heading=h3&n=999'), { kind: 'practice', heading: 'h3', n: 5 });

@@ -1,13 +1,12 @@
 import { ui, uiFormat, uiMessage } from '../i18n.js';
 import { hostWords } from '../host-copy.js';
 import { formatDateTime, formatDuration, formatElapsed, formatNumber, joinMeta } from '../format.js';
-import { formatCompactTokens } from '../../lib/token-usage.js';
-import { runForecast } from '../../lib/coverage-run.js';
+import { formatCompactTokens, JOB_STATUS } from '../../lib/contracts/job-contract.js';
+import { runForecast } from '../../lib/contracts/coverage-resume.js';
 import { forecastTime } from '../coverage/copy.js';
 import { parallelNote, reuseNote } from '../audio/audio-notes.js';
 import { audioCallKinds } from './call-labels.js';
 import { contractOf, isRunningTask, taskKindOf } from './task-model.js';
-import { JOB_STATUS } from '../../lib/contracts/job-contract.js';
 
 /* The four facts beside a task's progress and the stage segments of its bar, read from the job's contract. */
 

@@ -101,6 +101,8 @@ test('host boot and workspace keep reader dependencies lazy and stay within thei
     const hits = [...inputs].filter(input => readerPackages.some(pkg => input.includes('node_modules/' + pkg + '/')));
     assert.deepEqual(hits, [], label + ' must keep PDF.js, KaTeX and CodeMirror behind dynamic imports');
   }
+  assert.ok(![...workspace.inputs].some(input => input.includes('node_modules/ts-fsrs/') || input === 'lib/sm2.js'),
+    'workspace must leave the scheduling engine behind the scheduling settings entry');
   // The December 2026 baselines are 8.3 KiB and 499.6 KiB across all static chunks.
   for (const [label, chunks, limitKiB] of [['host boot', boot.chunks, 10], ['host boot and workspace', firstLoad, 525]]) {
     let bytes = 0;
@@ -410,6 +412,17 @@ test('workspace and desktop static closures exclude UpdateCenter, ExtensionPanel
     assert.ok(inputs.has('ui/update-watch.jsx'), `${label} static closure must include ui/update-watch.jsx`);
     assert.ok(inputs.has('ui/update-chip.css'), `${label} static closure must include ui/update-chip.css`);
     assert.ok(hasDynamicChunk(outputs, 'ui/UpdateCenter.jsx'), `${label}: ui/UpdateCenter.jsx must have a dynamic chunk`);
+  }
+});
+
+test('draft repair evidence loads with Draft and stays off the workspace and Desktop first load', async () => {
+  const [{ metafile: host }, { metafile: desktop }] = await Promise.all([hostBuildPromise, desktopMetaPromise]);
+  const evidence = 'lib/repair-evidence.js';
+  for (const [label, metafile, entry] of [['workspace', host, 'ui/host/workspace.jsx'], ['desktop', desktop, 'ui/desktop.jsx']]) {
+    const initial = staticClosure(metafile, entry);
+    assert.equal(initial.inputs.has(evidence), false, label + ' must leave draft repair evidence behind its editor');
+    assert.ok(hasDynamicChunk(initial.outputs, 'ui/Draft.jsx'), label + ' must keep Draft loadable on demand');
+    assert.ok(staticClosure(metafile, 'ui/Draft.jsx').inputs.has(evidence), label + ' Draft still uses the full repair evidence');
   }
 });
 

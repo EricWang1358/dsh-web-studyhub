@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
-  ALLOW_LIST_FILE, ALLOW_LIST_PATH, REFRESH_COMMAND, REPORT_FILE, allowListProblems, allowListText, classify, importEdges, opaqueUiImports, parseAllowList, reachesLibOpaquely, reportText,
+  ALLOW_LIST_FILE, ALLOW_LIST_PATH, REFRESH_COMMAND, REPORT_FILE, allowListPolicyProblems, allowListProblems, allowListText, classify, importEdges, opaqueUiImports, parseAllowList, reachesLibOpaquely, reportText,
   trackedFiles, uiLibImports,
 } from '../scripts/qa/lib-graph.mjs';
 
@@ -17,14 +17,28 @@ const read = (file) => { try { return readFileSync(file, 'utf8').replace(/\r\n/g
 const files = trackedFiles();
 const edges = await importEdges(files);
 const imports = uiLibImports(edges);
+const entries = parseAllowList(read(ALLOW_LIST_FILE));
+const reasons = new Map(entries);
+const targets = entries.map(([target]) => target);
 
 test('the allow-list is exactly the lib modules ui/ imports today, static and dynamic, in both directions', () => {
-  assert.deepEqual(allowListProblems(imports, parseAllowList(read(ALLOW_LIST_FILE)), opaqueUiImports(edges)), []);
+  assert.deepEqual(allowListProblems(imports, targets, opaqueUiImports(edges)), []);
 });
 
 test('the allow-list file is the one `npm run lib-graph` writes (sorted, LF, the same header)', () => {
-  // Its own entries in the canonical form: a stray comment or blank line is caught here, a wrong entry is the test above.
-  assert.equal(read(ALLOW_LIST_FILE), allowListText(parseAllowList(read(ALLOW_LIST_FILE))), `${ALLOW_LIST_PATH} is not in the form ${REFRESH_COMMAND} writes`);
+  assert.deepEqual(allowListPolicyProblems(targets, reasons), []);
+  assert.equal(read(ALLOW_LIST_FILE), allowListText(targets, reasons), `${ALLOW_LIST_PATH} is not in the form ${REFRESH_COMMAND} writes`);
+});
+
+test('a handwritten reason is required, and a reason does not waive the import limit', () => {
+  const parsed = parseAllowList('# note\nlib/read.js | Shows existing source metadata.\nlib/new.js\nlib/blank.js |   \n');
+  assert.deepEqual(parsed, [['lib/read.js', 'Shows existing source metadata.'], ['lib/new.js', ''], ['lib/blank.js', '']]);
+  assert.deepEqual(allowListPolicyProblems(parsed.map(([path]) => path), new Map(parsed)), [
+    'lib/new.js needs a reason in tests/fixtures/ui-lib-allow-list.txt.',
+    'lib/blank.js needs a reason in tests/fixtures/ui-lib-allow-list.txt.',
+  ]);
+  const excessive = Array.from({ length: 200 }, (_, index) => [`lib/input-${index}.js`, 'Shares the existing reader.']);
+  assert.match(allowListPolicyProblems(excessive.map(([path]) => path), new Map(excessive)).join('\n'), /UI imports 200 library paths; the current limit is /);
 });
 
 test('the scan sees dynamic imports, and nothing that is only a comment or build output', () => {
@@ -43,7 +57,7 @@ test('an import that is not on the list fails the check and names the list, the 
   assert.match(problems[0], /^ui\/Thing\.jsx \(import\) imports lib\/brand-new\.js,/, 'a file that imports it twice is named once');
   assert.match(problems[0], /ui\/Thing\.jsx \(import\) imports lib\/brand-new\.js, which is not in tests\/fixtures\/ui-lib-allow-list\.txt/);
   assert.match(problems[1], /ui\/Lazy\.jsx \(dynamic import\(\)\) imports lib\/lazy-new\.js/);
-  assert.match(problems[0], /add it: run `npm run lib-graph` and commit the change to tests\/fixtures\/ui-lib-allow-list\.txt; the review then sees the new coupling/);
+  assert.match(problems[0], /add a reason for this direct path, then run `npm run lib-graph` and commit the change/);
 });
 
 test('an entry that nothing imports any more, or an unsorted list, fails too', () => {
@@ -125,7 +139,7 @@ test('the report is stable and complete: every tracked top-level lib module once
   assert.equal(counts.length, 4);
   assert.equal(counts.reduce((sum, n) => sum + n, 0), modules.length);
   assert.doesNotMatch(text, /[A-Za-z]:[\\/]|\\|\r|\b20\d\d-\d\d-\d\d\b|[一-鿿]/, 'LF only, no absolute path, date or Han character');
-  assert.ok(!allowListText([...imports.keys()]).includes('\r'));
+  assert.ok(!allowListText([...imports.keys()], reasons).includes('\r'));
   assert.equal(reportText(files, edges), text, 'two runs give the same text');
 });
 
@@ -153,8 +167,23 @@ test('an import of lib through a template, a concatenation or the package name i
   assert.deepEqual(opaque.map(({ from }) => from), ['ui/Concat.js', 'ui/Package.js', 'ui/Template.js'], 'the plain import, react and a pattern into ui/ are not opaque');
   const problems = allowListProblems(uiLibImports(found), ['lib/one.js'], opaque);
   assert.equal(problems.length, 3);
-  for (const problem of problems) assert.match(problem, /^ui\/\w+\.js imports lib through a pattern or the package name \(`.+`\); import the module by its relative path so the allow-list can see it\.$/);
+  for (const problem of problems) assert.match(problem, /^ui\/\w+\.js can reach lib through a computed import, a pattern or the package name \(`.+`\); import the module by its relative path so the allow-list can see it\.$/);
   assert.match(problems[2], /ui\/Template\.js .*`\.\.\/lib\/\*\*\/\*\.js`/, 'the metafile spells the template as a pattern');
+});
+
+test('tracked runtime data is counted and unresolved computed loads are rejected', async t => {
+  const { root, files: scratch } = scratchRepository(t, {
+    'lib/options.json': '{"preset":"standard"}',
+    'ui/Options.js': "import options from '../lib/options.json'; export {options};",
+    'ui/Computed.js': 'const request = globalThis.modulePath; export const load = () => import(request);',
+    'ui/Computed.cjs': 'module.exports = path => require(path);',
+  });
+  const found = await importEdges(scratch, root);
+  assert.deepEqual([...uiLibImports(found)], [['lib/options.json', [{ from: 'ui/Options.js', kind: 'static' }]]]);
+  assert.deepEqual(opaqueUiImports(found), [
+    { from: 'ui/Computed.cjs', to: 'computed require() at line 1' },
+    { from: 'ui/Computed.js', to: 'computed import() at line 1' },
+  ]);
 });
 
 test('which unresolved imports can reach lib/: patterns that may land there, relative paths into it, the package itself', () => {

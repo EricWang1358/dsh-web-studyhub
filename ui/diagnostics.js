@@ -1,5 +1,5 @@
-import { plainReason } from '../lib/plain-reason.js';
-import { classifyEffort } from '../lib/model-effort.js';
+import { plainReason } from '../lib/contracts/failure-contract.js';
+import { classifyEffort } from '../lib/contracts/model-options.js';
 import { JOB_STATUS, JOB_TYPES } from '../lib/contracts/job-contract.js';
 import { useApp } from './app/app-context.js';
 import { PAGE_IDS, pageOf } from './pages.js';

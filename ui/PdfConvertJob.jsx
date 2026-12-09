@@ -6,7 +6,7 @@ import { useUndoable } from './use-undoable.js';
 import { formatBytes, formatDuration, formatAgo, formatDay } from './format.js';
 import { usePolling } from './use-polling.js';
 import { isActiveJob } from './job-visibility.js';
-import { megabytes } from '../lib/office/limits.js';
+import { megabytes } from '../lib/contracts/materials/document-file.js';
 import { HISTORY_PAGE, groupHistoryByDay, historyRefreshKey, pageRange, isConvertJob } from './mineru-flow.js';
 import CompactJobCard from './tasks/CompactJobCard.jsx';
 import { followUpLink } from './job-follow-up.js';

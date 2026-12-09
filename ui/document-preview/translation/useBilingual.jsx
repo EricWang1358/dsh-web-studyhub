@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ui, uiFormat, useUiLanguage } from '../../i18n.js';
-import { needsTranslation } from '../../../lib/passage-translation.js';
+import { needsTranslation } from '../../../lib/contracts/reader-passage-contract.js';
 import { gateMessage } from '../../ModelSetupGate.jsx';
 import { useNow, useToast } from '../../components/index.js';
 import { usePolling } from '../../use-polling.js';

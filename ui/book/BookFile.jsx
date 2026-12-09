@@ -3,10 +3,9 @@ import { uiFormat } from '../i18n.js';
 import Markdown from '../Markdown.jsx';
 import { bookResolver } from './BookLinks.jsx';
 import { citesOf, citeTitlesOf } from './model.js';
-import { withoutQaMarkers } from '../../lib/course-book-qa-text.js';
-import { shortHash, withoutAiMarkers } from '../../lib/course-book-ai-text.js';
+import { shortHash, withoutAiMarkers, withoutQaMarkers } from '../../lib/contracts/book/content.js';
 import { useAiAnchors } from './ai-anchors.js';
-import { plainTerms, withoutNoprintMarkers } from '../../lib/course-book-lookup.js';
+import { plainTerms, withoutNoprintMarkers } from '../../lib/contracts/book/navigation.js';
 
 /* One file of the review book, or a part of one, as Markdown (ui/book/): its links drawn by the book (BookLinks), its 角标 opening the reader at the 出处
    of the same file, and the words of the AI blocks about it underlined (ui/book/ai-anchors.js). Headings carry their stable id (`book-<id>`): a typed

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Button, CheckboxInput, DisclosureToggle, Tooltip, foldLabel } from '../components/index.js';
-import { courseRelative } from '../../lib/course-tree.js';
+import { courseRelative } from '../../lib/contracts/course-scope.js';
 import { courseNamesOf } from '../PageScope.jsx';
 import { ParkedChip } from '../CourseActive.jsx';
 import DeckRow, { PlaySlotSpacer } from './DeckRow.jsx';

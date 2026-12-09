@@ -5,6 +5,9 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { loadJobTiming } from '../lib/contracts/job-contract.js';
+
+const jobTiming = await loadJobTiming();
 
 // WP27: token usage as DSH shows it. One layout everywhere (Token 用量, 缓存命中,
 // 未缓存输入, 缓存读取, 缓存写入, 输出, in DSH's order, wording and `tok` unit),
@@ -105,7 +108,8 @@ test('the 任务 console shows a job\'s usage and DSH\'s speed figures together,
   // 1.6 s to the first token and 8 s of writing over 2,032 output tokens: the owner's 1.6秒 / 254 tok/s.
   const calls = [{ callId: 'c1', kind: 'author', status: 'ok', startedAt: '2026-10-06T10:00:00.000Z', firstOutputAt: '2026-10-06T10:00:01.600Z', endedAt: '2026-10-06T10:00:09.600Z', outputTokens: 2032 }];
   const contract = { usage: { tokens: 3094221, tokenUsage: usage, calls: 12 }, calls };
-  const html = render(React.createElement(TaskUsage, { contract }));
+  const showUsage = contract => render(React.createElement(TaskUsage, { contract, timing: jobTiming(contract.calls) }));
+  const html = showUsage(contract);
   const body = text(html);
   assert.match(html, /data-task-usage/);
   assert.match(html, /data-task-timing/);
@@ -115,14 +119,14 @@ test('the 任务 console shows a job\'s usage and DSH\'s speed figures together,
   assert.doesNotMatch(html, /[¥$￥]|价格|费用|price|cost/i);
 
   // A job that measured nothing says nothing: no "0秒", no "—".
-  const quiet = render(React.createElement(TaskUsage, { contract: { usage: { tokens: null, tokenUsage: null, calls: null }, calls: [] } }));
+  const quiet = showUsage({ usage: { tokens: null, tokenUsage: null, calls: null }, calls: [] });
   assert.equal(quiet, '', 'nothing to say, nothing drawn');
-  const noTiming = text(render(React.createElement(TaskUsage, { contract: { usage: { tokens: 1000, tokenUsage: usage, calls: 1 }, calls: [] } })));
+  const noTiming = text(showUsage({ usage: { tokens: 1000, tokenUsage: usage, calls: 1 }, calls: [] }));
   assert.match(noTiming, /实际用量/);
   assert.doesNotMatch(noTiming, /TTFT|TPS/, 'a job whose calls never streamed shows no speed figure');
 
   setUiLanguage('en');
-  const english = text(render(React.createElement(TaskUsage, { contract })));
+  const english = text(showUsage(contract));
   assert.ok(!han.test(english), english);
   assert.match(english, /First response 1\.6s/);
   assert.match(english, /Output speed 254 tok\/s/);

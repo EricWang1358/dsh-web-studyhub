@@ -1,7 +1,7 @@
 import { ui, uiFormat } from '../i18n.js';
-import { cardRef } from '../../lib/mastery.js';
+import { cardRef } from '../../lib/contracts/materials/linked-card-projection.js';
 
-/* The key of a question (a card of a deck): lib/mastery.js owns it, so this module needs no page model for one key. */
+/* The key of a question (a card of a deck) uses the same identity as review and document links. */
 const refKey = ({ deckId, cardId }) => cardRef(deckId, cardId);
 
 function parsePositiveSlide(rawSlide, rawAnchor = '') {

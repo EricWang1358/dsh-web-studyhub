@@ -4,7 +4,7 @@
 import React from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Button } from '../components/index.js';
-import { resolveTimerPrefs } from '../../lib/board-model.js';
+import { resolveTimerPrefs } from '../../lib/contracts/board.js';
 
 let cachedPill = null;
 

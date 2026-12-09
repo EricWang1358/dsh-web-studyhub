@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { ANCHOR_WAIT_MS, findAnchor, locateAnchor, scrollToAnchor } from '../tour/anchor.js';
-import { keepBook } from '../book/model.js';
+import { keepBook } from '../book/reading-place.js';
 import { opensFinder } from './keys.js';
 import { planTrip, tripNotice } from './trip.js';
 import { currentInterfaceMode, setInterfaceMode } from '../use-lite-view.js';

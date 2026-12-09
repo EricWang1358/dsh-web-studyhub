@@ -2,8 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { joinMeta } from '../format.js';
 import { Button, CheckboxInput, ErrorState, Icon, InlineMessage, SegmentedControl, Tooltip } from '../components/index.js';
-import { LIMIT_MINUTES, limitPresets } from '../../lib/exam-timing.js';
-import { EXAM_QUESTION_COUNT } from '../../lib/limits.js';
+import { LIMIT_MINUTES, limitPresets, EXAM_QUESTION_COUNT } from '../../lib/contracts/exam-run.js';
 import { ExamSetupCard, CountField } from '../ExamShell.jsx';
 import { DEFAULT_COUNT, EXAM_KIND_LABELS, typeAvailableOf } from './exam-written.js';
 

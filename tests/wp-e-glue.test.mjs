@@ -40,7 +40,7 @@ test('audio import has no local copy of the upload loop, the size and clock form
     ['isAbsolutePath', /const isAbsolutePath/], ['unquote', /const unquote/], ['MAX_BYTES', /const MAX_BYTES/], ['MAX_SUBTITLE_BYTES', /const MAX_SUBTITLE_BYTES/], ['EXTENSIONS', /const EXTENSIONS/], ['SUBTITLES', /const SUBTITLES/]]) {
     assert.doesNotMatch(page, pattern, `${name} comes from a shared module`);
   }
-  for (const from of ['./format.js', '../upload.js', '../file-names.js', '../paths.js', '../../lib/audio-formats.js']) assert.ok(page.includes(`'${from}'`) || page.includes(`"${from}"`), from);
+  for (const from of ['./format.js', '../upload.js', '../file-names.js', '../paths.js', '../../lib/contracts/audio-setup-contract.js']) assert.ok(page.includes(`'${from}'`) || page.includes(`"${from}"`), from);
 });
 
 /* ---------- 3. Inbox: shared "ago" and dismiss (#94 #82 #80) ---------- */
@@ -138,12 +138,16 @@ test('the transcript button of a finished audio job is the card\'s one primary b
 
 /* ---------- 5. Question counts (#121) ---------- */
 
-test('the exam, its setup field and the workflow editor read the question-count range from lib/limits', async () => {
-  for (const file of ['ui/exam/exam-written.js', 'ui/exam/WrittenSetup.jsx', 'ui/ExamShell.jsx']) {
+test('written exams read the shared count range and the setup field uses its input bounds', async () => {
+  for (const file of ['ui/exam/exam-written.js', 'ui/exam/WrittenSetup.jsx']) {
     const page = await source(file);
-    assert.match(page, /QUESTION_COUNT/, file);
+    assert.match(page, /EXAM_QUESTION_COUNT/, file);
+    assert.match(page, /contracts\/exam-run\.js/, file);
     assert.doesNotMatch(page, /max=\{50\}|max = 50\b|Math\.min\(50|1–50/, `${file}: no literal 1-50`);
   }
+  const layout = await source('ui/ExamShell.jsx');
+  assert.match(layout, /<input[^>]*min=\{min\}[^>]*max=\{max\}/);
+  assert.doesNotMatch(layout, /QUESTION_COUNT/);
 });
 
 /* ---------- 6. Spinner and ErrorState on the exam surfaces (#102 #89) ---------- */

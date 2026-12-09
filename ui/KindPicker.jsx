@@ -2,7 +2,7 @@ import React from 'react';
 import { ui } from './i18n.js';
 import { Checkbox, Tooltip } from './components/index.js';
 import { kinds } from './shared.js';
-import { BASIC_KINDS } from '../lib/generation-settings.js';
+import { BASIC_KINDS } from '../lib/contracts/generation-contract.js';
 import { toggleKind } from './generate-form.js';
 
 /* The question types of a run, as a group of checkboxes: any combination of the basic types, at least one. The same group sets the default in 设置 › 出题与笔记偏好

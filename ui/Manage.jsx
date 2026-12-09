@@ -6,11 +6,10 @@ import css from "./manage.css";
 import { useStudy } from "./study-context.jsx";
 import { AppContext, useOptionalAppSelector } from "./app/app-context.js";
 import PaceMeta from "./pace/PaceMeta.jsx";
-import { cardMatchesReview, reviewedCardStatus } from "../lib/review-integrity.js";
-import { aiDraftedCitedCardCount, selfCitedCardCount } from "../lib/source-provenance.js";
+import { aiDraftedCitedCardCount, selfCitedCardCount } from "../lib/contracts/materials/document-groups.js";
 import { Badge, Banner, Button, CheckboxInput, ChunkedRows, Combobox, ConfirmDialog, InlineConfirm, PageHeader, Panel, SegmentedControl, Tooltip, useToast } from "./components/index.js";
 import { suggestDeckOrder } from "./deck-order-suggest.js";
-import { partOf, partsOf } from "../lib/deck-parts.js";
+import { cardMatchesReview, partOf, partsOf, reviewedCardStatus } from "../lib/contracts/coverage-resume.js";
 import { partLabel, partsLine } from "./deck-parts.js";
 import { formatDateTime } from './format.js';
 import { deckChoices, deckEntries } from './deck-picker-entries.js';
@@ -19,6 +18,7 @@ import { offerDeckArchived } from './archive-entries.js';
 import { companionSlideButtonLabel, openCompanionTarget, resolveCompanionTarget } from './companions/companion-ref.js';
 import CourseField from './CourseField.jsx';
 import { deckCourseOf } from './deck-course.js';
+import QuestionWindow, { MANAGE_WINDOW_MIN_ROWS } from './manage/QuestionWindow.jsx';
 
 /** Pure filter for deck question rows by keyword and card status (flagged / suspended). */
 export function filterManageCards(cards = [], { query = "", filter = "all" } = {}) {
@@ -90,6 +90,7 @@ export default function Manage({
   const flaggedCount = shownCards.filter((card) => Boolean(card.flag)).length;
   const suspendedCount = shownCards.filter((card) => Boolean(card.suspended)).length;
   const filteredCards = filterManageCards(shownCards, { query, filter: cardFilter });
+  const QuestionRows = filteredCards.length >= MANAGE_WINDOW_MIN_ROWS ? QuestionWindow : ChunkedRows;
   const hasFilterPills = flaggedCount > 0 || suspendedCount > 0 || cardFilter !== "all";
   const topics = [...new Set(managedDeck.cards.map((c) => c.topic || ui("未分类")))];
   const peers = decks.filter((d) => d.id !== managedDeck.id && !d.systemKind && !d.archived);
@@ -291,7 +292,7 @@ export default function Manage({
         <Button size="sm" variant="link" onClick={() => { setQuery(""); setCardFilter("all"); }}>{ui("清除筛选")}</Button>
       </div>}
       <div className="manage-cards">
-        <ChunkedRows key={JSON.stringify([managedDeck.id, query, cardFilter, showing])} items={filteredCards} render={(card) => {
+        <QuestionRows key={JSON.stringify([managedDeck.id, query, cardFilter, showing])} items={filteredCards} render={(card) => {
           const companionTarget = resolveCompanionTarget({
             card,
             courses,

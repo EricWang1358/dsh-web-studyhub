@@ -8,7 +8,8 @@ import { usePersistentState } from '../storage.js';
 import { usePolling } from '../use-polling.js';
 import { reviewPollDelay } from '../poll-schedule.js';
 import { CANDIDATE_TERMS_KEY, EN_KEY, flag } from '../app/use-app-shell.js';
-import { resolvePracticeSettings } from '../../lib/practice-settings.js';
+import { resolvePracticeSettings } from '../../lib/contracts/store-contract.js';
+import { togglePracticeAutopilot } from '../settings/practice-actions.js';
 import { describeModelError, modelReadiness } from '../generation-status.js';
 import { practiceArgs } from '../learning-navigation.js';
 import { invalidate } from '../host-query.js';
@@ -116,10 +117,10 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
   const autopilotRef = useRef(autopilot);
   autopilotRef.current = autopilot;
   const toggleAutopilot = useCallback(() => {
-    const next = !autopilotRef.current;
+    const { next, request } = togglePracticeAutopilot(autopilotRef.current);
     setAutopilotChoice(next);
     // `call`, not `act`: a step that is saving must not swallow this, and it only flips a setting.
-    call('settings.practice.set', { patch: { autopilot: next } })
+    call(...request)
       .then(() => core.refresh().catch(() => {}))
       .catch((failure) => { setAutopilotChoice(null); setError(errorMessage(failure)); });
   }, [call, core, setError]);

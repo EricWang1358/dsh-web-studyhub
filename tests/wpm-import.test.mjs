@@ -6,7 +6,9 @@ import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { documentBytes } from '../lib/contexts/materials/files.js';
-import { importError } from '../lib/import-errors.js';
+import { IMPORT_ERROR, importError } from '../lib/import-errors.js';
+import { maxBytesFor as hostMaxBytesFor } from '../lib/office/limits.js';
+import { IMPORT_ERROR as browserErrors, maxBytesFor as browserMaxBytesFor } from '../lib/contracts/materials/document-file.js';
 import { classifyImportFailure } from '../lib/large-documents.js';
 
 // UI wave 2, WP-M: the import hub reads one set of limits and formats, and classifies failures by code (#120 #121 #122 #127).
@@ -33,6 +35,11 @@ async function load(patches = []) {
 }
 const hub = await load();
 const failure = (code, limit, message = 'x') => Object.assign(new Error(message), { code, ...(limit === undefined ? {} : { details: { limit } }) });
+
+test('the file contract keeps the host size policy and rejection codes', () => {
+  assert.equal(browserMaxBytesFor, hostMaxBytesFor);
+  assert.equal(browserErrors, IMPORT_ERROR);
+});
 
 test('the backend names its import failures: a code and the limit it enforced (#122)', async () => {
   const error = importError('Document exceeds 8 MB', 'document-too-large', 8 * MB);
@@ -118,7 +125,7 @@ test('changing a limit constant changes the number the learner reads (#122 #121)
 test('the hub keeps no private copy of what a shared module already says (#120 #121 #127)', () => {
   lacks('ui/ImportHub.jsx', /const MB = /, /const extensionOf/, /const AUDIO_EXTENSIONS = \[/, /MAX_SUBTITLE_BYTES = /, /maxLength=\{600000\}/, /\/ 600,000/, /toLocaleString\(/,
     /async function fileToBase64/, /createDialogDropGuard/, /closest\('dialog'\)/);
-  has('ui/ImportHub.jsx', /from '\.\/upload\.js'/, /from '\.\/file-names\.js'/, /from '\.\.\/lib\/audio-formats\.js'/, /SELECTION_CHARS/, /formatNumber/);
+  has('ui/ImportHub.jsx', /from '\.\/upload\.js'/, /from '\.\/file-names\.js'/, /from '\.\.\/lib\/contracts\/audio-setup-contract\.js'/, /from '\.\.\/lib\/contracts\/materials\/document-file\.js'/, /LARGE_DOCUMENT_LIMITS\.selectionChars/, /formatNumber/);
   has('ui/app/modals/AddSourceDialog.jsx', /guardDrops/);
   assert.equal(typeof hub.fileToBase64, 'undefined', 'the one Base64 lives in ui/upload.js');
   assert.equal(typeof hub.createDialogDropGuard, 'undefined');

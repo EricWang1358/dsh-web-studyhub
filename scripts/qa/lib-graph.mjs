@@ -14,6 +14,9 @@ export const ALLOW_LIST_FILE = join(ROOT, 'tests/fixtures/ui-lib-allow-list.txt'
 export const REPORT_FILE = join(ROOT, 'docs/lib-classification.md');
 export const REFRESH_COMMAND = 'npm run lib-graph';
 export const ALLOW_LIST_PATH = 'tests/fixtures/ui-lib-allow-list.txt';
+/* Ratchet during #2516 Stage 2. Lower this as direct paths are removed until the issue's ceiling of 40 is reached. */
+const MAX_UI_LIB_PATHS = 55;
+const REASON_SEPARATOR = ' | ';
 // Every extension the bundler reads as code (js, jsx, mjs, cjs, ts, tsx, mts, cts). A tracked file of a shape this lets through but the bundler has no loader for
 // makes the scan throw instead of skipping the file: the scan fails closed.
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
@@ -50,16 +53,28 @@ export function reachesLibOpaquely(from, path, packageName = PACKAGE_NAME) {
  *  A ui/ import that the bundler leaves external but that reaches lib/ opaquely (see reachesLibOpaquely) is an edge of kind 'opaque' whose `to` is the path as written. */
 export async function importEdges(files = trackedFiles(), root = ROOT) {
   const sources = files.filter((file) => SOURCE.test(file) && /^(?:ui|lib)\//.test(file)).sort();
-  const known = new Set(sources);
+  const entrySources = new Set(sources);
+  const known = new Set(files);
   // One bundle from one stdin that imports every file: each file is read once; no output is written.
-  const { metafile } = await build({
+  const { metafile, warnings } = await build({
     stdin: { contents: sources.map((file) => `import ${JSON.stringify(`./${file}`)};`).join('\n'), resolveDir: root, loader: 'js' },
     absWorkingDir: root, bundle: true, write: false, platform: 'neutral', format: 'esm', packages: 'external', metafile: true, logLevel: 'silent',
+    logOverride: { 'unsupported-dynamic-import': 'warning', 'unsupported-require-call': 'warning' },
     outdir: join(root, 'lib-graph-unused-output'), loader: { '.js': 'jsx', '.css': 'text', '.woff2': 'empty', '.json': 'json' },
   });
   const edges = [];
+  // These expressions have no metafile edge because esbuild cannot resolve their value.
+  for (const { id, location } of warnings) {
+    if (!location) continue;
+    const from = location.file.replaceAll('\\', '/');
+    if (!from.startsWith('ui/') || !entrySources.has(from)) continue;
+    if (id === 'unsupported-dynamic-import' || id === 'unsupported-require-call') {
+      const call = id === 'unsupported-dynamic-import' ? 'import()' : 'require()';
+      edges.push({ from, to: `computed ${call} at line ${location.line}`, kind: 'opaque' });
+    }
+  }
   for (const [from, input] of Object.entries(metafile.inputs)) {
-    if (!known.has(from)) continue;
+    if (!entrySources.has(from)) continue;
     for (const imported of input.imports) {
       if (imported.external && from.startsWith('ui/') && reachesLibOpaquely(from, imported.path)) edges.push({ from, to: imported.path, kind: 'opaque' });
       if (imported.external || !known.has(imported.path)) continue;
@@ -80,14 +95,28 @@ export function uiLibImports(edges) {
 }
 
 const HEADER = [
-  '# The lib modules that ui/ imports, static and dynamic (#902). One path per line, sorted.',
-  '# This list is a picture of the code, not a permission slip that nobody reads: a ui file importing a lib module that is not here fails',
-  '# tests/lib-graph.test.mjs, and so does a line here that no ui file imports any more. The scan reads git-tracked files: `git add` a new file',
-  '# before the check sees it on your machine (CI always sees it).',
-  `# To add or drop an entry run \`${REFRESH_COMMAND}\` and commit the diff; the reviewer sees the new coupling there.`,
+  '# The lib modules that ui/ imports, static and dynamic (#902, #2516). One path per line, sorted.',
+  '# Format: lib/path.js | Why the browser uses the current entry point.',
+  '# To add a path, first add its reviewed reason here. The generator keeps reasons and removes stale paths.',
+  '# New and removed paths are checked against all tracked UI sources. Stage new files before running the check.',
+  `# Refresh the list and report with \`${REFRESH_COMMAND}\`.`,
 ];
-export const allowListText = (targets) => `${[...HEADER, ...targets].join('\n')}\n`;
-export const parseAllowList = (text) => text.replace(/\r\n/g, '\n').split('\n').filter((line) => line && !line.startsWith('#'));
+
+export const allowListText = (targets, reasons) => `${[...HEADER, ...targets.map(target => `${target}${REASON_SEPARATOR}${reasons.get(target)}`)].join('\n')}\n`;
+
+export function parseAllowList(text) {
+  return text.split(/\r?\n/).filter(line => line && !line.startsWith('#')).map(line => {
+    const at = line.indexOf(REASON_SEPARATOR);
+    return at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + REASON_SEPARATOR.length).trim()];
+  });
+}
+
+export function allowListPolicyProblems(targets, reasons) {
+  const problems = targets.filter(target => !reasons.get(target)).map(target => `${target} needs a reason in ${ALLOW_LIST_PATH}.`);
+  if (targets.length > MAX_UI_LIB_PATHS)
+    problems.push(`UI imports ${targets.length} library paths; the current limit is ${MAX_UI_LIB_PATHS}. Route the new import through an existing browser contract or move a browser-only helper under ui/.`);
+  return problems;
+}
 
 /** The ui/ imports that reach lib/ in a way the list cannot see (see reachesLibOpaquely): [{ from, to }] from importEdges, sorted. */
 export const opaqueUiImports = (edges) => edges.filter((edge) => edge.kind === 'opaque').map(({ from, to }) => ({ from, to })).sort((a, b) => (a.from + a.to < b.from + b.to ? -1 : 1));
@@ -95,10 +124,10 @@ export const opaqueUiImports = (edges) => edges.filter((edge) => edge.kind === '
 /** What is wrong between the imports found in the code (Map from uiLibImports, plus the opaque ones from opaqueUiImports) and the committed list; each message says how to fix it. [] when they agree. */
 export function allowListProblems(imports, allowed, opaque = []) {
   const listed = new Set(allowed), how = `run \`${REFRESH_COMMAND}\` and commit the change to ${ALLOW_LIST_PATH}`;
-  const hidden = opaque.map(({ from, to }) => `${from} imports lib through a pattern or the package name (\`${to}\`); import the module by its relative path so the allow-list can see it.`);
+  const hidden = opaque.map(({ from, to }) => `${from} can reach lib through a computed import, a pattern or the package name (\`${to}\`); import the module by its relative path so the allow-list can see it.`);
   const unlisted = [...imports].filter(([target]) => !listed.has(target)).map(([target, users]) => {
     const where = [...new Set(users.map(({ from, kind }) => `${from} (${kind === 'dynamic' ? 'dynamic import()' : 'import'})`))].join(', ');
-    return `${where} imports ${target}, which is not in ${ALLOW_LIST_PATH}. ui/ may import only the lib modules on that list. If ui really needs this one, add it: ${how}; the review then sees the new coupling. Otherwise take the import out.`;
+    return `${where} imports ${target}, which is not in ${ALLOW_LIST_PATH}. ui/ may import only the lib modules on that list. Use an existing browser contract or add a reason for this direct path, then ${how}.`;
   });
   const stale = allowed.filter((target) => !imports.has(target)).map((target) => `${target} is in ${ALLOW_LIST_PATH} but no ui file imports it any more. To drop the entry, ${how}.`);
   const unsorted = allowed.some((target, index) => index && allowed[index - 1] >= target) ? [`${ALLOW_LIST_PATH} must be sorted with no duplicates: ${how}.`] : [];
@@ -181,7 +210,14 @@ async function main() {
   const check = process.argv.includes('--check');
   const files = trackedFiles();
   const edges = await importEdges(files);
-  const outputs = [[ALLOW_LIST_FILE, allowListText([...uiLibImports(edges).keys()])], [REPORT_FILE, reportText(files, edges)]];
+  const imports = uiLibImports(edges);
+  const targets = [...imports.keys()];
+  const entries = parseAllowList(readText(ALLOW_LIST_FILE));
+  const reasons = new Map(entries);
+  if (reasons.size !== entries.length) throw new Error(`${ALLOW_LIST_PATH} contains duplicate paths. Select one reason per path before refreshing it.`);
+  const problems = [...allowListProblems(imports, targets, opaqueUiImports(edges)), ...allowListPolicyProblems(targets, reasons)];
+  if (problems.length) throw new Error(problems.join('\n'));
+  const outputs = [[ALLOW_LIST_FILE, allowListText(targets, reasons)], [REPORT_FILE, reportText(files, edges)]];
   let stale = 0;
   for (const [file, text] of outputs) {
     const path = relative(ROOT, file).split('\\').join('/');

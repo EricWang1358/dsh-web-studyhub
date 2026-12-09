@@ -1,4 +1,4 @@
-import { planParts } from '../../lib/contexts/generation/book/plan-parts.js';
+import { planParts } from '../../lib/contracts/book/plan.js';
 
 /* The parts of the 复习全书 a course's 定制方案 asks for (深度定制 S2), as the book page offers them. Which parts a plan makes is decided once, in
    lib/contexts/generation/book/plan-parts.js planParts (no plan, or a plan that makes no book: every part); here only the views the program makes with no call:

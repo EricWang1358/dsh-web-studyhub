@@ -1,0 +1,953 @@
+{
+  "platform": "win32",
+  "node": "v22.22.3",
+  "date": "2026-12-09T17:30:21.019Z",
+  "rounds": 6,
+  "sqliteSnapshotCache": true,
+  "results": [
+    {
+      "cards": 1000,
+      "seedRevision": 1,
+      "trials": [
+        {
+          "trial": 1,
+          "order": [
+            "json",
+            "sqlite"
+          ],
+          "backends": {
+            "json": {
+              "cold": {
+                "openAndReadMs": 31.60300000000001,
+                "processWallMs": 284.31640000000004
+              },
+              "retainedOpenAndPrimeMs": 17.92060000000015,
+              "retainedSnapshotMs": 0.26300000000003365,
+              "refreshSnapshotMs": 0.2480999999999085,
+              "singleWriteMs": 43.73530000000005,
+              "concurrent": {
+                "processWallMs": 502.26980000000003,
+                "writerMs": [
+                  124.2159,
+                  242.7432
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 32.9083,
+                "processWallMs": 279.44540000000006
+              }
+            },
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 22.00540000000001,
+                "processWallMs": 275.85310000000004
+              },
+              "retainedOpenAndPrimeMs": 15.61889999999994,
+              "retainedSnapshotMs": 0.014300000000048385,
+              "refreshSnapshotMs": 8.808899999999994,
+              "singleWriteMs": 35.37339999999995,
+              "concurrent": {
+                "processWallMs": 554.3618999999999,
+                "writerMs": [
+                  99.1488,
+                  292.23799999999994
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 26.960499999999996,
+                "processWallMs": 265.4618999999998
+              }
+            }
+          }
+        },
+        {
+          "trial": 2,
+          "order": [
+            "sqlite",
+            "json"
+          ],
+          "backends": {
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 22.677999999999997,
+                "processWallMs": 268.86320000000023
+              },
+              "retainedOpenAndPrimeMs": 11.527099999999791,
+              "retainedSnapshotMs": 0.014099999999871216,
+              "refreshSnapshotMs": 8.423800000000028,
+              "singleWriteMs": 36.911299999999756,
+              "concurrent": {
+                "processWallMs": 552.7738999999997,
+                "writerMs": [
+                  102.11959999999999,
+                  285.1646
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 27.368899999999996,
+                "processWallMs": 276.7750000000001
+              }
+            },
+            "json": {
+              "cold": {
+                "openAndReadMs": 31.728399999999993,
+                "processWallMs": 277.10369999999966
+              },
+              "retainedOpenAndPrimeMs": 17.093300000000454,
+              "retainedSnapshotMs": 1.4425000000001091,
+              "refreshSnapshotMs": 0.24429999999938445,
+              "singleWriteMs": 42.46050000000014,
+              "concurrent": {
+                "processWallMs": 509.0029000000004,
+                "writerMs": [
+                  120.72979999999998,
+                  247.60170000000002
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 30.594499999999982,
+                "processWallMs": 269.8644999999997
+              }
+            }
+          }
+        },
+        {
+          "trial": 3,
+          "order": [
+            "json",
+            "sqlite"
+          ],
+          "backends": {
+            "json": {
+              "cold": {
+                "openAndReadMs": 32.636799999999994,
+                "processWallMs": 269.10530000000017
+              },
+              "retainedOpenAndPrimeMs": 17.951899999999114,
+              "retainedSnapshotMs": 0.3609999999998763,
+              "refreshSnapshotMs": 0.23660000000018044,
+              "singleWriteMs": 42.421400000000176,
+              "concurrent": {
+                "processWallMs": 541.6821,
+                "writerMs": [
+                  120.51919999999998,
+                  283.77650000000006
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 31.30620000000002,
+                "processWallMs": 275.0731999999998
+              }
+            },
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 22.027000000000015,
+                "processWallMs": 262.9296999999997
+              },
+              "retainedOpenAndPrimeMs": 11.230899999999565,
+              "retainedSnapshotMs": 0.011700000000018917,
+              "refreshSnapshotMs": 11.388100000000122,
+              "singleWriteMs": 36.86700000000019,
+              "concurrent": {
+                "processWallMs": 572.6365999999998,
+                "writerMs": [
+                  101.76279999999997,
+                  286.799
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 27.799499999999995,
+                "processWallMs": 272.77009999999973
+              }
+            }
+          }
+        },
+        {
+          "trial": 4,
+          "order": [
+            "sqlite",
+            "json"
+          ],
+          "backends": {
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 21,
+                "processWallMs": 268.0725999999995
+              },
+              "retainedOpenAndPrimeMs": 11.828100000000632,
+              "retainedSnapshotMs": 0.07949999999982538,
+              "refreshSnapshotMs": 8.463200000000143,
+              "singleWriteMs": 34.82159999999931,
+              "concurrent": {
+                "processWallMs": 507.22090000000026,
+                "writerMs": [
+                  102.6918,
+                  252.6577
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 26.863100000000003,
+                "processWallMs": 263.47050000000127
+              }
+            },
+            "json": {
+              "cold": {
+                "openAndReadMs": 34.33500000000001,
+                "processWallMs": 289.2312000000002
+              },
+              "retainedOpenAndPrimeMs": 19.938799999998082,
+              "retainedSnapshotMs": 2.325699999999415,
+              "refreshSnapshotMs": 0.3414999999986321,
+              "singleWriteMs": 46.47730000000047,
+              "concurrent": {
+                "processWallMs": 565.1501000000007,
+                "writerMs": [
+                  149.6765,
+                  261.0246
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 40.54760000000002,
+                "processWallMs": 337.5358000000015
+              }
+            }
+          }
+        },
+        {
+          "trial": 5,
+          "order": [
+            "json",
+            "sqlite"
+          ],
+          "backends": {
+            "json": {
+              "cold": {
+                "openAndReadMs": 39.03159999999997,
+                "processWallMs": 354.57760000000053
+              },
+              "retainedOpenAndPrimeMs": 21.21689999999944,
+              "retainedSnapshotMs": 0.3603000000002794,
+              "refreshSnapshotMs": 0.2739000000001397,
+              "singleWriteMs": 48.500999999998385,
+              "concurrent": {
+                "processWallMs": 697.9246000000003,
+                "writerMs": [
+                  143.652,
+                  348.45759999999996
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 38.51990000000001,
+                "processWallMs": 334.22680000000037
+              }
+            },
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 24.081499999999977,
+                "processWallMs": 314.0708000000013
+              },
+              "retainedOpenAndPrimeMs": 12.23069999999825,
+              "retainedSnapshotMs": 0.01330000000052678,
+              "refreshSnapshotMs": 9.430099999999584,
+              "singleWriteMs": 39.10499999999956,
+              "concurrent": {
+                "processWallMs": 583.2434000000012,
+                "writerMs": [
+                  115.8562,
+                  260.34200000000004
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 33.04430000000002,
+                "processWallMs": 356.7608
+              }
+            }
+          }
+        },
+        {
+          "trial": 6,
+          "order": [
+            "sqlite",
+            "json"
+          ],
+          "backends": {
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 26.003299999999967,
+                "processWallMs": 347.59139999999934
+              },
+              "retainedOpenAndPrimeMs": 13.487699999999677,
+              "retainedSnapshotMs": 0.015799999999217107,
+              "refreshSnapshotMs": 12.729199999999764,
+              "singleWriteMs": 43.1205000000009,
+              "concurrent": {
+                "processWallMs": 607.5651999999991,
+                "writerMs": [
+                  114.83760000000001,
+                  258.8807
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 31.833500000000015,
+                "processWallMs": 325.83539999999994
+              }
+            },
+            "json": {
+              "cold": {
+                "openAndReadMs": 36.46510000000001,
+                "processWallMs": 313.40880000000107
+              },
+              "retainedOpenAndPrimeMs": 20.152099999999336,
+              "retainedSnapshotMs": 0.27880000000004657,
+              "refreshSnapshotMs": 0.305900000001202,
+              "singleWriteMs": 47.053099999999176,
+              "concurrent": {
+                "processWallMs": 1100.9897999999994,
+                "writerMs": [
+                  214.01609999999994,
+                  380.47910000000013
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 35.45339999999999,
+                "processWallMs": 304.03440000000046
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": 5000,
+      "seedRevision": 1,
+      "trials": [
+        {
+          "trial": 1,
+          "order": [
+            "json",
+            "sqlite"
+          ],
+          "backends": {
+            "json": {
+              "cold": {
+                "openAndReadMs": 89.68889999999999,
+                "processWallMs": 378.53809999999794
+              },
+              "retainedOpenAndPrimeMs": 55.36330000000089,
+              "retainedSnapshotMs": 3.897400000001653,
+              "refreshSnapshotMs": 0.2550999999984924,
+              "singleWriteMs": 125.63549999999668,
+              "concurrent": {
+                "processWallMs": 996.2304999999978,
+                "writerMs": [
+                  272.2283,
+                  644.2217
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 72.85530000000003,
+                "processWallMs": 374.7570999999989
+              }
+            },
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 68.41990000000004,
+                "processWallMs": 371.21770000000106
+              },
+              "retainedOpenAndPrimeMs": 57.580799999999726,
+              "retainedSnapshotMs": 0.011399999999412103,
+              "refreshSnapshotMs": 43.62010000000009,
+              "singleWriteMs": 218.85570000000007,
+              "concurrent": {
+                "processWallMs": 1124.0252,
+                "writerMs": [
+                  348.15959999999995,
+                  816.1981000000001
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 77.69049999999999,
+                "processWallMs": 350.4860000000008
+              }
+            }
+          }
+        },
+        {
+          "trial": 2,
+          "order": [
+            "sqlite",
+            "json"
+          ],
+          "backends": {
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 71.60110000000003,
+                "processWallMs": 357.5517
+              },
+              "retainedOpenAndPrimeMs": 49.59400000000096,
+              "retainedSnapshotMs": 0.01149999999688589,
+              "refreshSnapshotMs": 43.90950000000157,
+              "singleWriteMs": 217.8711000000003,
+              "concurrent": {
+                "processWallMs": 1096.673200000001,
+                "writerMs": [
+                  345.18510000000003,
+                  780.6985000000001
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 75.04169999999999,
+                "processWallMs": 331.77850000000035
+              }
+            },
+            "json": {
+              "cold": {
+                "openAndReadMs": 75.70849999999999,
+                "processWallMs": 335.2618000000002
+              },
+              "retainedOpenAndPrimeMs": 46.822000000000116,
+              "retainedSnapshotMs": 0.2636999999995169,
+              "refreshSnapshotMs": 0.2272000000011758,
+              "singleWriteMs": 112.18409999999858,
+              "concurrent": {
+                "processWallMs": 687.5836000000018,
+                "writerMs": [
+                  232.5037,
+                  417.2029
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 67.31150000000002,
+                "processWallMs": 323.1775000000016
+              }
+            }
+          }
+        },
+        {
+          "trial": 3,
+          "order": [
+            "json",
+            "sqlite"
+          ],
+          "backends": {
+            "json": {
+              "cold": {
+                "openAndReadMs": 68.53689999999997,
+                "processWallMs": 331.96140000000014
+              },
+              "retainedOpenAndPrimeMs": 51.97100000000137,
+              "retainedSnapshotMs": 0.2848999999987427,
+              "refreshSnapshotMs": 0.2783999999992375,
+              "singleWriteMs": 105.07220000000234,
+              "concurrent": {
+                "processWallMs": 997.1892000000007,
+                "writerMs": [
+                  237.6215,
+                  703.8003
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 69.39160000000001,
+                "processWallMs": 329.8588000000018
+              }
+            },
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 66.49960000000002,
+                "processWallMs": 325.0752999999968
+              },
+              "retainedOpenAndPrimeMs": 50.044999999998254,
+              "retainedSnapshotMs": 0.011300000001938315,
+              "refreshSnapshotMs": 43.08629999999903,
+              "singleWriteMs": 217.83610000000044,
+              "concurrent": {
+                "processWallMs": 1121.7035000000033,
+                "writerMs": [
+                  343.62469999999996,
+                  840.1673
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 77.54319999999998,
+                "processWallMs": 357.76190000000133
+              }
+            }
+          }
+        },
+        {
+          "trial": 4,
+          "order": [
+            "sqlite",
+            "json"
+          ],
+          "backends": {
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 69.6274,
+                "processWallMs": 332.90689999999813
+              },
+              "retainedOpenAndPrimeMs": 49.736900000003516,
+              "retainedSnapshotMs": 0.011699999999109423,
+              "refreshSnapshotMs": 43.00200000000041,
+              "singleWriteMs": 203.05699999999706,
+              "concurrent": {
+                "processWallMs": 1090.7382999999973,
+                "writerMs": [
+                  803.3598,
+                  346.9602
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 74.1635,
+                "processWallMs": 334.3362000000052
+              }
+            },
+            "json": {
+              "cold": {
+                "openAndReadMs": 74.2165,
+                "processWallMs": 348.19970000000467
+              },
+              "retainedOpenAndPrimeMs": 48.023899999992864,
+              "retainedSnapshotMs": 0.27219999999942956,
+              "refreshSnapshotMs": 0.2606000000014319,
+              "singleWriteMs": 107.532100000004,
+              "concurrent": {
+                "processWallMs": 928.2744000000021,
+                "writerMs": [
+                  238.36620000000002,
+                  653.2078999999999
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 111.14359999999999,
+                "processWallMs": 479.7221000000063
+              }
+            }
+          }
+        },
+        {
+          "trial": 5,
+          "order": [
+            "json",
+            "sqlite"
+          ],
+          "backends": {
+            "json": {
+              "cold": {
+                "openAndReadMs": 74.42949999999999,
+                "processWallMs": 349.7413000000015
+              },
+              "retainedOpenAndPrimeMs": 46.78169999999227,
+              "retainedSnapshotMs": 1.8843999999953667,
+              "refreshSnapshotMs": 0.25680000000284053,
+              "singleWriteMs": 109.2361000000019,
+              "concurrent": {
+                "processWallMs": 920.9771000000037,
+                "writerMs": [
+                  228.85320000000002,
+                  637.7322
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 67.35399999999998,
+                "processWallMs": 332.6545999999944
+              }
+            },
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 63.49509999999998,
+                "processWallMs": 322.39719999999943
+              },
+              "retainedOpenAndPrimeMs": 49.662600000003295,
+              "retainedSnapshotMs": 0.01209999999991851,
+              "refreshSnapshotMs": 46.52049999999872,
+              "singleWriteMs": 225.51030000000173,
+              "concurrent": {
+                "processWallMs": 1033.8344999999972,
+                "writerMs": [
+                  334.59330000000006,
+                  747.0882
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 70.63870000000003,
+                "processWallMs": 322.0429000000004
+              }
+            }
+          }
+        },
+        {
+          "trial": 6,
+          "order": [
+            "sqlite",
+            "json"
+          ],
+          "backends": {
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 59.551800000000014,
+                "processWallMs": 299.5625
+              },
+              "retainedOpenAndPrimeMs": 49.6247000000003,
+              "retainedSnapshotMs": 0.011299999998300336,
+              "refreshSnapshotMs": 40.230100000000675,
+              "singleWriteMs": 195.60220000000118,
+              "concurrent": {
+                "processWallMs": 1078.779499999997,
+                "writerMs": [
+                  320.5158,
+                  820.7769000000001
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 69.36170000000001,
+                "processWallMs": 315.09769999999844
+              }
+            },
+            "json": {
+              "cold": {
+                "openAndReadMs": 72.9325,
+                "processWallMs": 327.26380000000063
+              },
+              "retainedOpenAndPrimeMs": 45.917499999995925,
+              "retainedSnapshotMs": 0.283899999994901,
+              "refreshSnapshotMs": 0.21169999999983702,
+              "singleWriteMs": 106.03849999999511,
+              "concurrent": {
+                "processWallMs": 860.6309000000037,
+                "writerMs": [
+                  227.2027,
+                  596.2463
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 70.59980000000002,
+                "processWallMs": 323.15230000000156
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "cards": 10000,
+      "seedRevision": 1,
+      "trials": [
+        {
+          "trial": 1,
+          "order": [
+            "json",
+            "sqlite"
+          ],
+          "backends": {
+            "json": {
+              "cold": {
+                "openAndReadMs": 109.35100000000003,
+                "processWallMs": 376.657100000004
+              },
+              "retainedOpenAndPrimeMs": 96.9320000000007,
+              "retainedSnapshotMs": 0.9435999999986961,
+              "refreshSnapshotMs": 0.22989999999845168,
+              "singleWriteMs": 194.76380000000063,
+              "concurrent": {
+                "processWallMs": 956.7450000000026,
+                "writerMs": [
+                  360.08790000000005,
+                  687.1042
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 106.19979999999998,
+                "processWallMs": 357.7697000000044
+              }
+            },
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 112.624,
+                "processWallMs": 373.5164999999979
+              },
+              "retainedOpenAndPrimeMs": 101.29899999999907,
+              "retainedSnapshotMs": 0.012000000002444722,
+              "refreshSnapshotMs": 90.23249999999825,
+              "singleWriteMs": 409.7436999999991,
+              "concurrent": {
+                "processWallMs": 1662.1877999999997,
+                "writerMs": [
+                  572.5221,
+                  1379.2235
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 123.22840000000002,
+                "processWallMs": 376.4545999999973
+              }
+            }
+          }
+        },
+        {
+          "trial": 2,
+          "order": [
+            "sqlite",
+            "json"
+          ],
+          "backends": {
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 112.97670000000002,
+                "processWallMs": 356.97639999999956
+              },
+              "retainedOpenAndPrimeMs": 99.9603000000061,
+              "retainedSnapshotMs": 0.011299999998300336,
+              "refreshSnapshotMs": 95.90519999999378,
+              "singleWriteMs": 382.3313000000053,
+              "concurrent": {
+                "processWallMs": 1664.270199999999,
+                "writerMs": [
+                  593.2827,
+                  1391.181
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 126.93360000000001,
+                "processWallMs": 366.9746000000014
+              }
+            },
+            "json": {
+              "cold": {
+                "openAndReadMs": 104.63399999999999,
+                "processWallMs": 357.99980000000505
+              },
+              "retainedOpenAndPrimeMs": 95.36920000000828,
+              "retainedSnapshotMs": 0.30429999999614665,
+              "refreshSnapshotMs": 0.2298000000009779,
+              "singleWriteMs": 188.11650000000373,
+              "concurrent": {
+                "processWallMs": 1004.6247000000003,
+                "writerMs": [
+                  349.1708,
+                  738.4512000000001
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 104.48649999999998,
+                "processWallMs": 363.50710000000254
+              }
+            }
+          }
+        },
+        {
+          "trial": 3,
+          "order": [
+            "json",
+            "sqlite"
+          ],
+          "backends": {
+            "json": {
+              "cold": {
+                "openAndReadMs": 100.7852,
+                "processWallMs": 352.2157999999981
+              },
+              "retainedOpenAndPrimeMs": 88.78650000000198,
+              "retainedSnapshotMs": 0.36929999999847496,
+              "refreshSnapshotMs": 0.2175000000061118,
+              "singleWriteMs": 181.52030000000377,
+              "concurrent": {
+                "processWallMs": 977.324099999998,
+                "writerMs": [
+                  361.35119999999995,
+                  709.2049999999999
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 127.35820000000001,
+                "processWallMs": 759.2427000000025
+              }
+            },
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 115.78490000000002,
+                "processWallMs": 371.5468000000037
+              },
+              "retainedOpenAndPrimeMs": 97.488400000002,
+              "retainedSnapshotMs": 0.012900000001536682,
+              "refreshSnapshotMs": 99.87610000000132,
+              "singleWriteMs": 425.6191000000035,
+              "concurrent": {
+                "processWallMs": 1726.7868999999992,
+                "writerMs": [
+                  599.9326000000001,
+                  1428.5871
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 131.6129,
+                "processWallMs": 386.5789999999979
+              }
+            }
+          }
+        },
+        {
+          "trial": 4,
+          "order": [
+            "sqlite",
+            "json"
+          ],
+          "backends": {
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 112.53790000000004,
+                "processWallMs": 366.7166999999972
+              },
+              "retainedOpenAndPrimeMs": 95.63490000000456,
+              "retainedSnapshotMs": 0.011200000000826549,
+              "refreshSnapshotMs": 91.86019999999553,
+              "singleWriteMs": 450.1241000000009,
+              "concurrent": {
+                "processWallMs": 1583.8240000000005,
+                "writerMs": [
+                  582.0561,
+                  1310.0086000000001
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 125.61970000000002,
+                "processWallMs": 364.1947999999975
+              }
+            },
+            "json": {
+              "cold": {
+                "openAndReadMs": 104.13489999999999,
+                "processWallMs": 359.1339000000007
+              },
+              "retainedOpenAndPrimeMs": 90.16810000000987,
+              "retainedSnapshotMs": 0.32409999999799766,
+              "refreshSnapshotMs": 0.22419999999692664,
+              "singleWriteMs": 182.47039999999106,
+              "concurrent": {
+                "processWallMs": 1062.8358000000007,
+                "writerMs": [
+                  350.10170000000005,
+                  802.169
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 103.47559999999999,
+                "processWallMs": 354.19370000000345
+              }
+            }
+          }
+        },
+        {
+          "trial": 5,
+          "order": [
+            "json",
+            "sqlite"
+          ],
+          "backends": {
+            "json": {
+              "cold": {
+                "openAndReadMs": 105.4443,
+                "processWallMs": 347.35920000000624
+              },
+              "retainedOpenAndPrimeMs": 87.03219999998691,
+              "retainedSnapshotMs": 0.29520000000775326,
+              "refreshSnapshotMs": 0.24760000000242144,
+              "singleWriteMs": 179.95100000000093,
+              "concurrent": {
+                "processWallMs": 968.1775999999954,
+                "writerMs": [
+                  352.36070000000007,
+                  705.2363
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 100.8735,
+                "processWallMs": 340.6733999999997
+              }
+            },
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 109.02949999999998,
+                "processWallMs": 354.46429999999236
+              },
+              "retainedOpenAndPrimeMs": 95.5561999999918,
+              "retainedSnapshotMs": 0.011400000003050081,
+              "refreshSnapshotMs": 93.70299999999406,
+              "singleWriteMs": 383.40409999999974,
+              "concurrent": {
+                "processWallMs": 1766.3824999999924,
+                "writerMs": [
+                  571.6034,
+                  1501.6973
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 131.32109999999997,
+                "processWallMs": 376.15729999999166
+              }
+            }
+          }
+        },
+        {
+          "trial": 6,
+          "order": [
+            "sqlite",
+            "json"
+          ],
+          "backends": {
+            "sqlite": {
+              "cold": {
+                "openAndReadMs": 123.08900000000003,
+                "processWallMs": 385.3024000000005
+              },
+              "retainedOpenAndPrimeMs": 99.788899999985,
+              "retainedSnapshotMs": 0.012000000002444722,
+              "refreshSnapshotMs": 96.71229999999923,
+              "singleWriteMs": 462.68820000000414,
+              "concurrent": {
+                "processWallMs": 1516.2667999999976,
+                "writerMs": [
+                  1246.0231,
+                  579.9703
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 126.3271,
+                "processWallMs": 373.8932999999961
+              }
+            },
+            "json": {
+              "cold": {
+                "openAndReadMs": 100.77089999999998,
+                "processWallMs": 345.4207000000024
+              },
+              "retainedOpenAndPrimeMs": 88.07529999999679,
+              "retainedSnapshotMs": 0.3343999999924563,
+              "refreshSnapshotMs": 0.25560000000405125,
+              "singleWriteMs": 183.6149999999907,
+              "concurrent": {
+                "processWallMs": 1019.455099999992,
+                "writerMs": [
+                  356.45550000000003,
+                  758.9604
+                ]
+              },
+              "freshAfterWrites": {
+                "openAndReadMs": 105.25009999999997,
+                "processWallMs": 340.50040000000445
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "workload": "full-snapshot",
+  "osRelease": "10.0.26300",
+  "arch": "x64",
+  "sqlite": {
+    "version": "3.51.3",
+    "journalMode": "WAL",
+    "writerSynchronous": "FULL"
+  }
+}

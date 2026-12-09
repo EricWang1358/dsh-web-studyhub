@@ -4,14 +4,14 @@
 import { ui, uiFormat, getUiLanguage, uiIsEnglish } from './i18n.js';
 import { isActiveJob, supplementJobLabel } from './job-visibility.js';
 import { jobCode } from './job-stage-code.js';
-import { JOB_STATUS, JOB_TYPES, stepStageCode, stageArgsOf } from '../lib/contracts/job-contract.js';
-import { countDocuments } from '../lib/source-groups.js';
-import { GENERATION_SETTINGS_DEFAULTS, normalizeGenerationSettings, resolveGenerationRequest } from '../lib/generation-settings.js';
-import { depthOf } from '../lib/contexts/generation/presets.js';
+import { JOB_STATUS, JOB_TYPES, stageArgsOf, stageUsage, stepStageCode, USAGE_STAGES } from '../lib/contracts/job-contract.js';
+import { countDocuments } from '../lib/contracts/materials/document-groups.js';
+import {
+  depthOf, GENERATION_SETTINGS_DEFAULTS, normalizeGenerationSettings, resolveGenerationRequest,
+} from '../lib/contracts/generation-contract.js';
 import { DIMENSIONS, issueCode, reasonLabel } from './quality-reasons.js';
-import { classifyFailure } from '../lib/generation-failure.js';
+import { classifyFailure } from '../lib/contracts/failure-contract.js';
 import { formatClauses } from './format.js';
-import { USAGE_STAGES, stageUsage } from '../lib/stage-usage.js';
 import { jobPart, partTitle } from './deck-parts.js';
 import { redactDiagnosticSecrets } from './diagnostic-log.js';
 

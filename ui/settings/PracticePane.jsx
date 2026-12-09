@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { Button, Field, Hint, Select, SettingsSection, Switch, useToast } from '../components/index.js';
-import { NEW_CARD_ORDERS, PRACTICE_DEFAULTS, freshRoundCount, resolvePracticeSettings } from '../../lib/practice-settings.js';
-import { leechMisses } from '../../lib/leech.js';
-import { BOOK_DEFAULTS, COVERAGE_DEFAULT, CRUNCH_MINUTES, CRUNCH_WINDOW, bookConfusableDrill, bookCoverage, bookInlinePractice, crunchMinutes, crunchWindow, resolveBookSettings } from '../../lib/book-settings.js';
+import {
+  BOOK_DEFAULTS, COVERAGE_DEFAULT, CRUNCH_MINUTES, CRUNCH_WINDOW, NEW_CARD_ORDERS, PRACTICE_DEFAULTS, bookConfusableDrill,
+  bookCoverage, bookInlinePractice, crunchMinutes, crunchWindow, freshRoundCount, leechMisses, resolveBookSettings, resolvePracticeSettings,
+} from '../../lib/contracts/store-contract.js';
 import { levelHint, levelOptions, levelTip } from '../outline/words.js';
 import { AUTO_ADVANCE_MS, RESULT_COUNTDOWN_SECONDS } from '../review/session-logic.js';
 import { useStudy } from '../study-context.jsx';
+import { practiceDefaultsChange, practiceSettingsReset } from './practice-actions.js';
 
 /* 设置 › 练习与复习节奏: the learner's personal defaults for the daily practice, saved at once (settings.practice.set); 恢复默认 forgets both settings.practice and the six settings.book keys managed on this pane (preserving unrelated settings.book keys like pageLimit).
    Autopilot and the round size are what the practice page and the home card read; 本轮点评 is the one place that says the result page asks the model. */
@@ -55,7 +57,7 @@ export default function PracticePane({ data, busy, act }) {
     } catch (cause) { if (live.current) { setValues(savedValues); setError(errorMessage(cause)); } }
     finally { if (live.current) setWorking(false); }
   };
-  const set = (patch) => run('settings.practice.set', { patch }, { ...values, ...patch });
+  const set = (patch) => run(...practiceDefaultsChange(values, patch));
   // 自动加入复习全书 (lib/book-settings.js, settings.book): its own key, saved at once too; the practice page has the same switch beside its Q&A.
   const rawBook = data?.settings?.book;
   const savedBook = resolveBookSettings(rawBook).qaToBook;
@@ -132,7 +134,7 @@ export default function PracticePane({ data, busy, act }) {
     let practiceDone = false;
     try {
       if (practiceDirty) {
-        const res = await act('settings.practice.reset', {}, undefined, { rethrow: true });
+        const res = await act(...practiceSettingsReset(), undefined, { rethrow: true });
         if (res === undefined) {
           if (live.current) {
             setValues(prevValues);

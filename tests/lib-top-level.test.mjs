@@ -8,7 +8,7 @@ import { topLevelLib, trackedFiles } from '../scripts/qa/lib-graph.mjs';
    The number starts from main at d24682c0 (422 files). For scale, the same count was 286 at eeda7e19 (last commit on main before 10 October) and 358 at 122cb4ad (last before 1 November).
    Files are counted with `git ls-files`, never from the disk: lib/client*.js is build output, ignored by git, and a local build leaves those files on the disk.
    A new file is counted once it is `git add`ed (CI always sees it). */
-const MAX_TOP_LEVEL_LIB_FILES = 422;
+const MAX_TOP_LEVEL_LIB_FILES = 419;
 
 /** What is wrong with the count of tracked top-level lib files, or undefined when it equals the ceiling. */
 function ceilingProblem(count, ceiling) {

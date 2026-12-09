@@ -8,7 +8,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { LoadingState } from '../components/Loading.jsx';
 import { joinMeta } from '../format.js';
 import { exactTok } from '../token-usage.js';
-import { NOT_ALONE_LABEL } from '../../lib/study-progress.js';
+import { NOT_ALONE_LABEL } from '../../lib/contracts/question-presentation.js';
 import { hostWords } from '../host-copy.js';
 
 const STATUS_LABELS = {

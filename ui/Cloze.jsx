@@ -5,7 +5,7 @@ import { useInjectCss } from "./shared.js";
 import { Button, Icon, Tooltip } from "./components/index.js";
 import MathText from "./MathText.jsx";
 import Markdown from "./Markdown.jsx";
-import { clozeBlankIds, clozeRuns } from "../lib/cloze-text.js";
+import { clozeBlankIds, clozeRuns } from "../lib/contracts/question-presentation.js";
 import { clozeBlankKeyAction } from "./review/session-logic.js";
 
 /* Fill-in-the-blank card, display only: grading lives on the server

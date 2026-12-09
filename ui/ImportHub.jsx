@@ -7,13 +7,11 @@ import { coursesForFile } from './import-course.js';
 import { sourceFormatLabel } from './SourcePicker.jsx';
 import LargeDocumentCard, { ConverterMain } from './LargeDocumentCard.jsx';
 import { PdfConversion } from './pdf-conversion-lazy.jsx';
-import { looksLikeConvertedJson } from '../lib/converted-document.js';
-import { LARGE_DOCUMENT_LIMITS, classifyImportFailure } from '../lib/large-documents.js';
-import { MAX_OFFICE_BYTES, MAX_TEXT_DOCUMENT_BYTES, isSlideFormat, maxBytesFor, megabytes } from '../lib/office/limits.js';
-import { AUDIO_EXTENSIONS, SUBTITLE_TIMED_EXTENSIONS } from '../lib/audio-formats.js';
+import {
+  LARGE_DOCUMENT_LIMITS, classifyImportFailure, IMPORT_ERROR, MAX_OFFICE_BYTES, MAX_TEXT_DOCUMENT_BYTES, isSlideFormat, looksLikeConvertedJson, maxBytesFor, megabytes,
+} from '../lib/contracts/materials/document-file.js';
+import { AUDIO_EXTENSIONS, SUBTITLE_TIMED_EXTENSIONS } from '../lib/contracts/audio-setup-contract.js';
 import { useRetrievalStatus } from './retrieval-status.js';
-import { IMPORT_ERROR } from '../lib/import-errors.js';
-import { SELECTION_CHARS } from '../lib/limits.js';
 import { extensionOf } from './file-names.js';
 import { formatNumber } from './format.js';
 import { toBase64 } from './upload.js';
@@ -110,7 +108,7 @@ const IMPORT_COPY = {
   [IMPORT_ERROR.DOCUMENT_TOO_LARGE]: ({ limit = MAX_TEXT_DOCUMENT_BYTES }) => uiFormat('文件超过 {0} MB。请按章节拆分后再导入。', [megabytes(limit)]),
   [IMPORT_ERROR.OFFICE_TOO_LARGE]: ({ limit = MAX_OFFICE_BYTES }) => uiFormat('文件超过 {0} MB。请压缩图片或拆分后再导入。', [megabytes(limit)]),
   [IMPORT_ERROR.TOO_MANY_PAGES]: ({ limit = LARGE_DOCUMENT_LIMITS.pdfPages }) => uiFormat('PDF 超过 {0} 页。请按章节拆分后再导入。', [limit]),
-  [IMPORT_ERROR.TEXT_TOO_LONG]: ({ limit = SELECTION_CHARS }) => uiFormat('提取出的文字超过 {0} 字符。请按章节拆分后再导入。', [formatNumber(limit)]),
+  [IMPORT_ERROR.TEXT_TOO_LONG]: ({ limit = LARGE_DOCUMENT_LIMITS.selectionChars }) => uiFormat('提取出的文字超过 {0} 字符。请按章节拆分后再导入。', [formatNumber(limit)]),
   [IMPORT_ERROR.NOT_UTF8]: () => ui('文本文件需要是 UTF-8 编码。请在编辑器里“另存为 UTF-8”后再导入。'),
   [IMPORT_ERROR.UNSUPPORTED_FORMAT]: () => ui('不支持这种文件。可以导入 PDF、Word、PowerPoint、Markdown、LaTeX、HTML、TXT、JSON 题组和字幕。'),
   [IMPORT_ERROR.UPLOAD_INCOMPLETE]: () => ui('文件没能完整读取，请重试。'),
@@ -338,13 +336,13 @@ function PasteForm({ courses, disabled, draft, onDraft, onSaved }) {
           onChange={event => onDraft({ ...draft, title: event.target.value })} />
       </Field>
       <Field label={ui('原文')} width="full" required>
-        <TextArea className="import-hub__paste-input" rows={10} maxLength={SELECTION_CHARS} value={draft.text} disabled={disabled || saving}
+        <TextArea className="import-hub__paste-input" rows={10} maxLength={LARGE_DOCUMENT_LIMITS.selectionChars} value={draft.text} disabled={disabled || saving}
           aria-describedby={error ? errorId : undefined} placeholder={ui('粘贴讲义、笔记或材料。生成内容将引用这里的原文。')}
           onChange={event => onDraft({ ...draft, text: event.target.value })} />
       </Field>
       {error && <InlineMessage id={errorId} className="import-hub__paste-error">{error}</InlineMessage>}
       <div className="import-hub__paste-footer">
-        <small>{uiFormat('{0} / {1} 字符', [formatNumber(draft.text.length), formatNumber(SELECTION_CHARS)])}</small>
+        <small>{uiFormat('{0} / {1} 字符', [formatNumber(draft.text.length), formatNumber(LARGE_DOCUMENT_LIMITS.selectionChars)])}</small>
         <Button type="submit" variant="primary" busy={saving} disabled={disabled}>{ui('保存资料')}</Button>
       </div>
     </form>

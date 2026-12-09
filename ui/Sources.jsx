@@ -24,24 +24,15 @@ import { useNarrow } from "./use-narrow.js";
 import { useRowFit } from "./use-row-fit.js";
 import { useCut } from "./use-cut.js";
 import { REVEAL_ANCHORS_EVENT, scrollToAnchor } from "./tour/anchor.js";
-import { groupSourcesByDocument } from '../lib/source-groups.js';
+import { groupSourcesByDocument, displayTitle } from '../lib/contracts/materials/document-groups.js';
 import {
-  UNASSIGNED_COURSE,
-  UNFILED_FOLDER,
-  folderOfItem,
-  groupMaterialsByCourse,
-  groupMaterialsByFolder,
-  groupMaterialsFlat,
-  normalizeFolderName,
-  readMaterialFolders,
-  sortMaterials,
-} from '../lib/contexts/materials/material-folders.js';
-import { displayTitle } from '../lib/document-title.js';
-import { bigDocuments } from '../lib/large-documents.js';
+  UNASSIGNED_COURSE, UNFILED_FOLDER, folderOfItem, groupMaterialsByCourse, groupMaterialsByFolder, groupMaterialsFlat,
+  compareMaterialReview, normalizeFolderName, pickPracticeRefs, readMaterialFolders, reviewUrgencyOf, sortMaterials,
+  dropRequest, pinnedKeys, splitPinned, stepRequest,
+} from '../lib/contracts/materials/organization.js';
+import { bigDocuments } from '../lib/contracts/materials/document-file.js';
 import { chapterLabel, documentNotes, documentSearchText, inScope, relationNote, sameIndexInfo, sourceFormatLabel } from './SourcePicker.jsx';
-import { materialRelations } from '../lib/source-relations.js';
-import { compareMaterialReview, pickPracticeRefs, reviewUrgencyOf } from '../lib/contexts/materials/material-practice.js';
-import { dropRequest, pinnedKeys, splitPinned, stepRequest } from '../lib/material-pins.js';
+import { materialRelations } from './source-relations.js';
 import { JOB_STATUS } from '../lib/contracts/job-contract.js';
 import { MasteryLine, useMasteryOwner } from './document-preview/practice/MasteryMark.jsx';
 import { CoverageChip } from './coverage/Coverage.jsx';

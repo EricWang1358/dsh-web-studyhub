@@ -1,5 +1,5 @@
 import { ui, uiFormat } from '../i18n.js';
-import { checkTitle } from '../../lib/document-title.js';
+import { checkTitle } from '../../lib/contracts/materials/document-groups.js';
 
 /* 资料重命名 on the screen: the same checks as the host (lib/document-title.js), plain messages in either language, and the one
    call both entry points make (the 资料 row and the reader's header). A rename changes the name only: the text, the pages, the

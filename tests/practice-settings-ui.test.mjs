@@ -120,7 +120,8 @@ function editor(component, props) {
   let current = props;
   const owner = { cursor: 0, slots: [], effects: [] };
   return { render(next = {}) { current = { ...current, ...next }; owner.cursor = 0; active = owner; try { return component(current); } finally { active = null; } },
-    effects() { owner.effects.splice(0).forEach(callback => callback()); } };
+    effects() { owner.effects.splice(0).forEach(callback => callback()); },
+    dismiss() { for (const slot of owner.slots) slot?.cleanup?.(); } };
 }
 const find = (tree, predicate) => {
   if (!tree || typeof tree !== 'object') return null;
@@ -170,6 +171,21 @@ test('a refused save puts the control back and says why', async () => {
   await named(view, 'autopilot').props.onChange(true);
   assert.equal(named(view, 'autopilot').props.checked, false);
   assert.ok(find(view.render(), node => node.props?.role === 'alert'));
+});
+
+test('dismissing the practice pane during a pending save leaves the reopened pane on the host snapshot', async () => {
+  let refuse;
+  const props = { data: { settings: {} }, busy: false, act: () => new Promise((_resolve, reject) => { refuse = reject; }) };
+  const opened = editor(live.PracticePane, props);
+  opened.render(); opened.effects();
+  const pending = named(opened, 'autopilot').props.onChange(true);
+  assert.equal(named(opened, 'autopilot').props.checked, true);
+  opened.dismiss();
+  refuse(new Error('Save refused by host'));
+  await pending;
+  assert.equal(find(opened.render(), node => node.props?.role === 'alert'), null);
+  const reopened = editor(live.PracticePane, props);
+  assert.equal(named(reopened, 'autopilot').props.checked, false);
 });
 
 test('恢复默认 forgets the saved choices', async () => {

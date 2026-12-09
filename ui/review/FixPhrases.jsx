@@ -3,7 +3,7 @@ import { ui, uiFormat } from "../i18n.js";
 import { Button, Chip } from "../components/index.js";
 import { useStudy } from "../study-context.jsx";
 import { IMPROVE_SUGGESTIONS } from "../agent-prompts/card.js";
-import { FIX_PHRASE_LIMITS, canAddFixPhrase } from "../../lib/fix-phrases.js";
+import { FIX_PHRASE_LIMITS, canAddFixPhrase } from "../../lib/contracts/store-contract.js";
 
 /* 修题 box: the choices under its heading and the one link that keeps what was typed. The built-in choices (ui/agent-prompts/card.js) come first, then the
    learner's own phrases (settings.practice.fixPhrases, ui/review/use-fix-phrases.js), each a chip with a ✕ of its own. A click on a chip appends its text into

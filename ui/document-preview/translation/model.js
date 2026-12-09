@@ -5,7 +5,7 @@
    none (nothing yet), translating (a call is out), has (a translation is kept), stale (kept, but the glossary changed since:
    it may disagree with it), error (the last attempt did not work). The translation block under it can be shown, collapsed
    (only its bar) or, in 隐藏译文, hidden unless the learner asked for this one. */
-import { paragraphKey } from '../../../lib/passage-translation.js';
+import { paragraphKey } from '../../../lib/contracts/reader-passage-contract.js';
 import { isActiveJob } from '../../../lib/contracts/job-contract.js';
 import { browserStorage } from '../../storage.js';
 import { formatClock } from '../../clock.js';

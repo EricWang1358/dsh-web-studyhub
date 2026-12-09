@@ -10,7 +10,7 @@ import PageScope, { courseMatcher, decksInCourse, scopedAttemptsOf, usePageScope
 import { useCourseActive } from './CourseActive.jsx';
 import { FocusDurationPanel, ForecastPanel, MasteryPanel, TrendPanel } from "./charts/DashboardCharts.jsx";
 import { shortDeckTitles } from "./charts/chart-math.js";
-import { summarizeFocusDuration } from "../lib/board-model.js";
+import { summarizeFocusDuration } from "../lib/contracts/board.js";
 import { joinMeta, META_DOT } from "./format.js";
 import { ModelUsage } from "./TokenUsage.jsx";
 import { Badge, Button, EmptyState, ErrorState, Icon, LoadingState, PageHeader, Tooltip } from "./components/index.js";

@@ -1,5 +1,5 @@
 import { ui, uiMessage } from "../i18n.js";
-import { PLAIN_HELP_REQUEST } from "../../lib/assist-contract.js";
+import { PLAIN_HELP_REQUEST } from "../../lib/contracts/question-presentation.js";
 import { HELP_CHOICES } from "../agent-prompts/card.js";
 
 const ASSIST_PROMPT_CLAUSES = Object.freeze([

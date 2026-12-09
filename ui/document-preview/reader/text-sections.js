@@ -1,3 +1,4 @@
+// @ts-check
 /* How the reader sets plain text (TXT, transcripts, PDF page text, slides) for
    reading: paragraphs, which of them are headings, which keep their line
    breaks, and the sections the outline lists. The text of every paragraph is
@@ -5,7 +6,7 @@
    passage capture and citation highlighting, which match the rendered text
    without whitespace, keep working. Pure helpers, no DOM. */
 import { splitStudyMath } from '../../study-media.js';
-import { findFootnotes, fenceOpenAfter } from '../../../lib/footnote-html.js';
+import { findFootnotes, fenceOpenAfter } from '../../../lib/contracts/page-footnotes-contract.js';
 import { sectionsOf, isSectionLabel, isTranscriptFurniture } from '../../../lib/sections.js';
 
 const SENTENCE_END = /[。．.!！?？；;:：,，、…)）”"』」\]]$/;
@@ -52,9 +53,19 @@ function splitHeadingLines(chunk) {
 
 /** A converter's page footnote (`<small><span class="docvortex-page-footnote">…</span></small>`, lib/footnote-html.js) is a paragraph of its own,
  * also when it is glued to body lines or to another footnote: the chunk is cut around it. The note is { footnote: match }, the rest { text }. */
+/** @typedef {{id: string, text: string, title?: string, document?: {page?: number}}} ReaderSource */
+/** @typedef {import('../../../lib/contracts/page-footnotes-contract.js').PageFootnote} PageFootnote */
+/** @typedef {{text: string, footnote?: never} | {footnote: PageFootnote, text?: never}} ParagraphPiece */
+
+/**
+ * @param {string} chunk
+ * @param {boolean} fenced
+ * @returns {ParagraphPiece[]}
+ */
 function splitFootnoteLines(chunk, fenced) {
   const notes = findFootnotes(chunk, { fenced });
   if (!notes.length) return [{ text: chunk }];
+  /** @type {ParagraphPiece[]} */
   const pieces = [];
   let at = 0;
   for (const note of notes) {
@@ -122,6 +133,7 @@ export function lineBreakPieces(text) {
  * outline entry; any other text is one section. Each section: { id, kind, level?, title, heading, paragraphs, ...} with `open` / `close` (the characters of its heading line round
  * its title, kept in the text but not drawn), `recording`, `part`, `continued`.
  * `sourceId` / `group` say which source the text is, and the sources of its document (a recording split across volumes finds its other volume there).
+ * @param {{paged?: boolean, sources?: ReaderSource[], text?: string, sourceId?: string, group?: ReaderSource[]}} [options]
  */
 export function readingSections({ paged = false, sources = [], text = '', sourceId, group } = {}) {
   if (paged) {

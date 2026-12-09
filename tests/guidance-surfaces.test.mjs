@@ -18,7 +18,7 @@ const built = await build({ stdin: { contents: `
   export { OriginalNotice } from './ui/document-preview/OriginalFile.jsx';
   export { collapseNotice, noticeCollapsed } from './ui/document-preview/original-file.js';
   export { writeSetupLater, readSetupLater, markSetupDone, setupDoneSeen } from './ui/SetupChecklist.jsx';
-  export { SETUP_STEP_IDS } from './lib/course-setup.js';
+  export { SETUP_STEP_IDS } from './ui/course-setup.js';
   export { dismissWelcome, welcomeDismissed, hideWelcomeFor, welcomeLater } from './ui/tour/progress.js';
   export { setArchifyPutOff, archifyPutOff } from './ui/archify.js';
   export { rememberJevGuide, jevGuideSeen } from './ui/jev-flow.js';

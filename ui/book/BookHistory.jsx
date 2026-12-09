@@ -3,7 +3,7 @@ import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { Badge, Button, Combobox, InlineMessage, LoadingState, SegmentedControl } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { useLiveEffect } from '../use-async.js';
-import { STRUCTURE_FILE } from '../../lib/course-book-own-titles.js';
+import { STRUCTURE_FILE } from '../../lib/contracts/book/link.js';
 import { formatDateTime } from '../format.js';
 import { fileText } from './model.js';
 import { diffLines } from './book-diff.js';

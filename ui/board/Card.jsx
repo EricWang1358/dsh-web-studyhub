@@ -2,7 +2,7 @@ import { ui, uiFormat } from '../i18n.js';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import Markdown from '../Markdown.jsx';
 import { Button, Icon, Menu, Tooltip } from '../components/index.js';
-import { checklistProgress, dueState, labelHue } from '../../lib/board-model.js';
+import { checklistProgress, dueState, labelHue } from '../../lib/contracts/board.js';
 import { boardColumnLabel, dueText, dueTitle, studyRefLabel } from './meta.js';
 
 /* A note is clamped to three lines; the expand button only exists when there

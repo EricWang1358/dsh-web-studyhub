@@ -37,26 +37,26 @@ async function buildValidBundleFixture(t, version = '4.99.0') {
   return { root, dshHome, targetDir, tempDir, version, validZip, validSha, assetName, sumsName, sumsText };
 }
 
-function trackedBody(chunks = [], { stall = false, errorAfter = false, onPulled } = {}) {
+function trackedBody(chunks = [], { stall = false, errorAfter = false, onStalledRead } = {}) {
   let index = 0;
   let cancelCount = 0;
   const body = new ReadableStream({
     pull(controller) {
       if (index < chunks.length) {
         controller.enqueue(chunks[index++]);
-        onPulled?.(index);
         return;
       }
       if (errorAfter) {
         controller.error(Object.assign(new TypeError('terminated'), { code: 'ECONNRESET' }));
         return;
       }
-      if (!stall) controller.close();
+      if (stall) onStalledRead?.();
+      else controller.close();
     },
     cancel() {
       cancelCount += 1;
     },
-  });
+  }, { highWaterMark: onStalledRead ? 0 : 1 });
   return { body, get cancelCount() { return cancelCount; } };
 }
 
@@ -499,23 +499,39 @@ test('stalled stream triggers idleTimeoutMs cancel, resumes via Range, aborts pr
   const realSetTimeout = globalThis.setTimeout;
   const realClearTimeout = globalThis.clearTimeout;
   const activeTimers = new Set();
+  const retryDelayMs = 60_000;
+  const backoffArmed = Promise.withResolvers();
   globalThis.setTimeout = (fn, ms, ...args) => {
     const id = realSetTimeout((...cbArgs) => {
       activeTimers.delete(id);
       fn(...cbArgs);
     }, ms, ...args);
     activeTimers.add(id);
+    if (ms === retryDelayMs) backoffArmed.resolve(id);
     return id;
   };
   globalThis.clearTimeout = (id) => {
     activeTimers.delete(id);
     return realClearTimeout(id);
   };
+
+  async function cancelAtStage(ready, controller, install) {
+    const cancelled = assert.rejects(install, (err) => err?.code === 'extension-install-cancelled');
+    try {
+      await Promise.race([ready, cancelled.then(() => assert.fail('install ended before reaching the cancellation stage'))]);
+    } finally {
+      controller.abort();
+      await cancelled;
+    }
+  }
+
   try {
     const ac1 = new AbortController();
+    const stalledRead = Promise.withResolvers();
+    // Disable prefetch for this fixture. The stall starts when the downloader asks for the second chunk.
     const stalled3 = trackedBody([fx.validZip.subarray(0, splitAt)], {
       stall: true,
-      onPulled: () => realSetTimeout(() => ac1.abort(), 10),
+      onStalledRead: stalledRead.resolve,
     });
     const inst3 = makeInstaller(fx, {
       attempts: 2,
@@ -527,17 +543,14 @@ test('stalled stream triggers idleTimeoutMs cancel, resumes via Range, aborts pr
       },
     });
     const t2 = Date.now();
-    await assert.rejects(
-      inst3.install({ version: fx.version, signal: ac1.signal }),
-      (err) => err?.code === 'extension-install-cancelled',
-    );
+    await cancelAtStage(stalledRead.promise, ac1,
+      inst3.install({ version: fx.version, signal: AbortSignal.any([ac1.signal, t.signal]) }));
     assert.ok(Date.now() - t2 < 2500, 'aborting mid-stream must cancel immediately');
     assert.equal(stalled3.cancelCount, 1, 'aborted mid-stream body must be cancelled');
     assert.equal(activeTimers.size, 0, 'aborting mid-stream must leave zero leaked timers');
 
     // 4. Aborting during default retry backoff leaves zero leaked timers
     const ac2 = new AbortController();
-    realSetTimeout(() => ac2.abort(), 10);
     const inst4 = createRetrievalInstaller({
       env: { DSH_HOME: fx.dshHome },
       desktopDir: fx.targetDir,
@@ -545,16 +558,14 @@ test('stalled stream triggers idleTimeoutMs cancel, resumes via Range, aborts pr
       tempDir: fx.tempDir,
       downloadPrefix: 'http://127.0.0.1:1/',
       attempts: 3,
-      retryDelaysMs: [60_000],
+      retryDelaysMs: [retryDelayMs],
       httpFetch: async (url) => {
         if (String(url).endsWith(fx.sumsName)) return new Response(fx.sumsText, { status: 200 });
         throw new TypeError('network down');
       },
     });
-    await assert.rejects(
-      inst4.install({ version: fx.version, signal: ac2.signal }),
-      (err) => err?.code === 'extension-install-cancelled',
-    );
+    await cancelAtStage(backoffArmed.promise.then(timer => assert.ok(activeTimers.has(timer))), ac2,
+      inst4.install({ version: fx.version, signal: AbortSignal.any([ac2.signal, t.signal]) }));
     assert.equal(activeTimers.size, 0, 'aborting during backoff must clear the pending timer');
 
     // 5. Aborting while openTargetHandle is in flight (before first chunk read) still cancels response.body

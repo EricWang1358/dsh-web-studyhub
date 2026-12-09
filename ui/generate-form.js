@@ -1,23 +1,23 @@
+// @ts-check
 /* Pure helpers behind the 创建题组 form (WP23, phase 3 of coverage-generation): the 覆盖强度 choice (精简 / 标准 / 完整) and what it means in words, the optional custom number of
    questions, the line that says before the run what the choice means for the chosen materials, the one-line summary above the submit button, and the small rules for what opens by
    default. No React, no I/O: Generate.jsx and its tests share them. */
 import { ui, uiFormat } from './i18n.js';
-import { sourceFormat } from '../lib/source-groups.js';
+import { sourceFormat } from '../lib/contracts/materials/document-groups.js';
 import { documentCount } from './generation-status.js';
-import { normalizeNotation } from '../lib/notation.js';
-import { LEVELS, DEFAULT_LEVEL, STRENGTH, levelOf, autoCompleteOf, densityOf } from '../lib/coverage-strength.js';
-import { parseTokenBudget } from '../lib/coverage-run.js';
-import { GOAL_QUESTIONS_MAX } from '../lib/limits.js';
+import {
+  autoCompleteOf, BASIC_KINDS, DEFAULT_LEVEL, densityOf, DEPTHS, GENERATION_LEARNER_LEVELS, GOAL_QUESTIONS_MAX, kindsOfLegacyKind, legacyKindOf,
+  levelOf, LEVELS, normalizeNotation, performanceOfDepth, requestKinds, splitCount, STRENGTH,
+} from '../lib/contracts/generation-contract.js';
+import { parseTokenBudget } from '../lib/contracts/coverage-resume.js';
 import { nonEvidenceRanges } from '../lib/sections.js';
 import { countOf, levelLabel } from './coverage/copy.js';
 import { META_DOT, joinMeta } from './format.js';
 import { kinds as kindNames } from './shared.js';
-import { BASIC_KINDS, GENERATION_LEARNER_LEVELS, kindsOfLegacyKind, legacyKindOf, requestKinds, splitCount } from '../lib/generation-settings.js';
 import { isGenerationRun } from '../lib/contracts/job-contract.js';
-import { DEPTHS, performanceOfDepth } from '../lib/contexts/generation/presets.js';
 
 export const COUNT_MIN = 1;
-/** The most questions a request may ask for (lib/limits.js GOAL_QUESTIONS_MAX): what does not fit in one round of 30 becomes rounds. */
+/** The most questions a request may ask for (GOAL_QUESTIONS_MAX): what does not fit in one round of 30 becomes rounds. */
 export const COUNT_MAX = GOAL_QUESTIONS_MAX;
 export const COUNT_DEFAULT = 10;
 /** The quick choices of the custom number of questions. */
@@ -150,27 +150,47 @@ export const coverageChoiceOf = (gen, options) => effectiveCoverage(gen, options
 /**
  * The form fields a pick of one of the four choices sets: a level takes any typed number away (so it cannot go on applying under a highlighted level); 自定义 starts from `suggested`
  * questions, so the field is never empty and the plan is the number shown.
+ * @param {string} choice
+ * @param {{ suggested?: number }} [options]
  */
 export function coverageChoicePatch(choice, { suggested } = {}) {
   if (choice === CUSTOM_CHOICE) return { customCount: String(clampCount(suggested)) };
   return { coverageLevel: levelOf(choice), customCount: '' };
 }
 
-/** The performance keys of the form's 写法 (`gen.depth`, lib/contexts/generation/presets.js): sent with this run only, over the saved settings; nothing for a form without one. */
+/**
+ * The form's 写法 overrides the saved performance for this request only.
+ * @param {{depth?: string}} gen
+ */
 const depthPerformance = (gen) => (DEPTHS.includes(gen?.depth) ? { performance: performanceOfDepth(gen.depth) } : {});
 
 // An explicit empty selection disables adjustment for this run, even when the library has saved a learner level.
 const learnerLevelChoice = (value) => GENERATION_LEARNER_LEVELS.includes(value) ? { learnerLevel: value } : {};
 
-/** The generation request the form sends: the form as typed, the 覆盖强度, the 写法 and, only when the learner typed one, a total number of questions. A request without a count is planned by its level. */
+/**
+ * @typedef {import('../lib/contracts/generation-contract.js').GenerationRequest} GenerationRequest
+ * @typedef {Pick<GenerationRequest, 'kind' | 'kinds' | 'count' | 'kindCounts' | 'autoComplete' | 'coverageLevel' | 'learnerLevel'> & {
+ *   customCount?: string,
+ *   tokenBudget?: string,
+ *   depth?: string,
+ *   notation?: string,
+ *   wholeVisualSelection?: {sourceIds: readonly string[], documentIds: readonly string[]},
+ * }} GenerationFormRequestFields
+ */
+
+/**
+ * The generation request the form sends. A request without a count is planned by its coverage level.
+ * @param {GenerationFormRequestFields} gen
+ * @param {{course?: string | undefined, sourceIds: readonly string[], wholeVisualDocumentIds?: readonly string[]}} selection
+ */
 export function generationRequest(gen, { course, sourceIds, wholeVisualDocumentIds }) {
   const { count: _saved, customCount: _typed, autoComplete: _chosen, tokenBudget: _budget, kindCounts: _kc, depth: _depth, wholeVisualSelection: _visualSelection, learnerLevel, ...rest } = gen;
   const custom = customCountOf(gen), budget = parseTokenBudget(gen.tokenBudget);
   const patchedKinds = kindsPatch(kindsOfForm(gen), gen.kindCounts);
   const cleanedKinds = patchedKinds.kindCounts ? patchedKinds : { kind: patchedKinds.kind, kinds: patchedKinds.kinds };
-  return { ...rest, ...cleanedKinds, course, sourceIds, ...(wholeVisualDocumentIds?.length ? { wholeVisualDocumentIds } : {}),
+  return /** @satisfies {GenerationRequest} */ ({ ...rest, ...cleanedKinds, course, sourceIds, ...(wholeVisualDocumentIds?.length ? { wholeVisualDocumentIds } : {}),
     notation: normalizeNotation(gen.notation), coverageLevel: levelOf(gen.coverageLevel), autoComplete: autoOf(gen), ...depthPerformance(gen), ...learnerLevelChoice(learnerLevel),
-    ...(budget ? { tokenBudget: budget } : {}), ...(custom ? { count: custom } : {}) };
+    ...(budget ? { tokenBudget: budget } : {}), ...(custom ? { count: custom } : {}) });
 }
 
 /** What `usage.estimate` is asked for the same form and materials: the plan of the chosen 覆盖强度 (or the typed number), priced from the real prompts. The
@@ -231,9 +251,16 @@ export function difficultyNote(value) {
   })[value] || '';
 }
 
-/** The kinds a form (or a saved setting) asks for, in the order of the checkboxes. `kind` alone (an older form state) reads as a list too. */
+/**
+ * The kinds a form asks for in checkbox order. Older forms only specify `kind`.
+ * @param {import('../lib/contracts/generation-contract.js').GenerationRequestKinds} gen
+ */
 export const kindsOfForm = (gen) => requestKinds({ kind: gen?.kind, kinds: gen?.kinds });
-/** The two fields that go together: the list and the legacy `kind` of it (the old 测验 + 闪卡 is 'mixed'), preserving custom quotas across ticked kinds. */
+/**
+ * The list and its legacy kind together, preserving custom quotas across ticked kinds.
+ * @param {readonly string[]} list
+ * @param {Record<string, number>} [currentKindCounts]
+ */
 export const kindsPatch = (list, currentKindCounts) => {
   const patch = { kind: legacyKindOf(list), kinds: list };
   if (currentKindCounts && typeof currentKindCounts === 'object' && !Array.isArray(currentKindCounts)) {
@@ -298,7 +325,9 @@ export function chosenOptions(gen = {}, plain = {}) {
 
 /** The sentence above the submit button: what will be made, from what, and about how long it takes. `count` is the number of questions the plan makes (the estimate's goal); without it the sentence leaves the number out.
  *  `low`: the lower end of a one-pass run's range (the estimate's goalLow): the sentence then says 「出 8–10 题」.
- *  `choices: false` leaves out the difficulty and the language: 创建题组's bar says the count, and those two are the form's own settings (#1082). The pieces are joined by 「 · 」. */
+ *  `choices: false` leaves out the difficulty and the language: 创建题组's bar says the count, and those two are the form's own settings (#1082). The pieces are joined by 「 · 」.
+ * @param {{materials?: number, pages?: number, count?: number, low?: number, difficulty?: string, learnerLevel?: string, language?: string, minutes?: {low: number, high: number}}} [summary]
+ */
 export function summaryLine({ materials = 0, pages = 0, count = null, low = null, difficulty = 'mixed', learnerLevel, language = '中文', minutes = null } = {}, { choices = true } = {}) {
   if (!(materials > 0)) return '';
   const sources = materials === 1 ? ui('1 份资料') : uiFormat('{0} 份资料', [materials]);
@@ -329,7 +358,10 @@ export const hasSettings = (suggestion = {}) => LEVELS.includes(suggestion.cover
 
 /* ---------- defaults ---------- */
 
-/** The target role is for interview preparation; a role already typed stays visible. */
+/**
+ * The target role is for interview preparation; a role already typed stays visible.
+ * @param {{goal?: string, focus?: {role?: string}, course?: {interview?: {role?: string, jd?: string, migratedFromFocus?: boolean}}, role?: string}} [options]
+ */
 export const roleOpenByDefault = ({ goal, focus, course, role } = {}) => goal === 'interview' || !!String(focus?.role || '').trim() || !!String(course?.interview?.role || '').trim() || !!String(course?.interview?.jd || '').trim() || !!course?.interview?.migratedFromFocus || !!String(role || '').trim();
 
 /**

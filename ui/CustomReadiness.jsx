@@ -5,7 +5,7 @@ import { Badge, Button, InlineConfirm, InlineMessage, ProgressBar, Tooltip } fro
 import { useStudy } from './study-context.jsx';
 import { AppContext } from './app/app-context.js';
 import { useLiveEffect } from './use-async.js';
-import { keepBook } from './book/model.js';
+import { keepBook } from './book/reading-place.js';
 import { barName, chapterShare, countsLine, fillBookError, fillCalls, fillParts, hasTodo, isUnbuilt, qualityLine, shareText, solidMeaning, startedNotice } from './custom-readiness-model.js';
 import { gapHintLabel } from './evidence-hint.js';
 import css from './custom-readiness.css';

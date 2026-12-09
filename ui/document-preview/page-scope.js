@@ -1,4 +1,4 @@
-import { joinPages, PAGE_RANGE_MAX } from '../../lib/ask-prompt.js';
+import { joinPages, PAGE_RANGE_MAX } from '../../lib/contracts/reader-passage-contract.js';
 
 /*
  * The scope of a question in the learning panel (issue #456). In 阅读 and 原文 it is the selected passage; in 原始 PDF the learner cannot

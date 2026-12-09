@@ -10,8 +10,8 @@ import { modelReadiness } from '../generation-status.js';
 import ModelSetupGate from '../ModelSetupGate.jsx';
 import { ModelSettingsContext } from '../ModelErrorNote.jsx';
 import { HandOff } from '../hand-off/HandOff.jsx';
-import { countMaterials, groupSourcesByDocument } from '../../lib/source-groups.js';
-import { courseScope } from '../../lib/course-tree.js';
+import { countMaterials, groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
+import { courseScope } from '../../lib/contracts/course-scope.js';
 import { Badge, Button, Checkbox, Chip, Dialog, Disclosure, Field, InlineMessage, SegmentedControl, Select, TextArea, TextInput } from '../components/index.js';
 import css from './companions.css';
 

@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { ui, uiFormat } from '../i18n.js';
-import { localDate } from '../../lib/board-model.js';
+import { localDate } from '../../lib/contracts/board.js';
 
 /**
  * Shared focus timer controls backed by `board.timer.*` mutations.

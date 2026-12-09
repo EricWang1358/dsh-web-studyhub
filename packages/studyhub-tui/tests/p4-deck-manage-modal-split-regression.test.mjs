@@ -29,7 +29,7 @@ const [
   deckManageMod,
   { useTuiStore, DEFAULT_PREFERENCES },
   { useKeyDispatcherBridge },
-  { getHub, dispatchToHub },
+  { getHub, dispatchToHub, isScopeMasked, KEY_LAYER_MODAL_FRAME, KEY_LAYER_VIEW },
   { useMouseClickInputFallback },
 ] = await Promise.all([
   import('../src/views/library/DeckManageModal.tsx'),
@@ -92,6 +92,10 @@ function createHarness(element, { cols = 120, rows = 36 } = {}) {
   return {
     write: (data) => stdin.write(data),
     dispatchKey: (input, key = {}) => dispatchToHub(getHub(stdin), input, key),
+    isKeyLayerActive: (layer) => {
+      const hub = getHub(stdin);
+      return [...hub.entries.values()].some((entry) => entry.active && entry.layer === layer && !isScopeMasked(hub, entry.depth, entry.scopeId));
+    },
     rerender: (nextElement) => {
       instance.rerender(React.createElement(KeyBridgeRoot, { width: cols, height: rows }, nextElement));
     },
@@ -1626,7 +1630,7 @@ describe('#1608 DeckManageModal: submit returns to browse, replies for a switche
     const moveGate = deferred();
     const focusGate = deferred();
     let closed = 0;
-    const { host } = makeHost(async (name, args) => {
+    const { host, calls } = makeHost(async (name, args) => {
       if (name === 'deck.get') return { ok: true, value: deck };
       if (name === 'snapshot') return { ok: true, value: snap };
       if (name === 'deck.move') {
@@ -1660,31 +1664,42 @@ describe('#1608 DeckManageModal: submit returns to browse, replies for a switche
       h.dispatchKey(' ', {});
       await h.waitFor((f) => f.includes('已选 1'), 2000, 'one card selected');
       h.dispatchKey('F', {});
-      await new Promise((r) => setTimeout(r, 30));
+      await h.waitFor(
+        () => calls.some((call) => call.name === 'card.focus') && !h.isKeyLayerActive(KEY_LAYER_VIEW),
+        2000, 'focus write started and browse keys inactive',
+      );
       h.dispatchKey('', { escape: true });
       await waitCondition(() => waitingToasts() >= 1, 2000, 'Esc while browse write hangs explains the wait');
       assert.equal(closed, 0, 'Esc must not close the modal while the write hangs');
       focusGate.resolve();
-      await h.waitFor(() => useTuiStore.getState().toasts.some((toast) => toast.text.includes('重点')), 3000, 'focus write finished');
+      await h.waitFor(
+        () => useTuiStore.getState().toasts.some((toast) => toast.text.includes('重点')) && h.isKeyLayerActive(KEY_LAYER_VIEW),
+        3000, 'focus write finished and browse keys active',
+      );
 
       // Folder form: deck.move hangs; Esc must keep the form and say why (before, Esc did nothing at all here).
       h.dispatchKey('x', {});
+      await h.waitFor((f) => !f.includes('已选 1'), 2000, 'selection cleared');
       h.dispatchKey('m', {});
       await h.waitFor((f) => f.includes('设置题组目录'), 2000, 'folder form open');
       h.write(' / Hold');
       await h.waitFor((f) => f.includes('/ Hold'), 2000, 'folder typed');
       h.dispatchKey('', { return: true });
-      await new Promise((r) => setTimeout(r, 30));
-      const before = waitingToasts();
+      await h.waitFor(
+        () => calls.some((call) => call.name === 'deck.move') && h.isKeyLayerActive(KEY_LAYER_MODAL_FRAME),
+        2000, 'folder write started and frame owns Esc',
+      );
       useTuiStore.setState({ toasts: [] });
       h.dispatchKey('', { escape: true });
       await waitCondition(() => waitingToasts() >= 1, 2000, 'Esc while the folder write hangs explains the wait');
-      assert.ok(before >= 0);
       assert.equal(h.frame().includes('设置题组目录'), true, 'the folder form stays while its write hangs');
       assert.equal(closed, 0);
 
       moveGate.resolve();
-      await h.waitFor((f) => !f.includes('设置题组目录'), 3000, 'folder write finished, back to browse');
+      await h.waitFor(
+        (f) => !f.includes('设置题组目录') && h.isKeyLayerActive(KEY_LAYER_VIEW),
+        3000, 'folder write finished and browse keys active',
+      );
       h.dispatchKey('', { escape: true });
       await waitCondition(() => closed === 1, 2000, 'Esc closes once nothing is pending');
     } finally {

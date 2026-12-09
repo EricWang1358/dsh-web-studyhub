@@ -1,7 +1,7 @@
 import { ui, uiFormat } from '../i18n.js';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Chip, CloseButton, Tooltip } from '../components/index.js';
-import { isMeaningfulTitle } from '../../lib/board-model.js';
+import { isMeaningfulTitle } from '../../lib/contracts/board.js';
 import { studyRefLabel } from './meta.js';
 
 export const TITLE_LIMIT = 500;

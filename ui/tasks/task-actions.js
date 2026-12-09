@@ -1,10 +1,10 @@
 import { ui } from '../i18n.js';
 import { contractOf } from './task-model.js';
-import { isLiveStatus } from '../../lib/job-contract.js';
+import { isLiveStatus } from '../../lib/contracts/job-contract.js';
 import { taskMaterial } from './task-material.js';
 import { openCompanionTarget, resolveCompanionTarget } from '../companions/companion-ref.js';
 import { writePageScope } from '../PageScope.jsx';
-import { keepBook } from '../book/model.js';
+import { keepBook } from '../book/reading-place.js';
 import { requestOpenSourcesOrganize } from '../sources-organize-signal.js';
 
 /* Where 打开结果 leads, for the console's header and for the compact card: read from the job's contract (the references to what it made) and carried out by

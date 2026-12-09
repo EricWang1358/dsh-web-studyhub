@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Button, createDropHandlers, partitionFiles } from '../components/index.js';
-import { SUBTITLE_EXTENSIONS } from '../../lib/audio-formats.js';
+import { SUBTITLE_EXTENSIONS } from '../../lib/contracts/audio-setup-contract.js';
 import { subtitleFormatNames } from './formats.js';
 
 const SUBTITLE_RULES = { accept: SUBTITLE_EXTENSIONS, multiple: false };

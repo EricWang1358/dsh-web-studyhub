@@ -1,127 +1,55 @@
-# The lib modules that ui/ imports, static and dynamic (#902). One path per line, sorted.
-# This list is a picture of the code, not a permission slip that nobody reads: a ui file importing a lib module that is not here fails
-# tests/lib-graph.test.mjs, and so does a line here that no ui file imports any more. The scan reads git-tracked files: `git add` a new file
-# before the check sees it on your machine (CI always sees it).
-# To add or drop an entry run `npm run lib-graph` and commit the diff; the reviewer sees the new coupling there.
-lib/annotation.js
-lib/answer-card.js
-lib/application-messages-en.js
-lib/application-messages.js
-lib/ask-prompt.js
-lib/assist-contract.js
-lib/audio-formats.js
-lib/audio-providers.js
-lib/board-model.js
-lib/book-flip.js
-lib/book-settings.js
-lib/card-kinds.js
-lib/case-study.js
-lib/chemistry-balance.js
-lib/cloze-text.js
-lib/contexts/audio/live-excerpt-selection.js
-lib/contexts/audio/text-concurrency.js
-lib/contexts/audio/text-problems.js
-lib/contexts/generation/book/plan-parts.js
-lib/contexts/generation/paper-selection.js
-lib/contexts/generation/presets.js
-lib/contexts/materials/material-folders.js
-lib/contexts/materials/material-practice.js
-lib/contexts/materials/unread-visuals.js
-lib/contexts/notes/markdown-fences.js
-lib/contexts/notes/note-links.js
-lib/contexts/study/fsrs-read.js
-lib/contexts/system/board-study-targets.js
-lib/contracts/job-contract.js
-lib/converted-document.js
-lib/course-book-ai-anchor.js
-lib/course-book-ai-text.js
-lib/course-book-card-index.js
-lib/course-book-links.js
-lib/course-book-lookup.js
-lib/course-book-own-titles.js
-lib/course-book-qa-text.js
-lib/course-method-gate.js
-lib/course-method-progress.js
-lib/course-method-schedule.js
-lib/course-method.js
-lib/course-rules.js
-lib/course-setup.js
-lib/course-tree.js
-lib/courses.js
-lib/coverage-run.js
-lib/coverage-strength.js
-lib/coverage.js
-lib/crunch-plan.js
-lib/custom-plan.js
-lib/deck-format.js
-lib/deck-parts.js
-lib/document-title.js
-lib/draft-continuation.js
-lib/draft-fields.js
-lib/exam-point-list.js
-lib/exam-prep-roles.js
-lib/exam-prep-settings.js
-lib/exam-timing.js
-lib/fix-phrases.js
-lib/focus-points.js
-lib/footnote-html.js
-lib/footnote-syntax.js
-lib/generation-failure.js
-lib/generation-modules.js
-lib/generation-path.js
-lib/generation-settings.js
-lib/import-errors.js
-lib/inbox-kinds.js
-lib/jev-messages.js
-lib/jev-providers.js
-lib/job-contract.js
-lib/job-model.js
-lib/job-timing.js
-lib/large-documents.js
-lib/learner.js
-lib/leech.js
-lib/limits.js
-lib/live-correction-settings.js
-lib/live-local-install-text.js
-lib/live-local-models.js
-lib/live-loopback-install-text.js
-lib/marker-external.js
-lib/mastery.js
-lib/material-pins.js
-lib/material-summary.js
-lib/math-scan.js
-lib/mineru-install-text.js
-lib/model-effort.js
-lib/model-retry.js
-lib/model-text.js
-lib/notation.js
-lib/office/limits.js
-lib/one-pass/route.js
-lib/passage-translation.js
-lib/plain-reason.js
-lib/plan-weekly.js
-lib/practice-settings.js
-lib/question-references.js
-lib/question-voice.js
-lib/quote-locate.js
-lib/recommend-text.js
-lib/release-notes.js
-lib/repair-evidence.js
-lib/review-integrity.js
-lib/sections.js
-lib/selection-evidence.js
-lib/semver.js
-lib/shortfall.js
-lib/sm2.js
-lib/source-courses.js
-lib/source-groups.js
-lib/source-provenance.js
-lib/source-relations.js
-lib/stage-effort.js
-lib/stage-usage.js
-lib/study-image-markdown.js
-lib/study-image-policy.js
-lib/study-progress.js
-lib/symbolic-proof.js
-lib/token-usage.js
-lib/usage-registry.js
+# The lib modules that ui/ imports, static and dynamic (#902, #2516). One path per line, sorted.
+# Format: lib/path.js | Why the browser uses the current entry point.
+# To add a path, first add its reviewed reason here. The generator keeps reasons and removes stale paths.
+# New and removed paths are checked against all tracked UI sources. Stage new files before running the check.
+# Refresh the list and report with `npm run lib-graph`.
+lib/answer-card.js | Book HTML exports answer-card vocabulary shared with host generation.
+lib/application-messages-en.js | The English client catalogue loads translated backend messages on demand.
+lib/application-messages.js | The UI translates the same error and status messages the host emits.
+lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
+lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
+lib/contexts/notes/note-links.js | Notes resolves the shared links and automatic titles written by the host.
+lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
+lib/contracts/board.js | Study Board and its launch controls use the same task projections, optimistic actions and link eligibility as the host.
+lib/contracts/book/content.js | The book reading view projects saved note blocks, selection anchors and mistakes without write helpers.
+lib/contracts/book/link.js | Review Book interprets typed study links without loading its navigation index.
+lib/contracts/book/navigation.js | Book contents, lookup and quick reference use the shared index in the lazy reading view.
+lib/contracts/book/plan.js | Book plans show the shared weekly range, exam handover and the selected custom book parts.
+lib/contracts/course-method-card.js | The card requests the host stage view and falls back to the same progress, readiness and schedule for full state.
+lib/contracts/course-method-contract.js | Course methods and guided practice share stage options and grading with the host.
+lib/contracts/course-scope.js | Course pickers and scoped views share hierarchy, source membership, and source-based course selection with the host.
+lib/contracts/coverage-resume.js | Generation, Draft, Manage and the task console share coverage, continuation and saved review state. Draft JSON uses the authoring field rules.
+lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material roles, defaults, saved point lists and course sample-paper choices.
+lib/contracts/exam-run.js | Written exams and mock papers share the host count range and run clock.
+lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
+lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
+lib/contracts/jev-contract.js | Experimental Jev controls share provider choices and status wording with the host.
+lib/contracts/job-contract.js | Browser jobs share status, stages, archive identity and usage. The task console loads the timing projection when it opens.
+lib/contracts/live-transcript.js | Live Class shares transcript excerpt selection and Chinese-display rules with the host.
+lib/contracts/local-tool-progress.js | The local transcription, loopback and PDF converter cards use the stage names reported by their installers.
+lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
+lib/contracts/materials/document-file.js | Import, the source picker and document viewer share host file types, converted JSON detection, limits and rejection codes.
+lib/contracts/materials/document-groups.js | Sources and Reader share document identity, page grouping and unread visual markers.
+lib/contracts/materials/linked-card-projection.js | Reader and review share linked-card identities and mastery summaries.
+lib/contracts/materials/organization.js | Sources browses folders, prepares typed pin requests and orders material practice using the host projections.
+lib/contracts/model-options.js | Settings, generation tasks and diagnostics share the model key format and display the effort levels reported by the host.
+lib/contracts/page-footnotes-contract.js | The document reader uses typed converted-footnote text slices through its own lazy contract.
+lib/contracts/question-presentation.js | Browser question kinds, cloze markers, assistance evidence, source-voice repair and wording follow the host's definitions.
+lib/contracts/reader-passage-contract.js | The document reader locates stored quotes and shares passage identity with selection jobs and bilingual rendering.
+lib/contracts/store-contract.js | Practice preferences use a browser contract for saved values and update payloads.
+lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
+lib/contracts/wrong-book-read.js | Wrong Book and host recommendations share topic and deck grouping and saved retell signals.
+lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
+lib/deck-format.js | The import prompt describes the deck format the host accepts.
+lib/focus-points.js | Focus intake uses the existing topic matching and cleanup rules.
+lib/generation-path.js | The local path planner stays isolated to keep the Host workspace within six dependency waves.
+lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds the host records.
+lib/job-contract.js | The task console adapts legacy snapshots which lack an embedded job contract.
+lib/learner.js | Coach settings display the available learner preference vocabulary.
+lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
+lib/repair-evidence.js | Draft displays the repair evidence emitted by its review and validation jobs.
+lib/sections.js | Reader outlines and coverage forms use the same sections as host coverage calculations.
+lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
+lib/study-image-markdown.js | Draft previews read the saved local image markers used by the host.
+lib/symbolic-proof.js | Science Settings loads the local symbolic calculator on demand.
+lib/usage-registry.js | Usage surfaces label the stable operation names written to usage entries.

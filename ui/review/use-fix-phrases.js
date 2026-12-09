@@ -3,8 +3,8 @@ import { ui, uiFormat } from "../i18n.js";
 import { useToast } from "../components/index.js";
 import { useStudy } from "../study-context.jsx";
 import { useUndoable } from "../use-undoable.js";
-import { addFixPhrase, removeFixPhrase } from "../../lib/fix-phrases.js";
-import { resolvePracticeSettings } from "../../lib/practice-settings.js";
+import { addFixPhrase, removeFixPhrase, resolvePracticeSettings } from "../../lib/contracts/store-contract.js";
+import { practiceFixPhrasesWrite } from "../settings/practice-actions.js";
 
 /* The learner's own 修题 phrases (lib/fix-phrases.js) as the box needs them: the saved list, `add(text)` and `remove(phrase)`. They are the library's setting
    (settings.practice.fixPhrases, the existing settings.practice.set), so they follow the learner to another device. What was just chosen shows at once, until the
@@ -25,7 +25,7 @@ export function useFixPhrases(data) {
   const write = async (next) => {
     setChoice(next);
     try {
-      const result = await act("settings.practice.set", { patch: { fixPhrases: next } }, undefined, { rethrow: true });
+      const result = await act(...practiceFixPhrasesWrite(next), undefined, { rethrow: true });
       if (result === undefined) setChoice(null);
       return result === undefined ? undefined : true;
     } catch (cause) { setChoice(null); toast.error(cause); return false; }

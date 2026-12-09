@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { normalizeBoardRoot } from '../../lib/board-model.js';
+import { normalizeBoardRoot } from '../../lib/contracts/board.js';
 
 /** Keep the optional next action tied to the work session the user actually recorded. */
 export function useTimerCompletion({ board, libraryRoot, onComplete, getSelfCheck }) {

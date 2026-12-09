@@ -2,7 +2,7 @@
    and its tests share it. The backend makes the same decision when it runs
    (lib/contexts/generation/retrieval-operations.js narrowSelection); this tells
    the learner before they press the button. */
-import { LARGE_DOCUMENT_LIMITS, RETRIEVE_ABOVE_CHARS, selectionChars } from '../lib/large-documents.js';
+import { LARGE_DOCUMENT_LIMITS, RETRIEVE_ABOVE_CHARS, selectionChars } from '../lib/contracts/materials/document-file.js';
 
 import { ui, uiFormat } from './i18n.js';
 

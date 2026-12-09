@@ -1,5 +1,5 @@
 import { ui, uiFormat } from './i18n.js';
-import { normalizeVisuals } from '../lib/contexts/materials/unread-visuals.js';
+import { normalizeVisuals } from '../lib/contracts/materials/document-groups.js';
 
 /* How the screens and the page prompt name what StudyHub did not read in (#1457): the kinds of visual and the page numbers. One table and
    one list format, so the import toast, the conversion card, the reader's notice and the message to the main chat say the same. */

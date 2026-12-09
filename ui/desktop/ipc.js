@@ -1,4 +1,4 @@
-import { registerHostConcurrencyCap } from '../../lib/generation-settings.js';
+import { registerHostConcurrencyCap } from '../../lib/contracts/generation-contract.js';
 import { createPayloadTooLargeError } from '../transport-error.js';
 export { createDesktopEventSubscription, parseSseFrames } from './events.js';
 
@@ -271,6 +271,7 @@ function buildTauriBridgeCapabilities(installFlavor) {
   return {
     pickDirectory: () => tauriInvoke('pick_directory'),
     pickFile: (pickerOptions) => tauriInvoke('pick_file', { extensions: pickerOptions?.extensions || [] }),
+    openCompanionFile: (path, { reveal = false } = {}) => tauriInvoke('open_companion_file', { path, reveal }),
     updater: {
       check: () => checkDesktopUpdate(),
       install: (onProgress) => installDesktopUpdate({ onProgress }),

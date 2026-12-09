@@ -69,6 +69,39 @@ Each query has ten positive labels and ten available output slots, so the theore
 
 For each size, the benchmark measures the baseline's first search after the scope graph becomes stale, warms both variants through all 200 queries, and then alternates variant order by query. Warm p95 uses 200 timings per variant. A timed call includes encoding, search, fusion and fetching the returned text. A separate call captures candidate membership. JFR samples the JVM working set after the paired query block. First search and working set are shared-graph process measurements. Both include JVM and native inference resources as applicable. They support reporting the absolute thresholds, while estimating a candidate-depth memory delta would require isolated processes.
 
+## Compare wider candidate depths on the frozen 10,000-passage index
+
+The opt-in `depth` mode reuses the existing SQLite index and the exact embeddings of its 200 queries. It holds the HNSW graph, BM25 query, RRF scoring and final ten slots fixed while testing per-lane depths of 10, 60, 120, 300 and 600. It warms every depth on every query, then rotates which depth goes first and reverses the cycle in the second JVM. The timed search uses a cached query embedding and includes both candidate searches, fusion and fetching the ten returned bodies. A separate untimed call records lane membership and checks that it returned the same ranking. These times exclude ONNX encoding and do not measure cold queries or a depth-specific RSS cost.
+
+Use the JDK, classpath and cached `candidate.sqlite` described in the rebuild profiler commands below. Set `$queries` to the `queries.f32` produced by its `onnx` mode with the pinned model, or reuse the saved file from the same fixture. The query vector file includes model identity and dimensions. The probe reads the 10,000-row fixture revision and runs on a separate SQLite copy per JVM.
+
+```powershell
+foreach ($reverse in 'false','true') {
+  $trial = New-Item -ItemType Directory (Join-Path $reports "depth-$reverse")
+  $copy = Join-Path $trial.FullName 'candidate.sqlite'
+  Copy-Item -LiteralPath $database -Destination $copy
+  Copy-Item -LiteralPath $queries -Destination (Join-Path $trial.FullName 'queries.f32')
+  & $java --enable-preview "-Dstudyhub.profile.reverseDepthOrder=$reverse" -cp $classpath io.studyhub.retrieval.HnswRebuildProfile depth $copy unused $trial.FullName
+  if ($LASTEXITCODE -ne 0) { throw "Candidate depth trial failed" }
+}
+```
+
+Each `candidate-depth.tsv` contains 1,000 rows with per-query timings, lane and union label counts, the union's relevant IDs and the ordered top ten. Divide the union hits by 2,000 to get the maximum Recall@10 permitted by the measured shortlist, because this fixture has ten labels and ten final slots per query. Compare the final label total and ordered result IDs separately. Labels are applied only when scoring each query's result.
+
+On Windows x64 with Oracle JDK 21.0.4, two separate JVMs measured the fixture from `944d591a9c23e3927e029c2024d0e5ef97379803` plus this test-only probe. Both used the SQLite SHA-256 `7f598771e5ab04229f9e79482d2a110045cfdc862ab3c77c8478fc93e43570f4` and query vector SHA-256 `b556bd6619368344eca84824bbb7c6d5c1760ad3534bec85eb3a98b7ce276ed7`.
+
+| Per-lane depth | Union Recall@10 ceiling | Final Recall@10 | Depth-10 results retained, of 2,000 | Cached-query p95, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 0.2260 | 0.1425 | 2,000 | 34.86–35.60 |
+| 60 | 0.4840 | 0.1550 | 1,343 | 35.22–35.94 |
+| 120 | 0.5960 | 0.1520–0.1525 | 979–980 | 35.63–35.83 |
+| 300 | 0.6995–0.7000 | 0.1610 | 893 | 36.33–37.20 |
+| 600 | 0.8140 | 0.1660 | 887 | 39.18–39.19 |
+
+Results retained counts ID overlap with depth 10 regardless of rank. Both JVMs agreed on the entire ordering for all 200 queries at depths 10, 60 and 600, for 198 queries at depth 120 and 199 at depth 300. Depth 600 reached 1,628 labels in its shortlist, enough to allow the 0.75 target on this fixture. Fusion put 332 in the ten returned results, leaving 1,296 out. Compared with depth 10, final hits fell from 105 to 88 for English, rose from 118 to 153 for Chinese and rose from 62 to 91 for mixed queries.
+
+Keep the current depth. The 600-candidate setting exceeds the 30 ms warm limit even with cached embeddings. The shortlist gives a fixed pool for evaluating fusion. This fixture leaves the background unjudged, so a ranking comparison should also check relevance beyond its topical labels.
+
 ## Reproduce the BM25 query term ablation
 
 From the Spring package root:
@@ -105,6 +138,30 @@ Int8 used fixed per-vector-component rounding at scale 127 and integer cosine su
 The earlier 12.50 s / 1,322.1 MiB reference timed a JVM that had also built the database and run paired search variants. The fresh-process numbers above retain the same fixture and production search path with a different process history. They still miss the 2 s first-query, 30 ms warm p95, and 650 MiB RSS goals. The graph-only top-ten overlap measures candidate stability. Final Recall@10 for a quantized hybrid index remains unmeasured.
 
 Keep the current production representation. The in-memory graph's build phase merits a separate persistence experiment if cold latency remains a priority. A derived graph cache needs an atomic publication tied to the committed scope, SQLite revision, model identity, and graph format. It must discard a stale, incomplete, or corrupt artifact and rebuild from SQLite on reopen. The HNSW library's Java-object serialization needs a trust and compatibility review before using on-disk graph artifacts. This experiment leaves SQLite as the source of truth and adds no new production cache or recovery path.
+
+### Process restart with a saved float graph
+
+On 2026-12-09 UTC, three pairs on Windows 11 x64 build 26300, Ryzen 9 7945HX and Oracle JDK 21.0.4 profiled a saved graph using the 10,000-passage v1 SQLite fixture and the same 200 held query vectors. Each rebuild and reload ran in a new JVM. Rebuild always preceded reload because it produced that trial's graph. The OS file cache could be warm. The probes read the held query vectors before timing and used the same float cosine distance and HNSW settings. [Raw phase measurements](verification/hnsw-v1-restart-windows-2026-12-09.csv)
+
+| Graph operation | Ready, ms | First vector query, ms | Ready and first query, ms | Warm vector query p95, ms | Process RSS after first / after warm, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rebuild from SQLite | 7,548–7,674 | 0.866–0.900 | 7,549–7,675 | 0.671–0.791 | 387.8–390.5 / 416.5–419.6 |
+| Reload verified artifact | 498–605 | 6.279–6.891 | 505–612 | 0.666–0.839 | 194.3–204.5 / 196.5–203.9 |
+
+Ready time includes SQLite vector reads and graph construction for rebuild, and the SQLite revision read, bounded file read, SHA-256 check and deserialization for reload. JFR samples process working set after the first query and after the warm run. Each reload preserved all 200 ordered top-ten results from its saved graph. Saving took 169–193 ms and used approximately 16.29 MiB on disk per artifact. The graph ready-and-first duration was below 2 seconds in the reload trials. Both modes omit ONNX and the rest of hybrid retrieval. The earlier full production-path cold, warm and RSS gates and final hybrid Recall@10 remain open.
+
+The test profiler loads only the graph bytes emitted by the trial's own save process. The caller passes the digest printed by that process. Reload verifies the exact bytes and a 32 MiB limit before deserialization, and verifies fixture path, scope, revision, model and graph settings. Publication uses an atomic rename in the scratch directory. There is no power-loss durability claim. Negative probes refused an identical database copied to a different path, a stale revision, truncation and an oversized artifact. The source SQLite hash stayed unchanged. Discard a rejected scratch graph and rerun `graph-save` from a fresh valid fixture if needed. Production continues to rebuild from SQLite. Adopting persistence would still need a bounded format suitable for the production trust boundary and a real hybrid A/B with recovery and eviction.
+
+### JVM heap-cap comparison on the full hybrid path
+
+From main `328e636b620f6a75241879054a8d648973f747c4`, we ran two pairs in opposite order on Windows with Oracle JDK 21.0.4 and the same two ONNX threads. Each JVM opened a new copy of the 10,000-passage v1 database and ran the public `HybridIndex.search` on the 200 labeled queries. The OS file cache could be warm. The cap changed the observed initial committed heap from 1,024 to 512 MiB.
+
+| JVM | Open through first search, s | Warm p95, ms | Warm JFR RSS, MiB | OS peak RSS, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Default heap | 8.812, 9.216 | 37.898, 68.551 | 954.0, 964.5 | 954.9, 965.5 |
+| `-Xmx512m` | 8.844, 9.083 | 40.604, 38.889 | 995.5, 996.4 | 996.6, 997.4 |
+
+Open-through-first sums model and database open and first-search durations, excluding the JFR sampling pause between them. JFR measured warm RSS after one unmeasured pass and one timed pass of the 200 queries. The OS process watcher sampled peak working set every 100 ms. The four ordered result files were byte-identical. Each run retrieved 285 of 2,000 labels for Recall@10 of 0.1425. The English, Chinese and mixed-language groups found 105/800, 118/800 and 62/400 labels respectively. All 2,000 labels were present in the frozen database, with ten per query, so the label ceiling is 1.0. The cap lowered heap commitment but increased measured full-process RSS in both pairs, and the warm timings varied by pair. Keep the current JVM default. This workload remains above the 2.0 s cold, 30 ms warm p95 and 650 MiB limits, and below Recall@10 of 0.75.
 
 ### Reproduce on Windows with cached dependencies and model
 
@@ -145,6 +202,42 @@ foreach ($pass in 1,2) {
   "pass $pass vectorTop10Overlap=$overlap/2000"
 }
 Pop-Location
+```
+
+Run the heap-cap pairs from the retrieval module with the same `$java`, `$classpath`, `$database`, `$model` and `$reports`. Keep each run's `integrated-hits.tsv` and timing output.
+
+```powershell
+Push-Location studyhub-retrieval
+$env:DJL_OFFLINE = 'true'
+$trialNumber = 0
+foreach ($mode in 'default','cap','cap','default') {
+  $trialNumber++
+  $trial = New-Item -ItemType Directory (Join-Path $reports "heap-$trialNumber-$mode")
+  $copy = Join-Path $trial.FullName 'candidate.sqlite'
+  Copy-Item -LiteralPath $database -Destination $copy
+  $heapFlags = if ($mode -eq 'cap') { @('-Xmx512m') } else { @() }
+  & $java --enable-preview @heapFlags -cp $classpath io.studyhub.retrieval.HnswRebuildProfile integrated $copy $model $trial.FullName |
+    Tee-Object -FilePath (Join-Path $trial.FullName 'profile.log')
+  if ($LASTEXITCODE -ne 0) { throw "Heap probe failed on trial $trialNumber" }
+}
+Pop-Location
+```
+
+To reproduce one restart pair, retain the original `candidate.sqlite` and one `queries.f32` from the commands above. With those files already available, `mvn -o -B -ntp -pl studyhub-retrieval test-compile dependency:build-classpath '-Dmdep.outputFile=target/profile-classpath.txt'` prepares the classpath from `packages/studyhub-spring`. From `studyhub-retrieval`, with the same `$java` and `$classpath`, copy the query file into a new scratch directory for each pair. The restart modes use the held vectors without running ONNX.
+
+```powershell
+$queries = Join-Path $reports 'pass-1/queries.f32'
+$trial = Join-Path $reports ('restart-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $trial | Out-Null
+Copy-Item -LiteralPath $queries -Destination (Join-Path $trial 'queries.f32')
+$entry = 'io.studyhub.retrieval.HnswRebuildProfile'
+$build = & $java --enable-preview -cp $classpath $entry graph-save $database unused $trial
+if ($LASTEXITCODE -ne 0) { throw 'Graph rebuild failed' }
+$build
+$digest = [regex]::Match(($build -join ' '), 'sha256=([0-9a-f]{64})').Groups[1].Value
+if (!$digest) { throw 'Missing trusted save digest' }
+& $java --enable-preview -cp $classpath $entry graph-reload $database unused $trial $digest
+if ($LASTEXITCODE -ne 0) { throw 'Graph reload or ordered results comparison failed' }
 ```
 
 ## Implementation receipt

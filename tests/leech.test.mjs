@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { leechLimits, leechMisses, leechOf, openLeeches, retellSignal } from '../lib/leech.js';
 import { PRACTICE_DEFAULTS, PRACTICE_LIMITS, normalizePracticeSettings, validatePracticePatch } from '../lib/practice-settings.js';
+import * as practiceContract from '../lib/contracts/store-contract.js';
+import * as wrongBookRead from '../lib/contracts/wrong-book-read.js';
+import * as recommendationText from '../lib/recommend-text.js';
 import { emptyState } from '../lib/store.js';
 import { wrongBook } from '../lib/insights.js';
 
@@ -12,6 +15,14 @@ const LIMITS = leechLimits();
 const at = n => new Date(Date.UTC(2026, 9, 1, 0, n)).toISOString();
 /** A log of one question from a string: x failed (grade 1), o passed (grade 4), oldest first. */
 const log = (marks, extra = {}) => [...marks].map((mark, n) => ({ deckId: 'd', quiz_id: 'q', grade: mark === 'x' ? 1 : 4, timestamp: at(n), ...extra }));
+
+test('the contract and existing library paths share the same Wrong Book rules', () => {
+  assert.equal(practiceContract.leechLimits, leechLimits);
+  assert.equal(practiceContract.leechMisses, leechMisses);
+  assert.equal(wrongBookRead.retellSignal, retellSignal);
+  assert.equal(wrongBookRead.normalizeTopic, recommendationText.normalizeTopic);
+  assert.equal(wrongBookRead.deckShortTitles, recommendationText.deckShortTitles);
+});
 
 test('the agreed numbers are practice settings with limits, not literals: 4 failures, the latest 5, 60 per cent', () => {
   assert.deepEqual(LIMITS, { failures: 4, window: 5, rate: 60 });

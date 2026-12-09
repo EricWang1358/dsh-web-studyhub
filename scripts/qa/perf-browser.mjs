@@ -1,5 +1,5 @@
 /* node scripts/qa/perf-browser.mjs [--library <dir> | --seed 600] [--lang zh|en] [--theme dark|light] [--width 1440|420]
-                                    [--cards 10000 --decks 20] [--manage-only | --catalogue-only] [--out output/perf/browser] [--idle-seconds 15] [--json <file>]
+                                    [--cards 10000 --decks 20] [--manage-only [--manage-depth] | --catalogue-only] [--out output/perf/browser] [--idle-seconds 15] [--json <file>]
    Browser-side cost of the study panel against a large library. The panel (dist/app.js, so run `npm run build`
    first) is served by the real preview host (fake model, no network, secrets removed) and driven in Chromium.
    Measured, per page of the sidebar: DOM nodes, JS heap (after a forced collection), long tasks (> 50 ms) and the
@@ -7,7 +7,8 @@
    the snapshot payload (bytes and JSON.parse time in the page) and the main-thread cost of polling for a while.
    --library copies a real library to --work first (read-only on the original); --seed N writes a synthetic one
    (scripts/qa/perf-seed.mjs, default 600 sources). Screenshots land in --out.
-   --manage-only measures Manage with the synthetic one-deck, 10,000-question seed. */
+   --manage-only measures Manage with the synthetic one-deck, 10,000-question seed.
+   --manage-depth adds an accelerated traversal of that deck after the early scroll sample. */
 /* global window, document, performance, PerformanceObserver */
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, rmSync } from "node:fs";
@@ -106,10 +107,54 @@ async function scrollSample(page) {
   });
 }
 
+async function measureManageDepth(page, cdp) {
+  const rowSelector = ".manage-cards .manage-card";
+  const rows = page.locator(rowSelector);
+  const marker = page.locator(".manage-cards [data-chunk-end]");
+  const group = index => page.locator(`.manage-cards [data-manage-window-chunk="${index}"] .manage-card`);
+  const sample = async (reachedCards) => ({
+    reachedCards, drawnCards: await rows.count(),
+    domNodes: await page.evaluate(() => document.getElementsByTagName("*").length),
+    heapMb: round(await settledHeapMb(cdp)),
+  });
+  const checkpoints = new Set([1200, 3000, 6000, 10000]);
+  let reached = await rows.count();
+  const samples = [await sample(reached)];
+  const longBefore = await page.evaluate(() => window.__perf.longTasks.length);
+  const started = performance.now();
+  const firstGroup = await group(0).count();
+  if (firstGroup) {
+    for (let index = 0; reached < 10000; index++) {
+      await group(index).last().evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
+      const next = group(index + 1);
+      await next.first().waitFor();
+      reached += await next.count();
+      if (checkpoints.has(reached)) samples.push(await sample(reached));
+    }
+  } else {
+    while (await marker.count()) {
+      await marker.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
+      await page.waitForFunction(([selector, previous]) => document.querySelectorAll(selector).length > previous, [rowSelector, reached]);
+      reached = await rows.count();
+      if (checkpoints.has(reached)) samples.push(await sample(reached));
+    }
+  }
+  assert.equal(reached, 10000, "The depth probe reached all 10,000 cards");
+  const elapsedMs = round(performance.now() - started, 0);
+  const longTasks = await page.evaluate((from) => window.__perf.longTasks.slice(from), longBefore);
+  return { samples, elapsedMs, longTasks: longTasks.length, longTaskMs: round(longTasks.reduce((sum, task) => sum + task.ms, 0), 0),
+    worstLongTaskMs: round(Math.max(0, ...longTasks.map(task => task.ms)), 0) };
+}
+
 export async function runBrowserBaseline(options = {}) {
   scrubProcessEnv();
   const manageOnly = options["manage-only"] === true;
   const catalogueOnly = options["catalogue-only"] === true;
+  const manageDepth = options["manage-depth"] === true;
+  if (manageDepth && (!manageOnly || catalogueOnly || (options.cards !== undefined && Number(options.cards) !== 10000)
+      || (options.decks !== undefined && Number(options.decks) !== 1))) {
+    throw new Error("--manage-depth requires --manage-only with the one-deck, 10,000-card fixture");
+  }
   const lang = options.lang ?? "zh", theme = options.theme ?? "dark", width = Number(options.width ?? 1440);
   const out = resolve(options.out ?? join(repoRoot, "output/perf/browser", `${lang}-${theme}-${width}`));
   rmSync(out, { recursive: true, force: true });
@@ -234,6 +279,7 @@ export async function runBrowserBaseline(options = {}) {
     if (catalogueOnly || manageOnly) {
       result.manageScroll = await scrollSample(page);
       assert.ok(result.manageScroll.scrollPx >= 500, "Manage scroll sample moved the list");
+      if (manageDepth) result.manageDepth = await measureManageDepth(page, cdp);
       return result;
     }
 
@@ -294,6 +340,10 @@ export function printBrowserTables(result) {
   if (result.manageScroll) {
     const draw = result.pages.find(page => page.page === 'manage')?.drawnCards;
     lines.push("Manage draws " + draw + " cards. Headless scroll: " + result.manageScroll.fps + " callbacks/s, worst frame " + result.manageScroll.worstFrameMs + " ms");
+    if (result.manageDepth) {
+      lines.push(table("Manage depth", result.manageDepth.samples, [["reached", x => x.reachedCards], ["drawn", x => x.drawnCards], ["DOM nodes", x => x.domNodes], ["heap MiB", x => x.heapMb]]));
+      lines.push(`Accelerated traversal: ${result.manageDepth.elapsedMs} ms, ${result.manageDepth.longTasks} long tasks, worst ${result.manageDepth.worstLongTaskMs} ms`);
+    }
     lines.push("Console errors " + result.consoleErrors.length + ", page errors " + result.pageErrors.length);
     return lines.join("\n");
   }

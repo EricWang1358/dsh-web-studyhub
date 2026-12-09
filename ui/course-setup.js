@@ -9,10 +9,9 @@
 
    Containment is the same as everywhere else (lib/course-tree.js): the current course takes in the materials and
    questions of the courses inside it, and a name that merely starts the same does not belong. Pure, isomorphic. */
-import { courseScope } from './course-tree.js';
-import { knownCourseNames, sourceMatchesCourse } from './source-courses.js';
-import { groupSourcesByDocument } from './source-groups.js';
-import { bigDocuments } from './large-documents.js';
+import { courseScope, knownCourseNames, sourceMatchesCourse } from '../lib/contracts/course-scope.js';
+import { groupSourcesByDocument } from '../lib/contracts/materials/document-groups.js';
+import { bigDocuments } from '../lib/contracts/materials/document-file.js';
 
 /** The steps, in the order they are done in. */
 export const SETUP_STEP_IDS = Object.freeze(['materials', 'convert', 'index', 'originals', 'deck', 'goal', 'skeleton']);
