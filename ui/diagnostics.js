@@ -1,4 +1,4 @@
-import { plainReason } from '../lib/plain-reason.js';
+import { plainReason } from '../lib/contracts/failure-contract.js';
 import { classifyEffort } from '../lib/model-effort.js';
 import { JOB_STATUS, JOB_TYPES } from '../lib/contracts/job-contract.js';
 import { useApp } from './app/app-context.js';

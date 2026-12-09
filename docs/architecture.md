@@ -124,6 +124,10 @@ The checked form request builder in `ui/generate-form.js` prepares the payload f
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
 
+## Browser failure diagnostics
+
+[lib/contracts/failure-contract.js](../lib/contracts/failure-contract.js) exposes the read-only helpers used by generation failure summaries, model action reports and copied diagnostics. Generation failure codes, model error metadata and redaction still come from their original modules. The retry loop stays behind its host entry. The legacy snapshot adapter keeps its own entry to preserve the six-wave workspace load. Task timing also retains its separate import so it loads with TaskConsole.
+
 ## Browser Markdown reading contract
 
 The note, document and Review Book readers use [lib/contracts/markdown-contract.js](../lib/contracts/markdown-contract.js) for fences and citation marks. The document and math readers use [lib/contracts/page-footnotes-contract.js](../lib/contracts/page-footnotes-contract.js) for converted page footnotes. The document reader uses the typed slices to draw the footnote while retaining the stored text for passage selection. Host callers keep using the same parser implementations for quote matching and evidence extraction. The two browser entry points preserve the page-footnote parser's lazy loading.

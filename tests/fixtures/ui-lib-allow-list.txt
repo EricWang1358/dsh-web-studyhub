@@ -29,6 +29,7 @@ lib/contexts/materials/unread-visuals.js
 lib/contexts/notes/note-links.js
 lib/contexts/study/fsrs-read.js
 lib/contexts/system/board-study-targets.js
+lib/contracts/failure-contract.js
 lib/contracts/generation-contract.js
 lib/contracts/job-contract.js
 lib/contracts/markdown-contract.js
@@ -66,7 +67,6 @@ lib/exam-prep-settings.js
 lib/exam-timing.js
 lib/fix-phrases.js
 lib/focus-points.js
-lib/generation-failure.js
 lib/generation-path.js
 lib/import-errors.js
 lib/inbox-kinds.js
@@ -89,12 +89,10 @@ lib/material-summary.js
 lib/math-scan.js
 lib/mineru-install-text.js
 lib/model-effort.js
-lib/model-retry.js
 lib/model-text.js
 lib/notation.js
 lib/office/limits.js
 lib/passage-translation.js
-lib/plain-reason.js
 lib/plan-weekly.js
 lib/question-references.js
 lib/question-voice.js
