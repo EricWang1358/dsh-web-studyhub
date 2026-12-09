@@ -232,6 +232,10 @@ test('DSH Host client.workspace excludes conditional home panels, helper barrel 
     for (const file of ['lib/contracts/book/content.js', 'lib/course-book-ai-anchor.js', 'lib/book-flip.js'])
       assert.ok(!inputs.has(file), `${entry} loads without the book reading projection ${file}`);
   }
+  for (const entry of ['ui/Draft.jsx', 'ui/Review.jsx']) {
+    const { inputs } = measureStaticClosure(built.metafile, built.outputFiles, entry);
+    assert.ok(!inputs.has('lib/exam-timing.js'), `${entry} loads without the written exam clock`);
+  }
   for (const entry of ['ui/document-preview/DocumentViewer.jsx', 'ui/book/BookPage.jsx']) {
     const { inputs } = measureStaticClosure(built.metafile, built.outputFiles, entry);
     assert.ok(!inputs.has('lib/study-image-markdown.js'), `${entry} loads without the draft image text projection`);

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EXAM_QUESTION_COUNT as browserExamCount } from "../lib/contracts/exam-run.js";
 import { StudyService } from "../lib/service.js";
 import { EXAM_QUESTION_COUNT, QUESTION_COUNT, isExamQuestionCount, isQuestionCount } from "../lib/limits.js";
 
@@ -21,6 +22,7 @@ const quiz = (id, topic) => ({
 test("the exam limit is its own: a whole paper fits, a practice step still stops at 50", () => {
   assert.deepEqual({ ...EXAM_QUESTION_COUNT }, { min: 1, max: 200 });
   assert.ok(Object.isFrozen(EXAM_QUESTION_COUNT));
+  assert.equal(browserExamCount, EXAM_QUESTION_COUNT);
   assert.deepEqual({ ...QUESTION_COUNT }, { min: 1, max: 50 }, "practice steps and course batches are unchanged");
   for (const count of [1, 50, 100, 200]) assert.equal(isExamQuestionCount(count), true, String(count));
   for (const count of [0, 201, 2.5, "100"]) assert.equal(isExamQuestionCount(count), false, String(count));
@@ -29,8 +31,11 @@ test("the exam limit is its own: a whole paper fits, a practice step still stops
 
 test("every exam entry reads the exam limit; practice and course batches keep the practice limit", async () => {
   const read = path => readFile(new URL(`../${path}`, import.meta.url), "utf8");
-  for (const path of ["lib/contexts/study/operations.js", "lib/course-book-crunch.js", "ui/exam/WrittenSetup.jsx", "ui/exam/exam-written.js", "ui/book/MockPaper.jsx", "ui/ExamShell.jsx"])
+  for (const path of ["lib/contexts/study/operations.js", "lib/course-book-crunch.js", "ui/exam/WrittenSetup.jsx", "ui/exam/exam-written.js", "ui/book/MockPaper.jsx"])
     assert.match(await read(path), /EXAM_QUESTION_COUNT/, path);
+  assert.match(await read("ui/exam/WrittenSetup.jsx"), /<CountField[^>]*min=\{EXAM_QUESTION_COUNT\.min\}[^>]*max=\{EXAM_QUESTION_COUNT\.max\}/);
+  assert.match(await read("ui/OralExam.jsx"), /<CountField[^>]*min=\{1\}[^>]*max=\{10\}/);
+  assert.doesNotMatch(await read("ui/ExamShell.jsx"), /EXAM_QUESTION_COUNT/);
   for (const path of ["lib/workflows.js", "lib/study-state.js", "ui/Workflows.jsx"])
     assert.doesNotMatch(await read(path), /EXAM_QUESTION_COUNT/, path);
 });

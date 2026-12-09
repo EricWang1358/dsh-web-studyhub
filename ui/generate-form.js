@@ -6,11 +6,10 @@ import { ui, uiFormat } from './i18n.js';
 import { sourceFormat } from '../lib/contracts/materials/document-groups.js';
 import { documentCount } from './generation-status.js';
 import {
-  autoCompleteOf, BASIC_KINDS, DEFAULT_LEVEL, densityOf, DEPTHS, GENERATION_LEARNER_LEVELS, kindsOfLegacyKind, legacyKindOf,
+  autoCompleteOf, BASIC_KINDS, DEFAULT_LEVEL, densityOf, DEPTHS, GENERATION_LEARNER_LEVELS, GOAL_QUESTIONS_MAX, kindsOfLegacyKind, legacyKindOf,
   levelOf, LEVELS, normalizeNotation, performanceOfDepth, requestKinds, splitCount, STRENGTH,
 } from '../lib/contracts/generation-contract.js';
 import { parseTokenBudget } from '../lib/contracts/coverage-resume.js';
-import { GOAL_QUESTIONS_MAX } from '../lib/limits.js';
 import { nonEvidenceRanges } from '../lib/sections.js';
 import { countOf, levelLabel } from './coverage/copy.js';
 import { META_DOT, joinMeta } from './format.js';
@@ -18,7 +17,7 @@ import { kinds as kindNames } from './shared.js';
 import { isGenerationRun } from '../lib/contracts/job-contract.js';
 
 export const COUNT_MIN = 1;
-/** The most questions a request may ask for (lib/limits.js GOAL_QUESTIONS_MAX): what does not fit in one round of 30 becomes rounds. */
+/** The most questions a request may ask for (GOAL_QUESTIONS_MAX): what does not fit in one round of 30 becomes rounds. */
 export const COUNT_MAX = GOAL_QUESTIONS_MAX;
 export const COUNT_DEFAULT = 10;
 /** The quick choices of the custom number of questions. */

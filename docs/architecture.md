@@ -156,6 +156,8 @@ The [reader passage contract](../lib/contracts/reader-passage-contract.js) provi
 
 Exam Prep, the course outline and exam-prep settings use [lib/contracts/exam-prep-contract.js](../lib/contracts/exam-prep-contract.js) for document role suggestions and personal defaults. The role classifier still owns its typed suggestion, and the settings module still validates and preserves saved preferences. The first-load UI imports only the outline target cache and build status helpers. The outline model and exam-prep defaults stay in the deferred pages.
 
+Written exams and Review Book mock papers share the count range and run clock through [lib/contracts/exam-run.js](../lib/contracts/exam-run.js). The generic exam layout receives the bounds from the written or oral form, keeping the written exam clock out of Review and Draft.
+
 Exam Prep reads saved point lists and evidence roles through that contract. The course rules form uses it for the sample papers a course may select. Reader practice uses the [document grouping contract](../lib/contracts/materials/document-groups.js) to exclude generated lists from readable materials. The original point-list and paper selection exports remain available to host callers.
 
 ## Browser Markdown reading contract

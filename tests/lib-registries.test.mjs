@@ -21,7 +21,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 // #128 #119 #120 #121: constants that used to be written out in several places live in one pure module that both
 // the browser and the host import.
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
-const BROWSER_SAFE = ['lib/job-status.js', 'lib/audio-providers.js', 'lib/audio-formats.js', 'lib/contracts/audio-setup-contract.js', 'lib/limits.js'];
+const BROWSER_SAFE = ['lib/job-status.js', 'lib/audio-providers.js', 'lib/audio-formats.js', 'lib/contracts/audio-setup-contract.js', 'lib/contracts/exam-run.js', 'lib/limits.js'];
 
 test('the registries are pure data: no Node imports, so the browser can bundle them', async () => {
   for (const path of BROWSER_SAFE) assert.doesNotMatch(await source(path), /from\s+['"]node:|require\(/, path);
