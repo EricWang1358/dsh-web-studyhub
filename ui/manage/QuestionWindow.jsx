@@ -34,6 +34,16 @@ function focusedChunk(list, element) {
   return list.contains(chunk) ? Number(chunk.dataset.manageWindowChunk) : -1;
 }
 
+function nextTabChunk(list, target, backwards, count) {
+  const index = focusedChunk(list, target);
+  if (index >= 0) return index + (backwards ? -1 : 1);
+  if (list.contains(target)) return -1;
+  const position = list.compareDocumentPosition(target);
+  if (!backwards && (position & Node.DOCUMENT_POSITION_PRECEDING)) return 0;
+  if (backwards && (position & Node.DOCUMENT_POSITION_FOLLOWING)) return count - 1;
+  return -1;
+}
+
 /** Bound large Manage decks while retaining the normal document scroll and the focused row. */
 export default function QuestionWindow({ items, render }) {
   const total = items.length, count = Math.ceil(total / SCROLL_WINDOW_CHUNK);
@@ -44,10 +54,13 @@ export default function QuestionWindow({ items, render }) {
 
   useEffect(() => {
     const list = windowRef.current;
+    const navigation = list.closest('main') ?? list.closest('.manage-page');
     let frame = 0;
     const measure = () => {
       frame = 0;
       const box = list.getBoundingClientRect();
+      // A hidden but still mounted workspace reports zero rectangles.
+      if (!box.width || !box.height) return;
       const scale = drawnScale(list, box);
       for (const chunk of list.querySelectorAll('[data-manage-window-chunk]')) {
         heights.current.set(Number(chunk.dataset.manageWindowChunk), chunk.getBoundingClientRect().height / scale);
@@ -59,15 +72,26 @@ export default function QuestionWindow({ items, render }) {
       setKeyboardNeighbor(-1);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    const prepareTab = event => {
+      if (event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      const next = nextTabChunk(list, event.target, event.shiftKey, count);
+      // Pointer scrolling can leave focus outside the visible window, including in Search.
+      // Draw the logical destination before native Tab runs, without moving focus ourselves.
+      if (next >= 0 && next < count && !list.querySelector(`[data-manage-window-chunk="${next}"]`)) {
+        flushSync(() => setKeyboardNeighbor(next));
+      }
+    };
     const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
     sizes?.observe(list);
     schedule();
+    navigation?.addEventListener('keydown', prepareTab);
     document.addEventListener('scroll', schedule, { capture: true, passive: true });
     document.addEventListener('focusin', schedule, true);
     window.addEventListener('resize', schedule);
     return () => {
       sizes?.disconnect();
       cancelAnimationFrame(frame);
+      navigation?.removeEventListener('keydown', prepareTab);
       document.removeEventListener('scroll', schedule, true);
       document.removeEventListener('focusin', schedule, true);
       window.removeEventListener('resize', schedule);
@@ -95,13 +119,5 @@ export default function QuestionWindow({ items, render }) {
   }
   addSpacer(count);
 
-  return <div ref={windowRef} onKeyDownCapture={event => {
-    if (event.key !== 'Tab' || event.defaultPrevented) return;
-    const index = focusedChunk(event.currentTarget, event.target);
-    if (index < 0) return;
-    const next = index + (event.shiftKey ? -1 : 1);
-    // A pointer can scroll far while the keyboard still owns an earlier row.
-    // Mount its logical neighbour before the browser runs the native Tab action.
-    if (next >= 0 && next < count && (next < first || next > last)) flushSync(() => setKeyboardNeighbor(next));
-  }}>{chunks}</div>;
+  return <div ref={windowRef}>{chunks}</div>;
 }
