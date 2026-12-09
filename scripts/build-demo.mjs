@@ -61,7 +61,7 @@ export const browserService = {
       ? {path:resolve(root,'web-demo/unavailable.js')} : null);
     b.onResolve({ filter: /^node:crypto$/ }, () => ({path:resolve(root,'web-demo/crypto.js')}));
     b.onResolve({ filter: /^node:util$/ }, () => ({path:resolve(root,'web-demo/util.js')}));
-    b.onResolve({ filter: /^node:fs\/promises$/ }, args => ({path:resolve(root,/[\\/](?:board|store-lock|atomic-json)\.js$/.test(args.importer)?'web-demo/files.js':'web-demo/unavailable.js')}));
+    b.onResolve({ filter: /^node:fs\/promises$/ }, args => ({path:resolve(root,/[\\/](?:board|store-lock|atomic-json|runtime[\\/]atomic-file)\.js$/.test(args.importer)?'web-demo/files.js':'web-demo/unavailable.js')}));
     b.onResolve({ filter: /^node:(fs|http|https|child_process|async_hooks|zlib|worker_threads|stream|module|url)$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
     b.onResolve({ filter: /^node:(timers|stream)\/promises$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
     b.onResolve({ filter: /^node:path$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
