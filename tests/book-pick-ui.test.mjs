@@ -103,7 +103,7 @@ test('no picker or duplicate scale on stale/descriptor outlines, waiting sample,
   const sample = { level: 'standard', written: true, points: [{ id: 'p1', title: 'Entropy' }, { id: 'p2', title: 'Enthalpy' }] };
   const sampleHtml = page({ notes: notesLine({ sample }) }, { bookScale: REST_SCALE });
   assert.doesNotMatch(textOf(sampleHtml), /生成其他章节/, 'the sample card leads');
-  assert.equal((textOf(sampleHtml).match(/整本比较费/g) || []).length, 1, 'waiting sample shows the tip once inside BookSample, not twice');
+  assert.doesNotMatch(textOf(sampleHtml), /整本比较费/, 'the cost tip belongs with the decision after reading');
   const builtHtml = page({ notes: notesLine(), parts: PARTS.map(part => ({ ...part, written: part.points })) }, { bookScale: WHOLE_SCALE });
   assert.doesNotMatch(textOf(builtHtml), /要写 \d+ 个知识点|整本比较费/, 'fully built book shows neither pre-run scale nor unbuilt tip');
   const bare = render(h(ui.CourseOutlineView, { course: 'SA', outline: { ...outline(), book: null }, details: {}, open: new Set(), pick: ui.emptyPick(), actions, coverage: 'standard' }));

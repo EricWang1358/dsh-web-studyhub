@@ -1,0 +1,7 @@
+# Review book sample reading
+
+- A sample run that intentionally stops after saving a usable explanation shows 「样例已写好」 in Tasks. A failed or cancelled run, a sample with no usable explanation, and an unrelated partial run retain their own states. The progress values still describe the task that ran.
+- In the outline and book, the waiting sample card has one reading action aimed at the first available sample. Any other available sample remains reachable by its title. A planned sample point whose explanation failed is labelled unavailable and has no reading button.
+- Once a sample is open, the existing reader shows its actual heading and text. At the bottom of the sample, the reader offers the other available sample and the separate generation decision. The decision names the remaining points and, where present, the selected chapter scope, estimated calls, tokens and time. The estimate belongs beside the explicit button that starts the existing confirmation build. No model request runs when a sample opens.
+- With no usable sample, show retry and the real error. A readable sample remains available when the explanation depth changes, while the existing requirement to redo the sample blocks continuation. Model readiness and a live build gate the paid action. No change to saved records, model orchestration or billing.
+- Exercise the normal entry points and sample selection in preview Chromium at desktop and mobile widths, in Chinese and English. Use a fake model for ordinary, partially available and failed samples and to verify the continuation request.

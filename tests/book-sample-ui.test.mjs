@@ -1,6 +1,4 @@
-/* The sample of a 复习全书 build on the pages (#710; static zh and en): while it waits, the 总纲's book line shows its two points, the scale of the rest (points,
-   calls, tokens like DSH's panel, time at the current concurrency; no price) and the tip, with ONE primary button, 生成其余 N 个; 重做样例 is quiet (its hover
-   says what it does) and leads only when the settings changed since. 更新全书 is not offered beside it. Fakes only. */
+/* Waiting sample card and decision at a readable point, shared by the outline and reader. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -10,9 +8,10 @@ import { dom } from './helpers/usage-dom.mjs';
 
 const ui = await loadUi(`
   export { CourseOutlineView } from './ui/outline/CourseOutline.jsx';
-  export { default as BookSample } from './ui/book/BookSample.jsx';
+  export { default as BookSample, BookSampleNext } from './ui/book/BookSample.jsx';
   export * from './ui/outline/model.js';
   export { StudyServicesContext } from './ui/study-context.jsx';
+  export { sampleResultLabel, taskState } from './ui/tasks/task-summary.js';
   export { setUiLanguage } from './ui/i18n.js';`);
 const h = React.createElement, noop = () => {}, han = /[㐀-鿿]/;
 const services = { call: async () => ({}), act: async () => undefined, busy: false, notify: noop, askInChat: noop, host: {}, openSettings: noop, navigate: noop, openModal: noop };
@@ -41,62 +40,97 @@ const actions = { onBack: noop, onCreate: noop, onOpenSources: noop, onOpenTask:
   onPick: noop, onPickCard: noop, onPracticeRow: noop, clearPick: noop, practisePicked: noop, chooseDeck: noop, setCoverage: noop };
 const page = (notes, extra = {}) => render(h(ui.CourseOutlineView, { course: 'SA', outline: outline(notes), details: {}, open: new Set(), pick: ui.emptyPick(), actions, coverage: 'standard', ...extra }));
 
-test('a waiting sample is the 总纲 line\'s one action: 生成其余 N 个; 重做样例 quiet with a hover; no 更新全书 beside it', () => {
+const decision = (value = sample(), extra = {}) => render(h(ui.BookSampleNext, {
+  sample: value, hid: 'h-1', coverage: 'standard', onAcceptSample: noop, onOpen: noop, ...extra,
+}));
+
+test('a waiting sample in the outline makes reading primary and preserves title navigation and redo', () => {
   assert.equal(ui.mainAction({ notes: notesLine({ sample: sample() }) }), 'sample');
-  assert.equal(ui.mainAction({ notes: notesLine({ sample: sample(), stale: true }) }), 'sample', 'the sample waits even when the materials changed');
+  assert.equal(ui.mainAction({ notes: notesLine({ sample: sample(), stale: true }) }), 'sample');
   const html = page(notesLine({ sample: sample() })), text = textOf(html);
-  assert.deepEqual(primary(html), ['生成其余 38 个']);
-  assert.match(text, /样例：先写了 2 个知识点/);
-  assert.match(text, /典型 Entropy/);
-  assert.match(text, /较重 Enthalpy/);
-  assert.match(text, /整本 40 个知识点，样例 2 个，其余 38 个/);
-  // The estimate's parts are spans (ui/TokenUsage.jsx summaryParts) and textOf turns a tag into a space, so one may sit after the colon.
-  assert.match(text, /生成其余：\s?预计 1\.2M–2\.4M tok · 76–120 次模型调用/);
-  assert.match(text, /按现在的并行 4 个，大约 18–31 分钟/);
-  assert.match(text, /整本比较费：可以只挑几章生成，或者把资料交给网页版 AI 生成后导入/);
+  assert.deepEqual(primary(html), ['读样例：Entropy']);
+  assert.match(text, /样例已写好/);
+  assert.ok(buttons(html).some(item => item.textContent.trim() === 'Enthalpy'));
   assert.match(text, /重做样例/);
-  assert.match(text, /改了讲解详尽程度或样卷以后，按新的设置只重写这 2 个知识点/, 'the hover of 重做样例');
-  assert.doesNotMatch(text, /更新全书/, 'one way on: the sample\'s');
-  assert.doesNotMatch(text, /元|￥|\$|价格|费用/, 'no prices');
-  const titled = dom(html).all.filter(item => item.getAttribute?.('title') && item.getAttribute('title') !== item.getAttribute('aria-label'));
-  assert.deepEqual(titled.map(item => item.getAttribute('title')), [], 'no title= on text (an icon button\'s own label only)');
+  assert.match(text, /改了讲解详尽程度或样卷以后，按新的设置只重写这 2 个知识点/);
+  assert.doesNotMatch(text, /更新全书|生成其余 38 个|76–120 次模型调用/);
 });
 
-test('changed settings or a sample not written: 重做样例 leads and 生成其余 is not offered', () => {
+test('partly written or unmapped samples link only to real explanations and pick the first readable heading', () => {
+  const points = [{ id: 'p1', title: 'Entropy', hid: 'h-1', written: false }, { id: 'p2', title: 'Enthalpy', hid: 'h-2', written: true }];
+  const partial = sample({ points });
+  const markup = render(h(ui.BookSample, { sample: partial, inBook: true, onOpen: noop, onRedo: noop }));
+  assert.deepEqual(primary(markup), ['读样例：Enthalpy']);
+  assert.match(textOf(markup), /Entropy · 暂无样例讲解/);
+  assert.equal(decision(partial), '');
+  assert.match(textOf(decision(partial, { hid: 'h-2' })), /生成时还会重试没写成的样例/);
+  const unmapped = render(h(ui.BookSample, { sample: sample({ points: [{ id: 'p3', title: 'Unavailable', written: true }] }), inBook: true, onOpen: noop, onRedo: noop }));
+  assert.deepEqual(primary(unmapped), ['重做样例']);
+  assert.doesNotMatch(textOf(unmapped), /样例已写好/);
+});
+
+test('failed sample offers redo and changed settings still let readers open the older sample', () => {
   const changed = page(notesLine({ sample: sample() }), { coverage: 'full' });
-  assert.deepEqual(primary(changed), ['重做样例']);
+  assert.deepEqual(primary(changed), ['读样例：Entropy']);
   assert.match(textOf(changed), /讲解详尽程度改成了「详尽」，样例是按「标准」写的：先重做样例，再生成其余/);
-  assert.ok(!buttons(changed).some(item => /生成其余/.test(item.textContent)), 'no 生成其余 button');
+  assert.ok(!buttons(decision(sample(), { coverage: 'full' })).some(item => /生成其余/.test(item.textContent)));
   const failed = page(notesLine({ sample: sample({ written: false, estimate: undefined }) }));
   assert.deepEqual(primary(failed), ['重做样例']);
   assert.match(textOf(failed), /样例没写成：模型没有给出可用的讲解/);
+  assert.doesNotMatch(textOf(failed), /样例已写好/);
+  assert.equal(decision(sample({ written: false })), '');
 });
 
-test('the scale without the provider\'s usage: points, calls and time, no token figures; minutes under one said so', () => {
-  const html = render(h(ui.BookSample, { sample: sample({ estimate: estimate({ totalTokens: null, inputTokens: null, uncachedInputTokens: null, cacheReadTokens: null, outputTokens: null,
-    minutes: range(0, 0) }) }), coverage: 'standard', onRest: noop, onRedo: noop })), text = textOf(html);
-  assert.match(text, /生成其余：76–120 次模型调用/);
-  assert.doesNotMatch(text, /tok/);
-  assert.match(text, /按现在的并行 4 个，不到 1 分钟/);
-  // The book page names the points as links to their headings.
-  const opened = [];
-  const linked = render(h(ui.BookSample, { sample: sample(), coverage: 'standard', onRest: noop, onRedo: noop, onOpen: point => opened.push(point) }));
-  assert.equal(buttons(linked).filter(item => /Entropy|Enthalpy/.test(item.textContent)).length, 2);
+test('the reading footer owns the estimate, scope and actual remaining generation decision', () => {
+  const html = decision(sample({ chapters: 3 })), text = textOf(html);
+  assert.match(text, /读另一个样例：Enthalpy/);
+  assert.match(text, /所选 3 章：共 40 个知识点，样例 2 个，其余 38 个/);
+  assert.match(text, /生成其余：\s?预计 1\.2M–2\.4M tok · 76–120 次模型调用/);
+  assert.match(text, /按现在的并行 4 个，大约 18–31 分钟/);
+  assert.match(text, /整本比较费：可以只挑几章生成，或者把资料交给网页版 AI 生成后导入/);
+  assert.ok(buttons(html).some(item => item.textContent.trim() === '生成其余 38 个'));
+  assert.doesNotMatch(text, /元|￥|\$|价格|费用/);
+  const disabled = buttons(decision(sample(), { off: true })).find(item => item.textContent.includes('生成其余'));
+  assert.equal(disabled.hasAttribute('disabled'), true);
+
+  const zero = decision(sample({ estimate: estimate({ points: { total: 2, sample: 2, rest: 0 } }) }));
+  assert.match(textOf(zero), /所选范围内没有其余知识点/);
+  assert.ok(!buttons(zero).some(item => /生成其余/.test(item.textContent)), 'no paid action for zero remaining');
 });
 
-test('English: the sample names the setting by the label on the page (one fact, one wording)', () => english(() => {
-  const changed = textOf(page(notesLine({ sample: sample() }), { coverage: 'full' }));
-  assert.match(changed, /Explanation depth/, 'the setting\'s visible label');
-  assert.match(changed, /The explanation depth is now/, 'the changed-settings line says the same words');
-  assert.match(changed, /After changing the explanation depth or the sample papers/, 'and so does the hover of Redo the sample');
-  assert.doesNotMatch(changed, /detail level/i, 'no other name for it');
+test('missing provider usage or estimate gets honest copy', () => {
+  const noTokens = textOf(decision(sample({ estimate: estimate({ totalTokens: null, minutes: range(0, 0) }) })));
+  assert.match(noTokens, /生成其余：76–120 次模型调用/);
+  assert.doesNotMatch(noTokens, /tok/);
+  assert.match(noTokens, /按现在的并行 4 个，不到 1 分钟/);
+  const noEstimate = textOf(decision(sample({ estimate: undefined, chapters: 2 })));
+  assert.match(noEstimate, /只生成所选 2 章里的其余知识点/);
+  assert.match(noEstimate, /暂时没有用量估算/);
+  assert.doesNotMatch(noEstimate, /分钟|次模型调用|tok/);
+});
+
+test('English: navigation, settings and the decision use the same vocabulary', () => english(() => {
+  const html = page(notesLine({ sample: sample() }), { coverage: 'full' });
+  assert.deepEqual(primary(html), ['Read sample: Entropy']);
+  assert.match(textOf(html), /Explanation depth/);
+  assert.match(textOf(html), /The explanation depth is now/);
+  const own = dom(decision()).all.filter(item => /book-sample/.test(item.getAttribute?.('class') || '')).map(item => item.textContent).join(' ');
+  assert.match(own, /Build the other 38/);
+  assert.ok(!han.test(own), own);
 }));
 
-test('English: the same card without a Chinese character', () => english(() => {
-  const html = page(notesLine({ sample: sample() }));
-  const card = textOf(html).slice(textOf(html).indexOf('Sample'));
-  assert.deepEqual(primary(html), ['Build the other 38']);
-  assert.match(card, /web AI/);
-  const own = dom(html).all.filter(item => /book-sample/.test(item.getAttribute?.('class') || '')).map(item => item.textContent).join(' ');
-  assert.ok(own.length > 0 && !han.test(own.replace(/Entropy|Enthalpy/g, '')), own);
-}));
+test('Tasks distinguishes a saved sample from actual failures, cancellation and another partial book run', () => {
+  const sample = { ready: true, written: true };
+  const contract = (status, detail = {}, completeness = 'partial') =>
+    ({ kind: 'course-book-build', status, detail, result: { completeness } });
+  assert.equal(ui.sampleResultLabel(contract('complete', { book: { sample } })), '样例已写好');
+  assert.equal(ui.sampleResultLabel(contract('complete', { book: { sample: { ...sample, written: false } } })), '样例没写成');
+  for (const status of ['running', 'failed', 'cancelled', 'interrupted']) {
+    const current = contract(status, { book: { sample } });
+    assert.equal(ui.sampleResultLabel(current), '');
+  }
+  assert.equal(ui.sampleResultLabel(contract('complete', { book: {} })), '');
+  assert.equal(ui.sampleResultLabel(contract('complete', { book: { sample: { ready: true } } })), '');
+  assert.equal(ui.sampleResultLabel(contract('complete', { book: { sample } }, 'complete')), '');
+  assert.equal(ui.taskState({ contract: contract('complete', { book: {} }) }), 'partial');
+});

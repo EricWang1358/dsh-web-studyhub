@@ -332,6 +332,11 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
     onUpdate={book?.sample ? undefined : modelReadiness(data).ready ? () => startBookBuild({ act, course, notify }) : onBack}
     backLabel={backLabel} onBack={onReturnBack ? () => guard(onReturnBack) : onBack} onCourse={next => guard(() => act('focus.set', { course: next }))} />;
   const step = steps[where.current] ?? null;
+  const sample = !building ? book?.sample : null;
+  const sampleCoverage = bookCoverage(data?.settings?.book);
+  const readSample = hid => where.goTo(hid, { focus: true });
+  const readHandlers = sample ? { ...handlers, sampleNext: { sample, coverage: sampleCoverage, off: !model.ready, lock: busy,
+    onAcceptSample: () => startBookBuild({ act, course, notify, extra: { sample: 'confirm', coverage: sampleCoverage, language: sample.language ?? book.language } }), onOpen: readSample } } : handlers;
   // 改名 / 移动到… / 删除这个知识点… act on the point being read; a delete goes to the point after it (or before it, at the end) once it is gone.
   const structureAt = where.current;
   const openStructure = useCallback(entry => {
@@ -431,10 +436,8 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
         hid={step?.hid ?? null} tocOpen={tocOpen}
         onToc={() => (narrow ? setTocOver(value => !value) : setTocWide(!tocWide))} onPrev={where.current > 0 ? () => where.go(-1) : null}
         onNext={where.current < steps.length - 1 ? () => where.go(1) : null} more={menu} notice={notice} />
-      {/* The sample waits for the learner (#710): its points lead to their headings; 生成其余 / 重做样例 start the build like the 总纲's buttons. */}
-      {book.sample && !building && <BookSample sample={book.sample} coverage={bookCoverage(data?.settings?.book)} off={!modelReadiness(data).ready}
-        onRest={() => startBookBuild({ act, course, notify, extra: { sample: 'confirm' } })} onRedo={() => startBookBuild({ act, course, notify })}
-        onOpen={point => (point.hid ? where.goTo(point.hid) : undefined)} />}
+      {sample && <BookSample sample={sample} coverage={sampleCoverage} off={busy || !model.ready} inBook
+        onRedo={() => startBookBuild({ act, course, notify })} onOpen={readSample} />}
       <PlanSection plan={period.answer} course={course} windowDays={crunchWindow(data?.settings?.book)} open={planOpen} onToggle={setPlanOpen} onRefresh={period.refresh}
         onExamDate={courseRecord?.id && onCourseSettings ? () => onCourseSettings(courseRecord.id) : null} onToday={plan.day ? () => setTodayOpen(value => !value) : null} todayOpen={todayOpen}
         onRead={point => { if (period.answer?.schedule?.today?.mode === 'review') { openView('flip'); return; } where.goTo(point.id); }}
@@ -451,8 +454,8 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
         {tocOpen && <BookToc entries={toc} here={where.here} onGo={where.goTo} narrow={narrow} onClose={closeToc} returnRef={tocRef} coverage={book.coverage ?? null} book={book} query={findQuery} onQuery={onFindQuery} onFound={onFound} searchRef={tocSearchRef} showWeakLens={inlinePracticeOn} weakPoints={inlinePracticeOn ? wholeBookPoints : null} pointGaps={book.pointGaps ?? null} lens={tocLens} onLens={setTocLens} />}
         <ReadingBlock className="book-read" measure>
           <AiFoldContext.Provider value={aiFold}><BookAiContext.Provider value={ai.lines}><BookAskContext.Provider value={askState}><BookReadContext.Provider value={reading}>
-            {reading.mode === 'step' ? <BookStep steps={steps} at={where.stepAt} onGo={index => where.go(index - where.stepAt)} course={course} handlers={handlers} />
-              : chapters.map(chapter => <BookChapter key={chapter.hid} node={chapter} open={where.open.has(chapter.hid)} course={course} handlers={handlers}
+            {reading.mode === 'step' ? <BookStep steps={steps} at={where.stepAt} onGo={index => where.go(index - where.stepAt)} course={course} handlers={readHandlers} />
+              : chapters.map(chapter => <BookChapter key={chapter.hid} node={chapter} open={where.open.has(chapter.hid)} course={course} handlers={readHandlers}
                 onToggle={value => where.toggleChapter(chapter.hid, value)} />)}
           </BookReadContext.Provider></BookAskContext.Provider></BookAiContext.Provider></AiFoldContext.Provider>
         </ReadingBlock>
