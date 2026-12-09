@@ -19,9 +19,7 @@ final class Terms {
         for (int i = 0; i < normalized.length(); ) {
             int cp = normalized.codePointAt(i);
             i += Character.charCount(cp);
-            var script = Character.UnicodeScript.of(cp);
-            if (script == Character.UnicodeScript.HAN || script == Character.UnicodeScript.HIRAGANA
-                    || script == Character.UnicodeScript.KATAKANA || script == Character.UnicodeScript.HANGUL) {
+            if (isCjk(cp)) {
                 flush(word, terms);
                 String character = Character.toString(cp);
                 terms.add(character);
@@ -44,8 +42,19 @@ final class Terms {
         }
     }
 
+    static boolean isCjk(int codePoint) {
+        return switch (Character.UnicodeScript.of(codePoint)) {
+            case HAN, HIRAGANA, KATAKANA, HANGUL -> true;
+            default -> false;
+        };
+    }
+
     static String match(String query) {
-        return split(query).stream().distinct().limit(128).map(term -> "\"" + term + "\"")
+        return matchTerms(split(query));
+    }
+
+    static String matchTerms(List<String> terms) {
+        return terms.stream().distinct().limit(128).map(term -> "\"" + term + "\"")
                 .collect(Collectors.joining(" OR "));
     }
 }

@@ -16,8 +16,8 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
-@EnabledIfSystemProperty(named = "studyhub.candidate-benchmark", matches = "true")
 class CandidatePoolBenchmarkTest {
     private static final String SOURCE_SHA = "f59f0a396877013bb75063f2ed69a6cf510f705b";
     private static final String FIXTURE_SHA = "c7fc13f12e905ef2ad9eeda214503522e81bb632be224a08e7e2de09e49b1ded";
@@ -45,6 +45,7 @@ class CandidatePoolBenchmarkTest {
 
     private record Passage(String id, String text) { }
     private record Probe(String id, String group, String query, Set<String> relevant) { }
+    private record Fixture(List<Passage> passages, List<Probe> probes) { }
     private record Measurement(Set<String> lexical, Set<String> vector, Set<String> finalHits, double ms) {
         Set<String> union() {
             var result = new HashSet<>(lexical);
@@ -54,7 +55,7 @@ class CandidatePoolBenchmarkTest {
     }
     private record Trial(Probe probe, Measurement base, Measurement wide) { }
 
-    @Test void compareCandidateDepths(@TempDir Path temporary) throws Exception {
+    private static Fixture fixture(Path temporary) throws Exception {
         var passages = new ArrayList<Passage>();
         var probes = new ArrayList<Probe>();
         readJudgedCases(passages, probes);
@@ -72,7 +73,15 @@ class CandidatePoolBenchmarkTest {
         System.out.printf(Locale.ROOT, "source=%s fixture=v1 SHA256=%s upperRecall@10=%.4f java=%s os=%s cpu=%s cores=%d%n",
                 SOURCE_SHA, fixtureDigest, upper, System.getProperty("java.runtime.version"),
                 System.getProperty("os.name"), System.getenv("PROCESSOR_IDENTIFIER"), Runtime.getRuntime().availableProcessors());
+        return new Fixture(passages, probes);
+    }
 
+    @Test
+    @EnabledIfSystemProperty(named = "studyhub.candidate-benchmark", matches = "true")
+    void compareCandidateDepths(@TempDir Path temporary) throws Exception {
+        var fixture = fixture(temporary);
+        var passages = fixture.passages();
+        var probes = fixture.probes();
         var scope = new HybridIndex.Scope("benchmark", "candidate-v1");
         var rows = new ArrayList<String>();
         rows.add("passages,probe,group,baseLexical,baseVector,baseUnion,baseFinal,baseMs,wideLexical,wideVector,wideUnion,wideFinal,wideMs,recovered,lost,wideMissing,wideCandidateNotFinal");
@@ -119,6 +128,71 @@ class CandidatePoolBenchmarkTest {
             Files.createDirectories(target.getParent());
             Files.write(target, rows);
         }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "studyhub.lexical-benchmark", matches = "true")
+    void compareLexicalQueryTerms(@TempDir Path temporary) throws Exception {
+        var fixture = fixture(temporary);
+        var scope = new HybridIndex.Scope("benchmark", "lexical-v1");
+        var encoder = new SentenceEncoder() {
+            @Override public String identity() { return "unused-lexical-benchmark"; }
+            @Override public int dimensions() { return 1; }
+            @Override public float[] encode(String text) { return new float[]{1.0f}; }
+        };
+        var rows = new ArrayList<String>();
+        rows.add("probe,group,baseAt10,baseAt60,bigramAt10,bigramAt60,baseMs,bigramMs");
+        try (var index = new HybridIndex(temporary.resolve("lexical.sqlite"), encoder)) {
+            for (var passage : fixture.passages()) index.put(scope, passage.id(), passage.text());
+            for (var probe : fixture.probes()) {
+                index.lexicalMatchIds(scope, Terms.match(probe.query()), WIDE_LIMIT);
+                index.lexicalMatchIds(scope, withoutCoveredUnigrams(probe.query()), WIDE_LIMIT);
+            }
+            for (int i = 0; i < fixture.probes().size(); i++) {
+                var probe = fixture.probes().get(i);
+                var baseline = Terms.match(probe.query());
+                var bigram = withoutCoveredUnigrams(probe.query());
+                if (!probe.group().equals("en")) assertNotEquals(baseline, bigram, probe.id());
+                boolean baselineFirst = i % 2 == 0;
+                var first = measureLexical(index, scope, baselineFirst ? baseline : bigram);
+                var second = measureLexical(index, scope, baselineFirst ? bigram : baseline);
+                var before = baselineFirst ? first : second;
+                var after = baselineFirst ? second : first;
+                if (probe.group().equals("en")) assertEquals(before.hits(), after.hits(), probe.id());
+                rows.add(String.format(Locale.ROOT, "%s,%s,%d,%d,%d,%d,%.4f,%.4f",
+                        probe.id(), probe.group(), lexicalCount(before, probe, LIMIT), lexicalCount(before, probe, WIDE_LIMIT),
+                        lexicalCount(after, probe, LIMIT), lexicalCount(after, probe, WIDE_LIMIT), before.ms(), after.ms()));
+            }
+        }
+        var output = Path.of(System.getProperty("studyhub.lexical-output", "target/lexical-v1.csv")).toAbsolutePath();
+        Files.createDirectories(output.getParent());
+        Files.write(output, rows);
+    }
+
+    private record LexicalMeasurement(List<String> hits, double ms) { }
+
+    private static LexicalMeasurement measureLexical(HybridIndex index, HybridIndex.Scope scope, String match) throws Exception {
+        long start = System.nanoTime();
+        var hits = index.lexicalMatchIds(scope, match, WIDE_LIMIT);
+        return new LexicalMeasurement(hits, elapsedMs(start));
+    }
+
+    private static int lexicalCount(LexicalMeasurement measurement, Probe probe, int limit) {
+        return (int) measurement.hits().stream().limit(limit).filter(probe.relevant()::contains).count();
+    }
+
+    // Keep every non-CJK term and any CJK unigram that has no covering bigram in this query.
+    private static String withoutCoveredUnigrams(String query) {
+        var terms = Terms.split(query);
+        var covered = new HashSet<String>();
+        for (var term : terms) {
+            int[] codePoints = term.codePoints().toArray();
+            if (codePoints.length == 2 && Terms.isCjk(codePoints[0]) && Terms.isCjk(codePoints[1])) {
+                covered.add(Character.toString(codePoints[0]));
+                covered.add(Character.toString(codePoints[1]));
+            }
+        }
+        return Terms.matchTerms(terms.stream().filter(term -> !covered.contains(term)).toList());
     }
 
     private static void readJudgedCases(List<Passage> passages, List<Probe> probes) throws Exception {
