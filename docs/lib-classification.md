@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 41 |
+| Used by ui | 39 |
 | Used by several contexts | 102 |
 | Used by exactly one context | 156 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 121 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 123 |
 
-## Used by ui (41)
+## Used by ui (39)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -36,8 +36,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 19 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
 - `lib/inbox-kinds.js`: 2 ui files; context library; 3 other lib files
-- `lib/jev-messages.js`: 1 ui file; 7 other lib files
-- `lib/jev-providers.js`: 1 ui file; 3 other lib files
 - `lib/job-contract.js`: 4 ui files; contexts audio, generation, jobs; 3 other lib files
 - `lib/job-timing.js`: 1 ui file
 - `lib/learner.js`: 1 ui file; context coach; 5 other lib files
@@ -322,7 +320,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (121)
+## Used by none of these (other lib files, entry points, scripts and tests only) (123)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -383,7 +381,9 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/install-sources.js`: 3 other lib files
 - `lib/jev-decide.js`: 2 other lib files
 - `lib/jev-eval.js`: no import found in ui/ or lib/
+- `lib/jev-messages.js`: 8 other lib files
 - `lib/jev-outline.js`: 2 other lib files
+- `lib/jev-providers.js`: 4 other lib files
 - `lib/jev-review.js`: 3 other lib files
 - `lib/jev-runtime.js`: 7 other lib files
 - `lib/jev-sites.js`: 3 other lib files
