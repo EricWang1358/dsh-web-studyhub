@@ -1,0 +1,1 @@
+- **Interactive Companion slides now display in StudyHub Desktop.** Open existing lessons as usual. The companion's More menu can open the saved HTML in the default browser or show its location in the file manager. Not verified: opening the files from macOS or Linux.
