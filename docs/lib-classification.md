@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 24 |
-| Used by several contexts | 107 |
+| Used by ui | 23 |
+| Used by several contexts | 108 |
 | Used by exactly one context | 160 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 128 |
 
-## Used by ui (24)
+## Used by ui (23)
 
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
@@ -22,7 +22,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 4 other lib files
-- `lib/course-tree.js`: 15 ui files; contexts generation, library, materials, study; 26 other lib files
 - `lib/courses.js`: 16 ui files; contexts authoring, coach, courses, generation, library, study; 17 other lib files
 - `lib/deck-format.js`: 1 ui file; 1 other lib file
 - `lib/draft-fields.js`: 1 ui file; contexts authoring, bank, generation; 4 other lib files
@@ -41,7 +40,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/symbolic-proof.js`: 1 ui file
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (107)
+## Used by several contexts (108)
 
 - `lib/ask-prompt.js`: contexts generation, materials; 1 other lib file
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
@@ -72,6 +71,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-outline-book.js`: contexts generation, library; 12 other lib files
 - `lib/course-outline-index.js`: contexts generation, library; 12 other lib files
 - `lib/course-rules.js`: contexts authoring, generation; 4 other lib files
+- `lib/course-tree.js`: contexts generation, library, materials, study; 26 other lib files
 - `lib/coverage-run.js`: contexts generation, library; 6 other lib files
 - `lib/coverage-state.js`: contexts generation, library; 2 other lib files
 - `lib/custom-plan.js`: contexts courses, generation; 8 other lib files
