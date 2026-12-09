@@ -33,4 +33,6 @@ See [the test cases](../tests/perf-nfr-fast.test.mjs).
 
 ## Other measurements
 
+The [engineering hardening checkpoint](engineering-hardening-evidence.md) links the related experiments, reviews and outstanding acceptance criteria.
+
 The [historical real-library report](performance.md#after) describes the 2.4.0 comparison. Its exact run date is unrecorded. Follow the work on [citation quality](https://github.com/EricWang1358/dsh-web-studyhub/issues/2506), [crash consistency](https://github.com/EricWang1358/dsh-web-studyhub/issues/2509) [10,000-card performance](https://github.com/EricWang1358/dsh-web-studyhub/issues/2511), and [long-PDF performance](https://github.com/EricWang1358/dsh-web-studyhub/issues/2512).
