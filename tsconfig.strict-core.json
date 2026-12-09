@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "checkJs": true,
+    "noEmit": true
+  },
+  "include": ["lib/card-kinds.js"]
+}

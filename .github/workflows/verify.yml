@@ -155,6 +155,8 @@ jobs:
         uses: ./.github/actions/cache-tui-dist
       - run: npm run lint
         if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'dsh' || needs.scope.outputs.route == 'ui-css'
+      - run: npm run typecheck:core
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'dsh' || needs.scope.outputs.route == 'ui-css'
       - run: npm run typecheck
         if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'dsh' || needs.scope.outputs.route == 'ui-css'
       - run: npm --prefix packages/studyhub-tui run lint

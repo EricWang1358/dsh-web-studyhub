@@ -1,7 +1,7 @@
 {
-  // Optional type checking, file by file (#749). No migration: the sources stay JavaScript, and a file is checked only when it starts
-  // with `// @ts-check` (checkJs is off, so every other file is parsed but never reported). `npm run typecheck` runs this; it is not part
-  // of `npm run verify` yet, so a new annotation never blocks the build on its own. Shapes that cross modules live in lib/types.js.
+  // File-by-file type checking (#749). JavaScript files opt into this project with // @ts-check.
+  // npm run typecheck runs this project. The strict pilot in tsconfig.strict-core.json runs separately.
+  // Shapes that cross modules live in lib/types.js.
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
