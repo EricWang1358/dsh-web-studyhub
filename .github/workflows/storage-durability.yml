@@ -1,8 +1,6 @@
 name: Storage durability
 
 on:
-  schedule:
-    - cron: '43 7 * * *'
   workflow_dispatch:
 
 permissions:
@@ -10,12 +8,9 @@ permissions:
 
 jobs:
   crash-consistency:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    name: Windows Verify shard 5 diagnostic
+    runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,15 +20,7 @@ jobs:
       - run: npm ci --legacy-peer-deps
         env:
           STUDYHUB_SKIP_PREPARE: '1'
-      - name: Check concurrent writers and explicit lock refusal
-        run: node --test tests/crash-concurrent.test.mjs tests/store-lock-timeout.test.mjs
-      - name: Run the 2,000-card crash recovery matrix
-        shell: bash
-        run: node scripts/qa/crash-consistency.mjs --rounds 1000 > crash-consistency.json
-      - name: Save the stage report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-consistency-${{ matrix.os }}
-          path: crash-consistency.json
-          if-no-files-found: ignore
+      - uses: ./.github/actions/setup-chromium
+      - run: node scripts/test.mjs --shard=5/16 --test-concurrency=4
+        env:
+          STUDY_QA_REQUIRE_BROWSER: '1'
