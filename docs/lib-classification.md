@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 71 |
-| Used by several contexts | 88 |
-| Used by exactly one context | 148 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 113 |
+| Used by ui | 66 |
+| Used by several contexts | 91 |
+| Used by exactly one context | 149 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 114 |
 
-## Used by ui (71)
+## Used by ui (66)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -37,14 +37,10 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-setup.js`: 1 ui file
 - `lib/course-tree.js`: 14 ui files; contexts generation, library, materials, study; 27 other lib files
 - `lib/courses.js`: 16 ui files; contexts authoring, coach, courses, generation, library, study; 17 other lib files
-- `lib/coverage-run.js`: 5 ui files; contexts generation, library; 5 other lib files
-- `lib/coverage.js`: 3 ui files; context generation; 5 other lib files
 - `lib/crunch-plan.js`: 1 ui file; 11 other lib files
 - `lib/custom-plan.js`: 2 ui files; contexts courses, generation; 7 other lib files
 - `lib/deck-format.js`: 1 ui file; 1 other lib file
-- `lib/deck-parts.js`: 2 ui files; contexts authoring, generation, library; 1 other lib file
 - `lib/document-title.js`: 23 ui files; contexts generation, materials; 8 other lib files
-- `lib/draft-continuation.js`: 2 ui files; contexts generation, jobs, library; 3 other lib files
 - `lib/draft-fields.js`: 1 ui file; contexts authoring, bank, generation; 4 other lib files
 - `lib/exam-point-list.js`: 4 ui files; contexts generation, library, materials, study; 21 other lib files
 - `lib/exam-timing.js`: 3 ui files; context study; 3 other lib files
@@ -78,7 +74,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/review-integrity.js`: 4 ui files; contexts authoring, bank, generation, library; 6 other lib files
 - `lib/sections.js`: 4 ui files; context generation; 12 other lib files
 - `lib/semver.js`: 2 ui files; context generation; 4 other lib files
-- `lib/shortfall.js`: 2 ui files
 - `lib/source-provenance.js`: 7 ui files; contexts generation, library, materials; 5 other lib files
 - `lib/stage-usage.js`: 1 ui file; context generation; 2 other lib files
 - `lib/study-image-markdown.js`: 1 ui file; contexts authoring, notes; 3 other lib files
@@ -88,7 +83,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 14 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (88)
+## Used by several contexts (91)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 38 other lib files
@@ -114,14 +109,17 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-outline-book.js`: contexts generation, library; 12 other lib files
 - `lib/course-outline-index.js`: contexts generation, library; 12 other lib files
 - `lib/course-rules.js`: contexts authoring, generation; 4 other lib files
+- `lib/coverage-run.js`: contexts generation, library; 6 other lib files
 - `lib/coverage-state.js`: contexts generation, library; 2 other lib files
 - `lib/custom-skeleton.js`: contexts courses, generation; 4 other lib files
 - `lib/daily-recap-settings.js`: contexts notes, system; 2 other lib files
 - `lib/deck-organization.js`: contexts authoring, bank, generation, recording; 3 other lib files
+- `lib/deck-parts.js`: contexts authoring, generation, library; 2 other lib files
 - `lib/deck-title.js`: contexts bank, library; 3 other lib files
 - `lib/document-outline.js`: contexts generation, library, materials; 3 other lib files
 - `lib/documents.js`: contexts library, materials; 1 other lib file
 - `lib/domain.js`: contexts authoring, bank, coach, generation, recording, study, system; 28 other lib files
+- `lib/draft-continuation.js`: contexts generation, jobs, library; 4 other lib files
 - `lib/estimate-calibration.js`: contexts generation, library; 1 other lib file
 - `lib/exam-alignment.js`: contexts courses, library
 - `lib/exam-prep-settings.js`: contexts generation, system; 3 other lib files
@@ -179,7 +177,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (148)
+## Used by exactly one context (149)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -240,6 +238,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/coverage-plan.js`: context generation; 2 other lib files
 - `lib/coverage-round.js`: context generation; 3 other lib files
 - `lib/coverage-strength.js`: context generation; 6 other lib files
+- `lib/coverage.js`: context generation; 6 other lib files
 - `lib/custom-apply.js`: context library
 - `lib/custom-fill.js`: context library
 - `lib/custom-preview.js`: context library
@@ -330,7 +329,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (113)
+## Used by none of these (other lib files, entry points, scripts and tests only) (114)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -424,6 +423,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/session-notice.js`: 1 other lib file
 - `lib/session-reply.js`: 1 other lib file
 - `lib/short-text-list.js`: 2 other lib files
+- `lib/shortfall.js`: 1 other lib file
 - `lib/siliconflow.js`: 3 other lib files
 - `lib/store.js`: 4 other lib files
 - `lib/study-contracts.js`: 2 other lib files

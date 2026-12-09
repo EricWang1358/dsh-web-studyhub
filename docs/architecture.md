@@ -128,6 +128,8 @@ The Generation UI uses [lib/contracts/generation-contract.js](../lib/contracts/g
 
 The same request contract exposes formula notation, course rules, optional reference examples and generation effort fields used by Generate, Case Create and their settings. Their existing modules retain validation and defaults. The browser uses the effort field names while the host resolves the model route for each stage.
 
+The generation form, draft, materials view and task console use [lib/contracts/coverage-resume.js](../lib/contracts/coverage-resume.js) to read the existing coverage digest, saved rounds, deck parts and continuation options. The snapshot and `coverage.get` keep their existing shapes. The host and Node callers keep the original exports, including the documented [shortfall projection](../lib/shortfall.js).
+
 The checked form request builder in `ui/generate-form.js` prepares the payload for `generate`. The form prices its own estimate through `usage.estimate`. Exam Coach sends its calibrated request to `generate.preview`, which resolves plan and stage rules without enqueuing a job or calling a model. The host retains its existing continuation and case-paper inputs.
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
