@@ -198,7 +198,7 @@ async function readBody(req) {
  * `port: 0` picks a free port.
  */
 export async function createPreviewServer({ libraryRoot, port = 4178, model = null, home, fakeLatencyMs = 900, efforts = [], retrieval = null, coverage = null, runtimePilot = null,
-  distDir = resolve(repoRoot, "dist") } = {}) {
+  distDir = resolve(repoRoot, "dist"), measureSnapshot = false } = {}) {
   if (!isValidPort(port)) {
     throw new RangeError(`Invalid port "${port}": expected an integer between 0 and 65535`);
   }
@@ -225,10 +225,15 @@ export async function createPreviewServer({ libraryRoot, port = 4178, model = nu
       console.warn(`[study-preview] ${join(workspaceRoot, ".dsh-study-binding.json")} (saved by DSH) chooses the library; pass another --library to preview this folder itself.`);
     const token = randomBytes(24).toString("hex");
     host = previewHost(hostModule, workspaceRoot, previewModel(model, fakeLatencyMs), efforts, retrieval, coverage, runtimePilot);
-    const json = (res, status, value) => {
+    const json = (res, status, value, snapshotMs) => {
       if (res.headersSent || res.writableEnded || res.destroyed) return;
-      res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-        .end(JSON.stringify(value));
+      const serializationStarted = snapshotMs === undefined ? 0 : performance.now();
+      const body = JSON.stringify(value);
+      if (snapshotMs !== undefined) {
+        const serializeMs = performance.now() - serializationStarted;
+        res.setHeader("Server-Timing", `snapshot;dur=${snapshotMs.toFixed(2)}, serialize;dur=${serializeMs.toFixed(2)}`);
+      }
+      res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(body);
     };
     server = createServer(async (req, res) => {
       try {
@@ -243,8 +248,10 @@ export async function createPreviewServer({ libraryRoot, port = 4178, model = nu
           }
           const { action, args = {} } = await readBody(req);
           if (typeof action !== "string" || !action.trim()) throw new Error("An action is required");
+          const started = measureSnapshot && action === "snapshot" ? performance.now() : null;
           const result = await host.call(action, args);
-          if (result.ok) json(res, 200, { ok: true, value: result.value });
+          const snapshotMs = started === null ? undefined : performance.now() - started;
+          if (result.ok) json(res, 200, { ok: true, value: result.value }, snapshotMs);
           else json(res, 400, { ok: false, error: formatRuntimeError(result.error, { fallback: "Study request failed", includeCode: false }), code: result.error?.code });
           return;
         }

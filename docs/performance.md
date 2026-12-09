@@ -204,6 +204,31 @@ The sources page (each day group and the pinned group), the wrong book (each gro
 
 Not measured: a real library, a real DSH window, memory, and `scripts/qa/page-switch-perf.mjs` (the fixture above is the probe of these three lists). `tests/chunked-lists-browser.test.mjs` walks the same fixture and pins the behaviour; `tests/scroll-window-chunks.test.mjs` and `tests/anchor-reveal.test.mjs` pin the helpers.
 
+## 10,000-card scale baseline (#2511)
+
+Measured on 2026-12-09 with the panel source at `b7c60e580`, Windows 11 (Ryzen 9 7945HX), Node 22.22.3, headless Chromium 151.0.7922.34, 1440 × 900, Chinese dark theme. Seed 7 generates 600 sources, 40 runs and 2,500 attempts in both fixtures. The catalogue uses 20 decks of 500 cards; the stress case uses one 10,000-card deck. Both catalogue runs produced the same fixture counts.
+
+    npm run build
+    node scripts/qa/perf-browser.mjs --catalogue-only --cards 10000 --decks 20 --out output/perf/browser/2511-catalogue --json output/perf/browser/2511-catalogue/result.json
+    node scripts/qa/perf-browser.mjs --catalogue-only --cards 10000 --decks 20 --out output/perf/browser/2511-catalogue-repeat --json output/perf/browser/2511-catalogue-repeat/result.json
+    node scripts/qa/perf-baseline.mjs --library output/perf/browser/2511-catalogue-repeat/library --work output/perf/2511-host --polls 3 --actions 3 --json output/perf/2511-host.json
+
+For the single-deck baseline, repeat `node scripts/qa/perf-browser.mjs --manage-only --out output/perf/browser/2511-before-1 --json output/perf/browser/2511-before-1/result.json` using output suffixes `1`, `2` and `3`. All output paths are generated benchmark data.
+
+| Fixture/run | Cold sidebar ready | Manage first question | Drawn cards | DOM nodes | Heap after GC | Long tasks, total | Scroll callbacks/s | Worst frame gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 decks, 1 | 3,021 ms | 767 ms | 500 | 5,347 | 34.5 MiB | 2, 302 ms | 240 | 4 ms |
+| 20 decks, 2 | 2,818 ms | 640 ms | 500 | 5,347 | 36.7 MiB | 2, 284 ms | 240 | 4 ms |
+| 1 deck, 1 | 4,319 ms | 7,003 ms | 10,000 | 100,337 | 192.5 MiB | 7, 5,659 ms | 26 | 88 ms |
+| 1 deck, 2 | 3,565 ms | 5,734 ms | 10,000 | 100,337 | 194.4 MiB | 6, 4,550 ms | 24 | 112 ms |
+| 1 deck, 3 | 3,628 ms | 5,797 ms | 10,000 | 100,337 | 194.4 MiB | 6, 4,589 ms | 25 | 92 ms |
+
+Manage time starts at navigation to the library and ends at its first visible question after opening the deck's menu. DOM and heap come from the same page after settling. The 600 px scroll takes about 600 ms. Callback rates are headless `requestAnimationFrame` observations. Catalogue course switches expose the new deck and hide the old one in 484–837 ms. The course-name search took 72–84 ms; Escape cleared it and restored the scoped rows. All runs recorded zero page and console errors.
+
+For the 20-deck fixture, Server-Timing measured 1,173–1,221 ms in the first snapshot action, 6.6–7.6 ms serializing and 17.7–31.4 ms for the remainder of the HTTP round trip including client decoding and scheduling. The 1.58 MB snapshot took 3.6–4.2 ms to parse in the independent browser probe, followed by 171–194 ms through sidebar readiness, which includes delivery to the app, its own parse and applying/rendering the snapshot. The separate host Probe recorded 1,411.9 ms cold, 691 JSON parses, 19,635 JSON stringifies, 63 structured clones, 5 store loads, one manifest read and 686 shard reads.
+
+The 10,000-card single-deck median attributed 3,949 ms to script and 4,589 ms to long tasks opening Manage. The cold snapshot still has separate host cost, so optimize Manage first by drawing one existing 120-row chunk at entry and appending as the learner scrolls or tabs. Measure the same 10,000-card fixture after the change. The deterministic budget is 120 initial rows; the measured comparison reports DOM, heap and scroll without pinning wall-clock limits to one device.
+
 ## Switches and contracts
 
 - `STUDY_STORE_PRIVATE=1` turns the shared parsed shards off: every transaction parses private copies, as in 2.4.0. `STUDY_STORE_FREEZE=1` still deep-freezes the whole cached state for tests.

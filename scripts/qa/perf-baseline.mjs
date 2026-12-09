@@ -124,6 +124,7 @@ export async function runBaseline(options = {}) {
     // cold start: the first snapshot builds the runtime and loads the library
     const first = await host.call("snapshot");
     result.coldSnapshotMs = round(first.hostMs);
+    result.coldSnapshotCounts = first.counts;
     result.coldPeakRssMb = round(first.peakRssMb);
     const snap = first.value;
     result.library = { ...result.library, ...(await host.shape(root)) };

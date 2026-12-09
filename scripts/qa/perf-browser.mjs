@@ -1,13 +1,15 @@
 /* node scripts/qa/perf-browser.mjs [--library <dir> | --seed 600] [--lang zh|en] [--theme dark|light] [--width 1440|420]
-                                    [--out output/perf/browser] [--idle-seconds 15] [--json <file>]
+                                    [--cards 10000 --decks 20] [--manage-only | --catalogue-only] [--out output/perf/browser] [--idle-seconds 15] [--json <file>]
    Browser-side cost of the study panel against a large library. The panel (dist/app.js, so run `npm run build`
    first) is served by the real preview host (fake model, no network, secrets removed) and driven in Chromium.
    Measured, per page of the sidebar: DOM nodes, JS heap (after a forced collection), long tasks (> 50 ms) and the
    script/layout/style time spent while the page opens; plus the first render (time until the sidebar is enabled),
    the snapshot payload (bytes and JSON.parse time in the page) and the main-thread cost of polling for a while.
    --library copies a real library to --work first (read-only on the original); --seed N writes a synthetic one
-   (scripts/qa/perf-seed.mjs, default 600 sources). Screenshots of every page land in --out. */
+   (scripts/qa/perf-seed.mjs, default 600 sources). Screenshots land in --out.
+   --manage-only measures Manage with the synthetic one-deck, 10,000-question seed. */
 /* global window, document, performance, PerformanceObserver */
+import assert from "node:assert/strict";
 import { cpSync, mkdirSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -15,8 +17,8 @@ import { fileURLToPath } from "node:url";
 import { createPreviewServer, previewCall } from "../preview-server.mjs";
 import { createFakeModel } from "../fake-model.mjs";
 import { launchChromium } from "./browser.mjs";
-import { pick } from "./pick.mjs";
-import { openQaPage, revealNavRow } from "./nav-reveal.mjs";
+import { openPopup, pick } from "./pick.mjs";
+import { openManagePage, openQaPage, revealNavRow } from "./nav-reveal.mjs";
 import { scrubProcessEnv } from "./env.mjs";
 import { seedLibrary } from "./perf-seed.mjs";
 
@@ -45,19 +47,93 @@ async function settledHeapMb(cdp) {
   return (await metrics(cdp)).JSHeapUsedSize / 1048576;
 }
 
+async function measureCatalogue(page) {
+  const trigger = page.locator('[data-tour="home-course"] [role="combobox"]');
+  const search = page.locator('.map-toolbar input[type="search"]');
+  const row = id => page.locator('[data-deck-id="' + id + '"]');
+  const courseSwitches = [];
+  for (const [course, id, hidden] of [
+    ['Course 02', 'deck-1', 'deck-2'],
+    ['Course 03', 'deck-2', 'deck-1'],
+    ['Course 02', 'deck-1', 'deck-2'],
+  ]) {
+    await trigger.click();
+    const popup = openPopup(page);
+    const option = popup.getByRole('option', { name: new RegExp('^' + course + '(?:\\s|$)') }).first();
+    await option.waitFor();
+    const started = performance.now();
+    await option.click();
+    await Promise.all([row(id).waitFor(), row(hidden).waitFor({ state: 'hidden' })]);
+    const readyMs = round(performance.now() - started);
+    await popup.waitFor({ state: 'hidden' });
+    const focus = await trigger.evaluate(node => document.activeElement === node ? 'trigger' : document.activeElement?.tagName);
+    courseSwitches.push({ course, readyMs, visibleDecks: await page.locator('[data-deck-id]').count(), focus });
+  }
+  const started = performance.now();
+  await search.fill('Course 03');
+  await row('deck-2').waitFor();
+  await row('deck-1').waitFor({ state: 'hidden' });
+  const searchMs = round(performance.now() - started);
+  await search.press('Escape');
+  await row('deck-1').waitFor();
+  assert.equal(await search.inputValue(), '');
+  return { courseSwitches, searchMs };
+}
+
+async function scrollSample(page) {
+  return page.locator('.manage-cards').evaluate(async node => {
+    let scroller = node.parentElement;
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /auto|scroll/.test(window.getComputedStyle(scroller).overflowY))) {
+      scroller = scroller.parentElement;
+    }
+    scroller ||= document.scrollingElement;
+    const original = scroller.scrollTop;
+    const nextFrame = () => new Promise(resolve => window.requestAnimationFrame(resolve));
+    const begin = await nextFrame();
+    let last = begin;
+    let frames = 0;
+    let worstFrameMs = 0;
+    while (last - begin < 600) {
+      const now = await nextFrame();
+      frames++;
+      worstFrameMs = Math.max(worstFrameMs, now - last);
+      last = now;
+      scroller.scrollTop = original + Math.min(600, now - begin);
+    }
+    const scrollPx = Math.abs(scroller.scrollTop - original);
+    scroller.scrollTop = original;
+    return { frames, fps: Math.round(frames * 1000 / (last - begin)), worstFrameMs: Math.round(worstFrameMs), scrollPx };
+  });
+}
+
 export async function runBrowserBaseline(options = {}) {
   scrubProcessEnv();
+  const manageOnly = options["manage-only"] === true;
+  const catalogueOnly = options["catalogue-only"] === true;
   const lang = options.lang ?? "zh", theme = options.theme ?? "dark", width = Number(options.width ?? 1440);
   const out = resolve(options.out ?? join(repoRoot, "output/perf/browser", `${lang}-${theme}-${width}`));
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const root = resolve(options.work ?? join(out, "library"));
-  const seeded = options.library ? null : await (async () => { mkdirSync(root, { recursive: true }); return seedLibrary(root, { sources: Number(options.seed ?? 600) }); })();
+  const seeded = options.library ? null : await (async () => {
+    mkdirSync(root, { recursive: true });
+    const seedOptions = { sources: Number(options.seed ?? 600) };
+    if (manageOnly) Object.assign(seedOptions, { decks: 1, cards: 10000 });
+    if (catalogueOnly) Object.assign(seedOptions, { decks: 20, cards: 10000 });
+    if (options.decks !== undefined) seedOptions.decks = Number(options.decks);
+    if (options.cards !== undefined) seedOptions.cards = Number(options.cards);
+    return seedLibrary(root, seedOptions);
+  })();
   if (options.library) { rmSync(root, { recursive: true, force: true }); cpSync(resolve(options.library), root, { recursive: true }); }
-  const server = await createPreviewServer({ libraryRoot: root, home: join(out, "home"), port: 0, model: createFakeModel({ latencyMs: 0 }) });
-  const browser = await launchChromium({ args: [`--lang=${lang === "en" ? "en-US" : "zh-CN"}`, "--enable-precise-memory-info", "--js-flags=--expose-gc"] });
-  const result = { lang, theme, width, library: seeded || { copiedFrom: "real library" }, consoleErrors: [], pageErrors: [] };
+  const server = await createPreviewServer({
+    libraryRoot: root, home: join(out, "home"), port: 0, model: createFakeModel({ latencyMs: 0 }), measureSnapshot: true,
+  });
+  let browser;
+  const launch = () => launchChromium({ args: [`--lang=${lang === "en" ? "en-US" : "zh-CN"}`, "--enable-precise-memory-info", "--js-flags=--expose-gc"] });
+  const result = { lang, theme, width, node: process.version, platform: process.platform, library: seeded || { copiedFrom: "real library" }, consoleErrors: [], pageErrors: [] };
   try {
+    browser = await launch();
+    result.chromium = browser.version();
     const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, locale: lang === "en" ? "en-US" : "zh-CN", colorScheme: theme });
     await context.addInitScript(([language, scheme]) => {
       try { localStorage.setItem("study-ui-language", language); localStorage.setItem("study-theme", scheme); } catch { /* storage blocked */ }
@@ -67,13 +143,26 @@ export async function runBrowserBaseline(options = {}) {
       } catch { /* longtask unsupported */ }
       const original = window.fetch;
       window.fetch = async (...args) => {
+        const requestedAt = performance.now();
         const response = await original(...args);
         try {
           if (String(args[0]).endsWith("/api/call") && JSON.parse(args[1]?.body || "{}").action === "snapshot") {
             const text = await response.clone().text();
-            const started = performance.now();
+            const receivedAt = performance.now();
             const parsed = JSON.parse(text);
-            window.__perf.snapshots.push({ bytes: text.length, parseMs: performance.now() - started, unchanged: !!parsed.value?.unchanged });
+            const parsedAt = performance.now();
+            const timing = Object.fromEntries((response.headers.get('Server-Timing') || '').split(',').filter(Boolean).map(entry => {
+              const [name, duration] = entry.trim().split(';dur=');
+              return [name, Number(duration)];
+            }));
+            const roundTripMs = receivedAt - requestedAt;
+            window.__perf.snapshots.push({
+              bytes: new window.TextEncoder().encode(text).length,
+              parseMs: parsedAt - receivedAt, parsedAt, roundTripMs,
+              snapshotHostMs: timing.snapshot ?? null, serializeMs: timing.serialize ?? null,
+              httpRemainderMs: timing.snapshot === undefined ? null : Math.max(0, roundTripMs - timing.snapshot - timing.serialize),
+              unchanged: !!parsed.value?.unchanged,
+            });
           }
         } catch { /* measurement only */ }
         return response;
@@ -90,23 +179,39 @@ export async function runBrowserBaseline(options = {}) {
     await page.goto(server.url, { waitUntil: "commit" });
     await page.waitForFunction(() => {
       const row = document.querySelector('[data-tour="nav-library"]');
-      return row ? !row.disabled : document.querySelector('.nav-menu-toggle') && window.__perf.snapshots.some(item => !item.unchanged);
+      const visible = row ? !row.disabled : document.querySelector('.nav-menu-toggle') && window.__perf.snapshots.some(item => !item.unchanged);
+      if (visible) window.__perf.firstInteractiveAt = performance.now();
+      return visible;
     }, null, { timeout: 120000 });
     result.firstRenderMs = Date.now() - navigationStarted;
     await sleep(1500);
-    result.firstSnapshot = await page.evaluate(() => window.__perf.snapshots.find((item) => !item.unchanged) || null);
+    result.firstSnapshot = await page.evaluate(() => {
+      const snapshot = window.__perf.snapshots.find(item => !item.unchanged);
+      if (!snapshot) return null;
+      const { parsedAt, ...sample } = snapshot;
+      return { ...sample, afterParseToFirstInteractiveMs: Math.max(0, window.__perf.firstInteractiveAt - parsedAt) };
+    });
+    if (catalogueOnly) {
+      const snapshot = result.firstSnapshot;
+      assert.ok(snapshot?.bytes > 0, "The catalogue probe received a full snapshot");
+      for (const field of ['snapshotHostMs', 'serializeMs', 'httpRemainderMs', 'parseMs', 'afterParseToFirstInteractiveMs']) {
+        assert.ok(Number.isFinite(snapshot[field]) && snapshot[field] >= 0, `Missing snapshot measurement: ${field}`);
+      }
+    }
     result.afterFirstRender = { heapMb: round(await settledHeapMb(cdp)), domNodes: await page.evaluate(() => document.getElementsByTagName("*").length) };
 
     // Keep measuring the legacy workflow page on builds that offer it in the sidebar.
     await revealNavRow(page, "library");
     const hasWorkflowRow = await page.locator('[data-tour="nav-workflows"]').count() > 0;
     result.pages = [];
-    for (const id of PAGES) {
+    for (const id of manageOnly ? ["manage"] : catalogueOnly ? ["library", "manage"] : PAGES) {
       if (id === "workflows" && !hasWorkflowRow) continue;
       const before = await metrics(cdp), longBefore = await page.evaluate(() => window.__perf.longTasks.length);
       const started = Date.now();
-      await openQaPage(page, id);
-      await page.waitForLoadState("networkidle").catch(() => {});
+      if (id === 'manage') await openManagePage(page);
+      else await openQaPage(page, id);
+      if (id === "manage" && (manageOnly || catalogueOnly)) await page.locator(".manage-card").first().waitFor();
+      else await page.waitForLoadState("networkidle").catch(() => {});
       const openMs = Date.now() - started;
       await sleep(900);
       // Pages open on the current course; the worst case is every course at once.
@@ -118,11 +223,18 @@ export async function runBrowserBaseline(options = {}) {
       }
       const after = await metrics(cdp);
       const longTasks = await page.evaluate((from) => window.__perf.longTasks.slice(from), longBefore);
-      result.pages.push({ page: id, openMs, domNodes: await page.evaluate(() => document.getElementsByTagName("*").length),
+      result.pages.push({ page: id, openMs, drawnCards: id === "manage" ? await page.locator(".manage-cards .manage-card").count() : undefined, domNodes: await page.evaluate(() => document.getElementsByTagName("*").length),
         heapMb: round(await settledHeapMb(cdp)), longTasks: longTasks.length, longTaskMs: round(longTasks.reduce((sum, task) => sum + task.ms, 0), 0),
         scriptMs: round((after.ScriptDuration - before.ScriptDuration) * 1000, 0), layoutMs: round((after.LayoutDuration - before.LayoutDuration) * 1000, 0),
         styleMs: round((after.RecalcStyleDuration - before.RecalcStyleDuration) * 1000, 0) });
       await page.screenshot({ path: join(out, `${id}.png`) });
+      if (catalogueOnly && id === "library") result.catalogue = await measureCatalogue(page);
+    }
+
+    if (catalogueOnly || manageOnly) {
+      result.manageScroll = await scrollSample(page);
+      assert.ok(result.manageScroll.scrollPx >= 500, "Manage scroll sample moved the list");
+      return result;
     }
 
     // Polling: the panel asks for a snapshot every 2.5 s. Idle (unchanged) first, then while a review action runs every 4 s.
@@ -157,7 +269,7 @@ export async function runBrowserBaseline(options = {}) {
     await page.screenshot({ path: join(out, "after-polling.png") });
     result.finalHeapMb = round(await settledHeapMb(cdp));
   } finally {
-    await browser.close().catch(() => {});
+    await browser?.close().catch(() => {});
     await server.close();
   }
   return result;
@@ -175,6 +287,16 @@ export function printBrowserTables(result) {
     `after it ${result.afterFirstRender.domNodes} DOM nodes, ${result.afterFirstRender.heapMb} MB JS heap\n`);
   lines.push(table("Pages", result.pages, [["page", (x) => x.page], ["open ms", (x) => x.openMs], ["DOM nodes", (x) => x.domNodes], ["JS heap MB", (x) => x.heapMb],
     ["long tasks", (x) => x.longTasks], ["long task ms", (x) => x.longTaskMs], ["script ms", (x) => x.scriptMs], ["layout ms", (x) => x.layoutMs], ["style ms", (x) => x.styleMs]]));
+  if (result.catalogue) {
+    lines.push(table("Catalogue", result.catalogue.courseSwitches, [["course", step => step.course], ["ready ms", step => step.readyMs], ["visible decks", step => step.visibleDecks]]));
+    lines.push("Catalogue search: " + result.catalogue.searchMs + " ms");
+  }
+  if (result.manageScroll) {
+    const draw = result.pages.find(page => page.page === 'manage')?.drawnCards;
+    lines.push("Manage draws " + draw + " cards. Headless scroll: " + result.manageScroll.fps + " callbacks/s, worst frame " + result.manageScroll.worstFrameMs + " ms");
+    lines.push("Console errors " + result.consoleErrors.length + ", page errors " + result.pageErrors.length);
+    return lines.join("\n");
+  }
   const i = result.idlePolling, c = result.changingPolling;
   lines.push(`Idle polling: ${i.polls} polls in ${i.seconds} s, ${i.taskMsPerPoll} ms main-thread per poll`);
   lines.push(`Polling while a review action runs every 4 s: ${c.fullSnapshots} full snapshots in ${c.seconds} s (${c.payloadMb} MB, page JSON.parse ${c.parseMs} ms), ${c.taskMsPerFullSnapshot} ms main-thread per full snapshot, ${c.longTasks} long tasks`);
