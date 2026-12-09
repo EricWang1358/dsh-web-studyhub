@@ -66,3 +66,16 @@ export async function openQaPage(page, id) {
   await destination.waitFor();
   return destination.getAttribute('data-usage-area');
 }
+
+/** Open the first deck's Manage page the way a learner does: the home row's more menu, then 管理题组. */
+export async function openManagePage(page) {
+  await openQaPage(page, 'library');
+  const row = page.locator('[data-deck-id]').first();
+  await row.waitFor();
+  await row.locator('.sh-menu-anchor button[aria-haspopup="menu"]').click();
+  const item = page.getByRole('menuitem', { name: /管理题组|Manage deck/i }).first();
+  await item.click();
+  const destination = page.locator('.study-app[data-usage-area="manage"]');
+  await destination.waitFor();
+  return destination.getAttribute('data-usage-area');
+}

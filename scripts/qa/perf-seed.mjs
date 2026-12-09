@@ -30,8 +30,13 @@ const paragraphs = (rand, chars) => {
 
 /** Build the library on disk. Returns what was written, for assertions. */
 export async function seedLibrary(root, options = {}) {
-  const { sources = 600, decks = 30, cardsPerDeck = 40, runs = 40, attempts = 2500, courses = 15, seed = 7,
+  const { sources = 600, decks = 30, cards, runs = 40, attempts = 2500, courses = 15, seed = 7,
     typicalSourceChars = 2400, largeSources = 12, largeSourceChars = 60000 } = options;
+  if (cards !== undefined && (!Number.isSafeInteger(cards) || !Number.isSafeInteger(decks) || decks < 1 || cards < decks)) {
+    throw new RangeError("The card total and deck count must be integers with at least one card per deck.");
+  }
+  const cardsPerDeck = cards === undefined ? (options.cardsPerDeck ?? 40) : Math.floor(cards / decks);
+  const extraCards = cards === undefined ? 0 : cards % decks;
   const rand = random(seed);
   const store = new Store(root);
   const courseNames = Array.from({ length: courses }, (_, index) => `Course ${String(index + 1).padStart(2, "0")} / Chapter ${(index % 5) + 1}`);
@@ -45,7 +50,7 @@ export async function seedLibrary(root, options = {}) {
   }
   const kinds = ["flashcard", "quiz", "multi", "cloze", "open"];
   for (let deckIndex = 0; deckIndex < decks; deckIndex++) {
-    const cards = Array.from({ length: cardsPerDeck }, (_, cardIndex) => {
+    const cards = Array.from({ length: cardsPerDeck + Number(deckIndex < extraCards) }, (_, cardIndex) => {
       const kind = kinds[(deckIndex + cardIndex) % kinds.length];
       const source = state.sources[(deckIndex * 7 + cardIndex) % sources];
       const card = { id: `d${deckIndex}-c${cardIndex}`, kind, topic: `Topic ${(cardIndex % 6) + 1}`, objective: sentence(rand, 8),
@@ -60,7 +65,7 @@ export async function seedLibrary(root, options = {}) {
       return card;
     });
     // Half the decks went through the independent review at publication, as a generated deck does: it left a fingerprint per card.
-    const editorial = deckIndex % 2 ? { reviewedCards: Object.fromEntries(cards.map((card) => [card.id, reviewedCardFingerprint(card)])), requested: cardsPerDeck } : undefined;
+    const editorial = deckIndex % 2 ? { reviewedCards: Object.fromEntries(cards.map((card) => [card.id, reviewedCardFingerprint(card)])), requested: cards.length } : undefined;
     state.decks.push({ id: `deck-${deckIndex}`, title: `Deck ${deckIndex + 1}`, folder: courseNames[deckIndex % courses], course: courseNames[deckIndex % courses],
       createdAt: stamp(deckIndex * 3), cards, ...(editorial ? { editorial } : {}) });
   }
@@ -73,13 +78,13 @@ export async function seedLibrary(root, options = {}) {
       startedAt: stamp(runIndex), entries, ...(runIndex % 4 === 3 ? { closedAt: stamp(runIndex + 1) } : {}) });
   }
   for (let index = 0; index < attempts; index++) {
-    const deck = state.decks[index % decks], card = deck.cards[index % cardsPerDeck];
+    const deck = state.decks[index % decks], card = deck.cards[index % deck.cards.length];
     state.attempts.push({ id: `att-${index}`, runId: `run-${String(index % runs).padStart(3, "0")}`, quiz_id: card.id, deckId: deck.id, topic: card.topic,
       timestamp: stamp(index / 4), grade: index % 5 === 0 ? 1 : 4, elapsed_ms: 2000 + (index % 9000),
       before: { repetitions: 0, interval_days: 0, ease_factor: 2.5, due_at: null }, after: { repetitions: 1, interval_days: 1, ease_factor: 2.5, due_at: stamp(index / 4 + 24) } });
   }
   await store.update((library) => { Object.assign(library, state); });
-  return { sources, decks, cards: decks * cardsPerDeck, runs, attempts, courses, root };
+  return { sources, decks, cards: state.decks.reduce((sum, deck) => sum + deck.cards.length, 0), runs, attempts, courses, seed, root };
 }
 
 if (process.argv[1] && process.argv[1].endsWith("perf-seed.mjs")) {
