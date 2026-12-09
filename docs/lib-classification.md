@@ -9,14 +9,13 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 17 |
-| Used by several contexts | 110 |
+| Used by ui | 16 |
+| Used by several contexts | 111 |
 | Used by exactly one context | 160 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 130 |
 
-## Used by ui (17)
+## Used by ui (16)
 
-- `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
 - `lib/application-messages.js`: 3 ui files; 9 other lib files
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
@@ -34,8 +33,9 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/study-image-markdown.js`: 1 ui file; contexts authoring, notes; 3 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (110)
+## Used by several contexts (111)
 
+- `lib/answer-card.js`: contexts bank, generation; 6 other lib files
 - `lib/ask-prompt.js`: contexts generation, materials; 1 other lib file
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 38 other lib files
