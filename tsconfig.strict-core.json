@@ -3,7 +3,8 @@
   "compilerOptions": {
     "strict": true,
     "checkJs": true,
+    "types": ["node"],
     "noEmit": true
   },
-  "include": ["lib/card-kinds.js", "lib/notation.js", "lib/draft-fields.js", "lib/cloze-text.js", "lib/quote-match.js", "lib/sm2.js", "lib/translation-source.js", "lib/contexts/generation/content-language.js", "lib/answer-card.js", "lib/fix-phrases.js", "lib/course-tree.js", "lib/contexts/study/focus-text.js"]
+  "include": ["lib/domain.js", "lib/card-kinds.js", "lib/notation.js", "lib/draft-fields.js", "lib/cloze-text.js", "lib/quote-match.js", "lib/sm2.js", "lib/translation-source.js", "lib/contexts/generation/content-language.js", "lib/answer-card.js", "lib/fix-phrases.js", "lib/course-tree.js", "lib/contexts/study/focus-text.js"]
 }
