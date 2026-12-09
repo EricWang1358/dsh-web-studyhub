@@ -12,9 +12,9 @@ import { StudyService } from '../lib/service.js';
 import { LATEST_VERSION, normalizeState } from '../lib/store.js';
 import { writesFor } from '../lib/runtime/domain-contracts.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
-import { groupSourcesByDocument as browseDocuments } from '../lib/contexts/materials/document-groups.js';
-import { sourceMatchesCourse as browseCourse } from '../lib/contexts/materials/source-course-view.js';
-import { readMaterialFolders as browseFolders, pinnedKeys as browsePins } from '../lib/contexts/materials/material-organization.js';
+import { groupSourcesByDocument as browseDocuments } from '../lib/contracts/materials/document-groups.js';
+import { sourceMatchesCourse as browseCourse } from '../lib/contracts/materials/source-course.js';
+import { readMaterialFolders as browseFolders, pinnedKeys as browsePins } from '../lib/contracts/materials/organization.js';
 import { sourceMatchesCourse } from '../lib/source-courses.js';
 import { pinnedKeys } from '../lib/material-pins.js';
 import {

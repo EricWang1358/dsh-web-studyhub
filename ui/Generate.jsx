@@ -16,7 +16,7 @@ import GenerationPath from './GenerationPath.jsx';
 import TooBigChoice, { FocusHelp } from './TooBigChoice.jsx';
 import { useGenerationPath } from './use-generation-path.js';
 import { MODES, availableModes, effectiveMode, pathSummary, showsChoice } from './too-big-choice.js';
-import { courseForSources } from '../lib/contexts/materials/source-course-view.js';
+import { courseForSources } from '../lib/contracts/materials/source-course.js';
 import { generationRulesOf } from '../lib/courses.js';
 import { Button, Disclosure, EmptyState, Hint, Icon, InlineMessage, PageHeader, SegmentedControl, Tooltip, addSourceAction } from './components/index.js';
 import ModelSetupGate from './ModelSetupGate.jsx';

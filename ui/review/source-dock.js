@@ -1,4 +1,4 @@
-import { sourceItemKey } from '../../lib/contexts/materials/document-groups.js';
+import { sourceItemKey } from '../../lib/contracts/materials/document-groups.js';
 import { readText, removeKey, writeText } from '../storage.js';
 
 /* 对照栏 (#1012): a material opened from a question sits beside it on a wide practice page, instead of a full-size dialog over it. The rules, away from the

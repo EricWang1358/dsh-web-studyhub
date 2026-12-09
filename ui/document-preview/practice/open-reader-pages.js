@@ -1,4 +1,4 @@
-import { groupSourcesByDocument } from '../../../lib/contexts/materials/document-groups.js';
+import { groupSourcesByDocument } from '../../../lib/contracts/materials/document-groups.js';
 import { isJsonCardSource } from '../../../lib/source-provenance.js';
 import { isLibraryListSource } from '../../../lib/exam-point-list.js';
 import { uiFormat } from '../../i18n.js';

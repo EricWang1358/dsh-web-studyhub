@@ -1,6 +1,6 @@
 import { ui, uiFormat } from './i18n.js';
-import { groupSourcesByDocument } from '../lib/contexts/materials/document-groups.js';
-import { sourceMatchesCourse } from '../lib/contexts/materials/source-course-view.js';
+import { groupSourcesByDocument } from '../lib/contracts/materials/document-groups.js';
+import { sourceMatchesCourse } from '../lib/contracts/materials/source-course.js';
 import { LARGE_DOCUMENT_LIMITS, bigDocuments } from '../lib/large-documents.js';
 
 /* 创建题组, the form as it opens (the way ui/exam-prep/form.js opens 备考补习): the documents of the current course that have no question yet are ticked, so the

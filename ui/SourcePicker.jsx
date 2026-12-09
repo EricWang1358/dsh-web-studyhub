@@ -16,7 +16,7 @@ import {
   itemFolderName,
   resolveMaterialFolders,
 } from './material-facets.js';
-import { groupSourcesByDocument, isLegacyExtraction, sourceFormat } from '../lib/contexts/materials/document-groups.js';
+import { groupSourcesByDocument, isLegacyExtraction, sourceFormat } from '../lib/contracts/materials/document-groups.js';
 import { isAiDraftedSource } from '../lib/source-provenance.js';
 import { courseScope } from '../lib/course-tree.js';
 import { bigDocuments } from '../lib/large-documents.js';

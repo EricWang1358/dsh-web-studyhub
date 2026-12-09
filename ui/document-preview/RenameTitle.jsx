@@ -3,7 +3,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { useInjectCss } from '../shared.js';
 import { Button } from '../components/index.js';
-import { groupSourcesByDocument } from '../../lib/contexts/materials/document-groups.js';
+import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
 import { displayTitle } from '../../lib/document-title.js';
 import { explainRename, fieldKeyAction, originalNote, renameDocument, startsEditing, validateTitle } from './rename.js';
 import css from './rename.css';

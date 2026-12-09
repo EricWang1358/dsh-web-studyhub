@@ -5,7 +5,7 @@ import { ui, uiFormat, getUiLanguage, uiIsEnglish } from './i18n.js';
 import { isActiveJob, supplementJobLabel } from './job-visibility.js';
 import { jobCode } from './job-stage-code.js';
 import { JOB_STATUS, JOB_TYPES, stepStageCode, stageArgsOf } from '../lib/contracts/job-contract.js';
-import { countDocuments } from '../lib/contexts/materials/document-groups.js';
+import { countDocuments } from '../lib/contracts/materials/document-groups.js';
 import {
   depthOf, GENERATION_SETTINGS_DEFAULTS, normalizeGenerationSettings, resolveGenerationRequest,
 } from '../lib/contracts/generation-contract.js';

@@ -1,4 +1,4 @@
-import { groupSourcesByDocument } from '../../lib/contexts/materials/document-groups.js';
+import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
 import { normalizeQuery } from './search.js';
 
 /* Live library search for 找功能 (Ctrl K): pure scoring across active courses, decks, grouped materials, and notes. */

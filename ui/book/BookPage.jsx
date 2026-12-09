@@ -42,7 +42,7 @@ import { startCardPass, useCardPass } from './use-card-pass.js';
 import { useMoreActions } from './more-actions.js';
 import useIndexCoverage from '../use-index-coverage.js';
 import { hintDocOf, indexHintFor, INDEX_HINT_PAGES } from '../index-hint.js';
-import { groupSourcesByDocument } from '../../lib/contexts/materials/document-groups.js';
+import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
 import { bookLookup } from '../../lib/course-book-lookup.js';
 import { bookParts, showsPart } from './book-parts.js';
 import { confusableCue } from './confusable-drill.js';

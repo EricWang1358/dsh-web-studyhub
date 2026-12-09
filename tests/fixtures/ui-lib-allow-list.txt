@@ -23,10 +23,7 @@ lib/contexts/audio/text-concurrency.js
 lib/contexts/audio/text-problems.js
 lib/contexts/generation/book/plan-parts.js
 lib/contexts/generation/paper-selection.js
-lib/contexts/materials/document-groups.js
-lib/contexts/materials/material-organization.js
 lib/contexts/materials/material-practice.js
-lib/contexts/materials/source-course-view.js
 lib/contexts/materials/unread-visuals.js
 lib/contexts/notes/markdown-fences.js
 lib/contexts/notes/note-links.js
@@ -34,6 +31,9 @@ lib/contexts/study/fsrs-read.js
 lib/contexts/system/board-study-targets.js
 lib/contracts/generation-contract.js
 lib/contracts/job-contract.js
+lib/contracts/materials/document-groups.js
+lib/contracts/materials/organization.js
+lib/contracts/materials/source-course.js
 lib/contracts/store-contract.js
 lib/contracts/study-contract.js
 lib/converted-document.js

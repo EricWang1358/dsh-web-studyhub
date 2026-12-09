@@ -1,6 +1,6 @@
 import { hasOwnDeck, sampleIdsOf } from '../study-map/home-plan.js';
 import { modelReadiness } from '../generation-status.js';
-import { groupSourcesByDocument } from '../../lib/contexts/materials/document-groups.js';
+import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
 import { isActiveJob, isGenerationRun, JOB_STATUS } from '../../lib/contracts/job-contract.js';
 
 /* The first-run line (3.6 D2): 配模型 → 加资料 → 做第一组, the one way from an empty library to a first deck of the learner's own. Pure: what the line shows is
