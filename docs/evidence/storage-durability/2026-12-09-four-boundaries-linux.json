@@ -1,0 +1,36 @@
+{
+  "startedAt": "2026-12-09T05:29:43.750Z",
+  "elapsedMs": 3682417,
+  "platform": "linux",
+  "node": "v22.23.2",
+  "termination": "SIGKILL",
+  "rounds": 1000,
+  "cards": 2000,
+  "stages": {
+    "during-shard-write": {
+      "attempted": 250,
+      "oldState": 250,
+      "newState": 0,
+      "failed": 0
+    },
+    "before-manifest-write": {
+      "attempted": 250,
+      "oldState": 250,
+      "newState": 0,
+      "failed": 0
+    },
+    "before-manifest-replace": {
+      "attempted": 250,
+      "oldState": 250,
+      "newState": 0,
+      "failed": 0
+    },
+    "after-manifest-replace": {
+      "attempted": 250,
+      "oldState": 0,
+      "newState": 250,
+      "failed": 0
+    }
+  },
+  "failure": null
+}

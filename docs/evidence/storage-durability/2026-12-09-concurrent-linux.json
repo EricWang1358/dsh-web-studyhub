@@ -1,0 +1,19 @@
+{
+  "workers": 2,
+  "perWorker": 1000,
+  "accepted": true,
+  "revision": 2001,
+  "results": [
+    {
+      "workerId": 1,
+      "succeeded": 1000,
+      "failed": 0
+    },
+    {
+      "workerId": 2,
+      "succeeded": 1000,
+      "failed": 0
+    }
+  ],
+  "cardCount": 2000
+}
