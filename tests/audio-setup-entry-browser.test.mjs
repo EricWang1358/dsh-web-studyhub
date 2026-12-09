@@ -42,9 +42,10 @@ test('音频转写 with no service set up has one way to the audio settings: the
   try { browser = await launchChromium(); }
   catch (error) { skipMissingChromium(t, error); return; }
   const page = await browser.newPage({ locale: 'zh-CN', reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
-  const errors = [];
+  const errors = [], actions = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.exposeFunction('invokeStudy', async (action, args) => {
+    actions.push(action);
     try { return { ok: true, value: await previewCall(server, action, args) }; }
     catch (error) { return { ok: false, error: error.message, code: error.code }; }
   });
@@ -60,5 +61,15 @@ test('音频转写 with no service set up has one way to the audio settings: the
   const ways = page.locator('main').getByRole('button', { name: /音频设置/ });
   await page.waitForFunction(() => [...document.querySelectorAll('main button')].filter((button) => button.textContent.includes('音频设置')).length === 1, null, { timeout: 5000 }).catch(() => {});
   assert.deepEqual(await ways.allInnerTexts().then((texts) => texts.map((text) => text.trim())), ['打开音频设置']);
+  await ways.first().click();
+  const settings = page.locator('[data-tour="settings-audio"]');
+  await settings.waitFor({ timeout: 20000 });
+  const text = await settings.innerText();
+  assert.match(text, /Google Gemini/);
+  assert.match(text, /硅基流动/);
+  assert.match(text, /Groq/);
+  assert.match(text, /课堂实录的转写/);
+  assert.ok(actions.includes('audio.settings.get'));
+  assert.ok(!actions.includes('audio.settings.set'), 'opening the settings does not save anything');
   assert.deepEqual(errors, []);
 });

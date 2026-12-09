@@ -23,6 +23,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const SHARED_MUST_EXCLUDE = [
+  'lib/contracts/audio-setup-contract.js',
   'lib/exam-prep-settings.js',
   'ui/outline/model.js',
   'lib/footnote-html.js',

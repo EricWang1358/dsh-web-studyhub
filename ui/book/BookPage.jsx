@@ -43,11 +43,12 @@ import { useMoreActions } from './more-actions.js';
 import useIndexCoverage from '../use-index-coverage.js';
 import { hintDocOf, indexHintFor, INDEX_HINT_PAGES } from '../index-hint.js';
 import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
-import { bookLookup } from '../../lib/course-book-lookup.js';
+import { bookLookup } from '../../lib/contracts/book/navigation.js';
 import { bookParts, showsPart } from './book-parts.js';
 import { confusableCue } from './confusable-drill.js';
 import { bookConfusableDrill, bookCoverage, bookInlinePractice, crunchWindow, resolveBookSettings } from '../../lib/book-settings.js';
-import { bookRows, crunchDateHint, keepBook, rowOf, tocEntries } from './model.js';
+import { bookRows, crunchDateHint, rowOf, tocEntries } from './model.js';
+import { keepBook } from './reading-place.js';
 import css from './book.css';
 import aiCss from './book-ai.css';
 

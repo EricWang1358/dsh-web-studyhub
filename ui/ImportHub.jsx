@@ -10,7 +10,7 @@ import { PdfConversion } from './pdf-conversion-lazy.jsx';
 import { looksLikeConvertedJson } from '../lib/converted-document.js';
 import { LARGE_DOCUMENT_LIMITS, classifyImportFailure } from '../lib/large-documents.js';
 import { MAX_OFFICE_BYTES, MAX_TEXT_DOCUMENT_BYTES, isSlideFormat, maxBytesFor, megabytes } from '../lib/office/limits.js';
-import { AUDIO_EXTENSIONS, SUBTITLE_TIMED_EXTENSIONS } from '../lib/audio-formats.js';
+import { AUDIO_EXTENSIONS, SUBTITLE_TIMED_EXTENSIONS } from '../lib/contracts/audio-setup-contract.js';
 import { useRetrievalStatus } from './retrieval-status.js';
 import { IMPORT_ERROR } from '../lib/import-errors.js';
 import { SELECTION_CHARS } from '../lib/limits.js';

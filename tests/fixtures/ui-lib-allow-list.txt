@@ -9,8 +9,6 @@ lib/application-messages-en.js | The English client catalogue loads translated b
 lib/application-messages.js | The UI translates the same error and status messages the host emits.
 lib/ask-prompt.js | Reader range controls share page and evidence limits with the host.
 lib/assist-contract.js | Assist surfaces construct requests and interpret summaries using the shared action contract.
-lib/audio-formats.js | The import and audio controls need the formats accepted by the audio host.
-lib/audio-providers.js | Audio and live settings display the provider names configured in the host.
 lib/board-model.js | Dashboard and study-board controls read and edit the same board shapes as the host.
 lib/book-flip.js | The book's flip mode uses the same question projection as saved review content.
 lib/book-settings.js | Book, Practice settings and outline read the same defaults and optional fields the host persists.
@@ -19,8 +17,6 @@ lib/case-study.js | The case workspace renders the shared case and answer model 
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
 lib/cloze-text.js | Review, voice and display views read the same stored cloze markers as grading.
 lib/contexts/audio/live-excerpt-selection.js | Live Class submits excerpts in the same selection format as its host action.
-lib/contexts/audio/text-concurrency.js | Audio settings use the host limit for background text processing.
-lib/contexts/audio/text-problems.js | Audio preflight uses the same text problem vocabulary as generation.
 lib/contexts/generation/book/plan-parts.js | Book export and lookup display the parts selected by the saved generation plan.
 lib/contexts/generation/paper-selection.js | Course paper rules display the selected sample source using host selection logic.
 lib/contexts/materials/material-practice.js | Sources filters and orders material practice using the host's review urgency rules.
@@ -28,6 +24,9 @@ lib/contexts/materials/unread-visuals.js | The reader and Sources render unread 
 lib/contexts/notes/note-links.js | Notes resolves the shared links and automatic titles written by the host.
 lib/contexts/study/fsrs-read.js | The workspace needs scheduling defaults without loading the separate FSRS preview calculation.
 lib/contexts/system/board-study-targets.js | Board shortcut suggestions and quick practice resolve the host's saved study targets.
+lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
+lib/contracts/book/link.js | Review Book interprets typed study links without loading its navigation index.
+lib/contracts/book/navigation.js | Book contents, lookup and quick reference use the shared index in the lazy reading view.
 lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material role suggestions and personal defaults.
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
@@ -42,9 +41,6 @@ lib/contracts/study-contract.js | The schedule form uses the browser contract fo
 lib/converted-document.js | The import dialog recognizes converted document formats using the host's metadata rules.
 lib/course-book-ai-anchor.js | Book rendering resolves AI selection anchors made by the host against the displayed text.
 lib/course-book-ai-text.js | Book views parse and preserve the same AI block markers the writer stores.
-lib/course-book-card-index.js | The book cheat sheet reads formulas from the same index used by the book writer.
-lib/course-book-links.js | The reader recognizes and builds the study links and heading IDs inserted by the writer.
-lib/course-book-lookup.js | The book's lookup and export show the shared glossary, codes and indexes.
 lib/course-book-own-titles.js | Book history and actions use the title rules for user-owned book files.
 lib/course-book-qa-text.js | The book and practice view share the persisted Q&A marker and card identity rules.
 lib/course-method-gate.js | The course method card displays readiness computed by the same gate the host uses.
@@ -82,7 +78,6 @@ lib/leech.js | Practice and Wrong Book show misses using the same leech rule as 
 lib/limits.js | Forms use the limits enforced by the host for generated questions and other requests.
 lib/live-correction-settings.js | The Live display uses the persisted correction options and defaults.
 lib/live-local-install-text.js | The local live-transcription setup shows installation status from the matching host flow.
-lib/live-local-models.js | The local Live card offers engine choices that match available model declarations.
 lib/live-loopback-install-text.js | Live loopback setup presents the same installation messages as the host.
 lib/mastery.js | Practice and reader views interpret mastery using the schedule's shared projection.
 lib/material-summary.js | The reader previews material mastery and practice readiness using the shared projection.

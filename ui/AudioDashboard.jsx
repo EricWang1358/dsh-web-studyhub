@@ -5,7 +5,7 @@ import AudioReasoning from './AudioReasoning.jsx';
 import { formatNumber, ownTimeZone } from './format.js';
 import { Button, ErrorState, Hint, Icon, Panel, ProgressBar, Tooltip } from './components/index.js';
 import { usePolling } from './use-polling.js';
-import { AUDIO_PROVIDERS, AUDIO_TIERS, KEY_FIELDS, providerOf } from '../lib/audio-providers.js';
+import { AUDIO_PROVIDERS, AUDIO_TIERS, KEY_FIELDS, providerOf } from '../lib/contracts/audio-setup-contract.js';
 import { useStudy } from './study-context.jsx';
 import { useModelEfforts } from './use-model-efforts.js';
 import { refreshQuery, setQueryData, useHostQuery } from './host-query.js';
