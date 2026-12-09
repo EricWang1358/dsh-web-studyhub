@@ -9,8 +9,6 @@ lib/application-messages-en.js
 lib/application-messages.js
 lib/ask-prompt.js
 lib/assist-contract.js
-lib/audio-formats.js
-lib/audio-providers.js
 lib/board-model.js
 lib/book-flip.js
 lib/book-settings.js
@@ -19,8 +17,6 @@ lib/case-study.js
 lib/chemistry-balance.js
 lib/cloze-text.js
 lib/contexts/audio/live-excerpt-selection.js
-lib/contexts/audio/text-concurrency.js
-lib/contexts/audio/text-problems.js
 lib/contexts/generation/book/plan-parts.js
 lib/contexts/generation/paper-selection.js
 lib/contexts/materials/material-practice.js
@@ -28,6 +24,7 @@ lib/contexts/materials/unread-visuals.js
 lib/contexts/notes/note-links.js
 lib/contexts/study/fsrs-read.js
 lib/contexts/system/board-study-targets.js
+lib/contracts/audio-setup-contract.js
 lib/contracts/failure-contract.js
 lib/contracts/generation-contract.js
 lib/contracts/job-contract.js
@@ -83,7 +80,6 @@ lib/leech.js
 lib/limits.js
 lib/live-correction-settings.js
 lib/live-local-install-text.js
-lib/live-local-models.js
 lib/live-loopback-install-text.js
 lib/mastery.js
 lib/material-summary.js

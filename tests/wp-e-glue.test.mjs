@@ -40,7 +40,7 @@ test('audio import has no local copy of the upload loop, the size and clock form
     ['isAbsolutePath', /const isAbsolutePath/], ['unquote', /const unquote/], ['MAX_BYTES', /const MAX_BYTES/], ['MAX_SUBTITLE_BYTES', /const MAX_SUBTITLE_BYTES/], ['EXTENSIONS', /const EXTENSIONS/], ['SUBTITLES', /const SUBTITLES/]]) {
     assert.doesNotMatch(page, pattern, `${name} comes from a shared module`);
   }
-  for (const from of ['./format.js', '../upload.js', '../file-names.js', '../paths.js', '../../lib/audio-formats.js']) assert.ok(page.includes(`'${from}'`) || page.includes(`"${from}"`), from);
+  for (const from of ['./format.js', '../upload.js', '../file-names.js', '../paths.js', '../../lib/contracts/audio-setup-contract.js']) assert.ok(page.includes(`'${from}'`) || page.includes(`"${from}"`), from);
 });
 
 /* ---------- 3. Inbox: shared "ago" and dismiss (#94 #82 #80) ---------- */

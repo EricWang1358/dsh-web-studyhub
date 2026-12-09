@@ -2,7 +2,7 @@ import { ui } from './i18n.js';
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { audioFocusPending } from './audio-focus.js';
 import { hasContext } from './capabilities.js';
-import { KEY_FIELDS } from '../lib/audio-providers.js';
+import { KEY_FIELDS } from '../lib/contracts/audio-setup-contract.js';
 import { SETTINGS_GROUPS, categoriesFor, categoryForAnchor, initialCategory, settingsGroupState } from './settings-groups.js';
 import { Button, CrashFallback, LoadingState, PageHeader } from './components/index.js';
 import { useStudy } from './study-context.jsx';
