@@ -46,8 +46,10 @@ test('the converted surfaces keep their reduced-motion switch-off', () => {
     cssDecls('ui/review/session.css').some((d) => inMedia(d, 'prefers-reduced-motion: reduce') && /\.review-tick-line\b/.test(d.ctx.at(-1)) && d.prop === 'transition' && d.value === 'none'),
     'review tick',
   );
-  const tourTransitions = cssDecls('ui/tour/tour.css').filter((d) => /\.tour-spot\b/.test(d.ctx.at(-1)) && d.prop === 'transition');
-  assert.ok(tourTransitions.length > 0 && tourTransitions.every((d) => inMedia(d, 'prefers-reduced-motion: no-preference')), 'tour transitions are only declared for no-preference');
+  for (const selector of ['.tour-spot', '.tour-pop']) {
+    const transitions = cssDecls('ui/tour/tour.css').filter((d) => d.ctx.at(-1) === selector && /^transition(-property)?$/.test(d.prop));
+    assert.ok(transitions.length && transitions.every((d) => d.value === 'none'), `${selector} geometry paints immediately under either motion preference`);
+  }
   assert.equal(
     cssDecls('ui/motion.css').some((d) => inMedia(d, 'prefers-reduced-motion: reduce') && d.ctx.at(-1).trim() === '*' && d.prop === 'transition-duration' && d.value === '0.01ms' && d.important),
     false,
@@ -113,15 +115,15 @@ test('the review ticks and the tour spotlight are moved by transform', async () 
             loader: 'js',
           }));
           builder.onResolve({ filter: /^react-dom$/ }, () => ({ path: 'react-dom', namespace: 'tmrd' }));
-          builder.onLoad({ filter: /.*/, namespace: 'tmrd' }, () => ({ contents: `export const createPortal = node => node;`, loader: 'js' }));
+          builder.onLoad({ filter: /.*/, namespace: 'tmrd' }, () => ({ contents: `export const createPortal = node => node; export const flushSync = fn => fn();`, loader: 'js' }));
           builder.onResolve({ filter: /components\/index\.js$/ }, () => ({ path: 'comp', namespace: 'tmc' }));
           builder.onLoad({ filter: /.*/, namespace: 'tmc' }, () => ({
             contents: `const R = globalThis.__TOUR_MOTION_REACT__; const tag = el => p => R.createElement(el, p, p.children); export const AddSourceButton = tag('button'); export const Button = tag('button'); export const IconButton = tag('button'); export const Icon = tag('span'); export const ProgressBar = tag('div');`,
             loader: 'js',
           }));
-          builder.onResolve({ filter: /dialog-stack\.js$|shared\.js$|use-polling\.js$/ }, args => ({ path: args.path, namespace: 'tmh' }));
+          builder.onResolve({ filter: /dialog-stack\.js$|shared\.js$/ }, args => ({ path: args.path, namespace: 'tmh' }));
           builder.onLoad({ filter: /.*/, namespace: 'tmh' }, () => ({
-            contents: `export const useTopDialog = () => null; export const useInjectCss = () => {}; export const usePolling = () => {};`,
+            contents: `export const useTopDialog = () => null; export const useInjectCss = () => {};`,
             loader: 'js',
           }));
         },
@@ -133,6 +135,8 @@ test('the review ticks and the tour spotlight are moved by transform', async () 
 
     const anchorEl = {
       isConnected: true,
+      closest: () => null,
+      getAttribute: () => 'sample',
       getBoundingClientRect: () => ({ left: 120, top: 80, right: 260, bottom: 124, width: 140, height: 44 }),
       scrollIntoView() {},
     };
@@ -142,7 +146,7 @@ test('the review ticks and the tour spotlight are moved by transform', async () 
         hasAttribute: () => false,
         setAttribute() {},
         removeAttribute() {},
-        contains: () => false,
+        contains: (element) => element === anchorEl,
         querySelector: (sel) => (sel === '[data-tour="sample"]' ? anchorEl : null),
       },
     };

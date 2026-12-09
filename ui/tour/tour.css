@@ -29,6 +29,7 @@
   .study-app[data-tour-docked] > main::after {
     content: "";
     display: block;
+    visibility: hidden;
     height: var(--tour-dock-room, 0px);
   }
   /* On a narrow panel the card is docked along the bottom, so an anchor scrolled to sits lower under the top bar, with room to spare if what is above it settles. */
@@ -43,6 +44,8 @@
     }
     .tour-spot {
       position: absolute;
+      /* The motion preference can supply a global duration. Live geometry must paint without interpolation. */
+      transition-property: none;
       border-radius: var(--radius);
       box-shadow:
         0 0 0 2px var(--accent-soft),
@@ -51,6 +54,7 @@
     }
     .tour-pop {
       position: absolute;
+      transition-property: none;
       left: calc(50% - 190px);
       top: 30%;
       width: min(380px, calc(100% - 24px));
@@ -174,25 +178,11 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     :where(.study-app, .study-seat) {
-      .tour-spot {
-        transition: transform var(--dur-slow) var(--ease-out);
-      }
-      /* The dock clips the height and moves the spotlight in the same layout.
-         Keep those updates together while the page scrolls under the fixed card. */
-      .tour-layer:has(.tour-pop--docked) .tour-spot { transition: none; }
-      .tour-pop {
-        transition: transform var(--dur-slow) var(--ease-out);
-        animation: tour-rise 0.26s var(--ease-out) both;
-      }
-      .tour-shade { animation: tour-fade 0.22s var(--ease) both; }
+      .tour-pop, .tour-shade { animation: tour-fade 0.22s var(--ease) both; }
     }
   }
 }
 
-@keyframes tour-rise {
-  from { opacity: 0; translate: 0 6px; }
-  to { opacity: 1; translate: 0 0; }
-}
 @keyframes tour-fade {
   from { opacity: 0; }
 }

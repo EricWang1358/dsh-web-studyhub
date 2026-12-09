@@ -131,12 +131,33 @@ export function dockedScrollDelta(target, { ceiling, floor, preferTop = 96, mini
   return 0;
 }
 
-/** The spotlight box around a target, padded and kept inside the layer. */
-export function spotlightBox(target, bounds, pad = 6) {
-  if (!target) return null;
-  const left = Math.max(2, target.left - pad), top = Math.max(bounds.top ?? 2, target.top - pad);
-  const right = Math.min(bounds.width - 2, target.left + target.width + pad);
-  const bottom = Math.min(bounds.height - 2, target.top + target.height + pad);
-  if (right <= left || bottom <= top) return null;
-  return { left, top, width: right - left, height: bottom - top };
+function overlapBox(a, b) {
+  const left = Math.max(a.left, b.left), top = Math.max(a.top, b.top);
+  const width = Math.min(a.left + a.width, b.left + b.width) - left;
+  const height = Math.min(a.top + a.height, b.top + b.height) - top;
+  return width > 0 && height > 0 ? { left, top, width, height } : null;
+}
+
+/** The padded spotlight within the visible clip. Padding alone must never light an empty strip. */
+export function spotlightBox(target, clip, pad = 6) {
+  if (!target || !overlapBox(target, clip)) return null;
+  return overlapBox({ left: target.left - pad, top: target.top - pad, width: target.width + 2 * pad, height: target.height + 2 * pad }, clip);
+}
+
+/** When none of the card's placements clear the target, keep its largest usable visible section. */
+export function clearOfCard(spot, target, card) {
+  if (!spot || !overlapBox(spot, card)) return spot;
+  const right = spot.left + spot.width, bottom = spot.top + spot.height;
+  const cutX = card.left + card.width, cutY = card.top + card.height;
+  const sections = [
+    { ...spot, height: card.top - spot.top },
+    { ...spot, top: cutY, height: bottom - cutY },
+    { ...spot, width: card.left - spot.left },
+    { ...spot, left: cutX, width: right - cutX },
+  ];
+  return sections.reduce((largest, section) => {
+    const visible = overlapBox(section, target);
+    return visible && (!largest || visible.width * visible.height > largest.area)
+      ? { section, area: visible.width * visible.height } : largest;
+  }, null)?.section ?? null;
 }
