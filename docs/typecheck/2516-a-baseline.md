@@ -1,0 +1,107 @@
+# #2516 strict-core baseline and pilot
+
+## A. Domain entry trial
+
+The initial Phase 1 trial recorded 3,133 diagnostics at `80a66db09`. Re-running the same domain-rooted configuration at `b7c60e580a0d2adecc884f45a55d665c60c2c0be` on Windows with Node 22.22.3 and TypeScript 5.9.3 found 3,131 diagnostics before the pilot annotations below. The compiler and the resolved `approx-string-match` and `ts-fsrs` packages matched the lockfile (5.9.3, 2.0.3 and 5.4.2). The unresolved module diagnostic was for `node:crypto`. The root config opts out of automatic ambient packages and the root lockfile has no `@types/node` entry.
+
+With dependencies installed, run these commands from the checkout root:
+
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --showConfig
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --explainFiles --pretty false
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+
+The domain trial intentionally exits 2. The reproduction config selects `lib/domain.js` as its sole root. `--showConfig` reported `allowJs`, `checkJs`, `strict` and `noEmit` enabled. `--explainFiles` listed 73 repository JavaScript files including the root. These import edges account for the main branches of the closure:
+
+- `lib/domain.js` directly imports `card-kinds.js`, `answer-card.js`, `focus-points.js`, `cloze-text.js`, `draft-fields.js`, `notation.js`, `quote-match.js`, `sm2.js` and `translation-source.js`.
+- `answer-card.js` imports `case-study.js` and `quote-locate.js`. `case-study.js` imports `courses.js` and the generation content-language helper.
+- `focus-points.js` also reaches `courses.js` through its own imports and `focus.js`. `courses.js` reaches the board model, mastery, generation modules and course contracts.
+
+The counts below bin compiler codes to triage the 3,131 diagnostics before the pilot. The annotation/environment column includes TS7xxx, TS2304, TS2307 and TS1005. The structural column includes the remaining codes. Some entries are downstream effects of incomplete declarations. Examples of concrete type conflicts include the nullable `kindOf(q.kind).options` lookup in `lib/domain.js:208` (TS2339/TS2531), a two-argument call to a signature accepting at most one in `lib/case-study.js:641` (TS2554) and a nullable argument to the `Date` overload in `lib/sm2.js:236` (TS2769).
+
+| Module | Annotation/environment | Structural | Total |
+| --- | ---: | ---: | ---: |
+| `lib/courses.js` | 187 | 92 | 279 |
+| `lib/case-study.js` | 195 | 57 | 252 |
+| `lib/board-model.js` | 115 | 100 | 215 |
+| `lib/generation-modules.js` | 31 | 109 | 140 |
+| `lib/mastery.js` | 126 | 14 | 140 |
+| `lib/coverage-strength.js` | 137 | 2 | 139 |
+| `lib/generation-settings.js` | 61 | 46 | 107 |
+| `lib/sections.js` | 91 | 11 | 102 |
+| `lib/answer-card.js` | 82 | 7 | 89 |
+| `lib/vision/schema.js` | 72 | 17 | 89 |
+| `lib/solution-exposure.js` | 34 | 46 | 80 |
+| `lib/cloze-text.js` | 63 | 3 | 66 |
+| `lib/crunch-plan.js` | 54 | 8 | 62 |
+| `lib/domain.js` | 56 | 3 | 59 |
+| `lib/coverage.js` | 51 | 5 | 56 |
+| `lib/focus.js` | 37 | 18 | 55 |
+| `lib/source-courses.js` | 51 | 4 | 55 |
+| `lib/course-method.js` | 49 | 2 | 51 |
+| `lib/course-book-qa-text.js` | 48 | 2 | 50 |
+| `lib/course-tree.js` | 42 | 5 | 47 |
+| `lib/quote-match.js` | 46 | 0 | 46 |
+| `lib/coverage-round.js` | 34 | 10 | 44 |
+| `lib/custom-plan.js` | 33 | 9 | 42 |
+| `lib/notation.js` | 36 | 6 | 42 |
+| `lib/practice-settings.js` | 38 | 3 | 41 |
+| `lib/contexts/notes/markdown-fences.js` | 40 | 0 | 40 |
+| `lib/contexts/courses/terms.js` | 39 | 0 | 39 |
+| `lib/sm2.js` | 35 | 4 | 39 |
+| `lib/course-book-ai-text.js` | 34 | 4 | 38 |
+| `lib/focus-points.js` | 30 | 8 | 38 |
+| `lib/quote-locate.js` | 32 | 6 | 38 |
+| `lib/course-book-links.js` | 36 | 0 | 36 |
+| `lib/course-active.js` | 30 | 4 | 34 |
+| `lib/reasoning-effort.js` | 31 | 1 | 32 |
+| `lib/contexts/generation/content-language.js` | 23 | 6 | 29 |
+| `lib/review-integrity.js` | 26 | 3 | 29 |
+| `lib/contexts/study/fsrs-read.js` | 23 | 3 | 26 |
+| `lib/reading-order/card-reading-order.js` | 26 | 0 | 26 |
+| `lib/exam-point-list.js` | 22 | 0 | 22 |
+| `lib/card-kinds.js` | 21 | 0 | 21 |
+| `lib/card-places.js` | 21 | 0 | 21 |
+| `lib/large-documents.js` | 19 | 2 | 21 |
+| `lib/book-settings.js` | 18 | 1 | 19 |
+| `lib/case-types.js` | 18 | 0 | 18 |
+| `lib/model-effort.js` | 14 | 3 | 17 |
+| `lib/document-title.js` | 16 | 0 | 16 |
+| `lib/translation-source.js` | 12 | 3 | 15 |
+| `lib/course-book-parts.js` | 14 | 0 | 14 |
+| `lib/short-text-list.js` | 14 | 0 | 14 |
+| `lib/source-provenance.js` | 13 | 0 | 13 |
+| `lib/contexts/jobs/contracts.js` | 9 | 3 | 12 |
+| `lib/contexts/courses/notation.js` | 10 | 1 | 11 |
+| `lib/footnote-syntax.js` | 11 | 0 | 11 |
+| `lib/math-scan.js` | 11 | 0 | 11 |
+| `lib/draft-fields.js` | 10 | 0 | 10 |
+| `lib/question-references.js` | 9 | 0 | 9 |
+| `lib/code-comment.js` | 7 | 0 | 7 |
+| `lib/contexts/system/preserve-unknown-keys.js` | 6 | 1 | 7 |
+| `lib/job-model.js` | 7 | 0 | 7 |
+| `lib/stage-effort.js` | 7 | 0 | 7 |
+| `lib/course-rules.js` | 6 | 0 | 6 |
+| `lib/job-status.js` | 6 | 0 | 6 |
+| `lib/office/limits.js` | 6 | 0 | 6 |
+| `lib/book-parked-text.js` | 5 | 0 | 5 |
+| `lib/host-service.js` | 3 | 0 | 3 |
+| `lib/material-source-versions.js` | 3 | 0 | 3 |
+| `lib/plan-split.js` | 3 | 0 | 3 |
+| `lib/limits.js` | 2 | 0 | 2 |
+| `lib/shared/primitives.js` | 1 | 0 | 1 |
+| `lib/vision/ports.js` | 1 | 0 | 1 |
+| Total | 2,499 | 632 | 3,131 |
+
+After the pilot the trial still has 3,110 diagnostics. The 21 diagnostics removed were all in `lib/card-kinds.js`. This trial config stays separate so the full dependency graph remains reproducible while the checked subset stays green.
+
+## B. First strict gate
+
+`tsconfig.strict-core.json` has a single JavaScript root, `lib/card-kinds.js`. `--listFilesOnly` confirms it is the only repository JavaScript file in the strict pilot Program. Its annotations check the shared card kind predicates, the runtime lookup of arbitrary input IDs and the task rubric projection. The JavaScript behavior and fixture data are unchanged.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+
+Both commands returned 0. `verify` and `verify:fast` call the core check first. CI runs the core and original typecheck on the full, DSH and UI CSS routes. In an isolated code copy, changing the exam selector from `kind.exam` to numeric `kind.cost` caused `npm run verify` to stop at TS2322 before lint or tests. The original pilot passes the core command.
+
+Extend from this leaf to the remaining domain dependencies, starting with notation, draft fields and cloze text, then address the domain and course boundary errors. Once that closure is green, add `lib/store.js`, then job and generation boundary modules incrementally. B is partial while those roots remain outside the strict gate. The Stage 2 contract migration and UI allow-list reduction are separate work.

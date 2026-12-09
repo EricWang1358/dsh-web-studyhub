@@ -67,11 +67,20 @@ Release packaging stamps the DSH search bundle with the main release version. De
 | `cordis.patch.yml` | The full-install composition (see [Full install](#full-install)) |
 | `scripts/` | `build.mjs`, `build-demo.mjs`, `dev.mjs` (`npm run dev`), `release-alpha.mjs` (`npm run release:pack`), the `qa/` journeys (`npm run qa:*`), benchmarks and the Jev evaluation scripts |
 | `tests/` | `node --test` suites (`npm test`) |
-| `tsconfig.json` | Optional, file-by-file type checking (`npm run typecheck`); a file is checked only when its first line is `// @ts-check` |
+| `tsconfig.json` | File-by-file checking for JavaScript files marked `// @ts-check` (`npm run typecheck`) |
+| `tsconfig.strict-core.json` | Strict JavaScript checking for the modules listed below (`npm run typecheck:core`) |
 
 ## Type checking, file by file
 
-The sources stay JavaScript; there is no TypeScript migration. `tsconfig.json` runs `tsc` with `allowJs: true` and `checkJs: false`, so a file is reported only when its first line is `// @ts-check`; `npm run typecheck` (`tsc -p .`) checks exactly those. It is **not** in `npm run verify` yet, so an annotation cannot fail the build until the batch has grown. A shape that crosses modules — the library snapshot, a job's contract, an action's payload — is written once in `lib/types.js` and named in a checked file with a `@typedef {import('.../lib/types.js').JobContract}` line. New pure modules (plain data and predicates: no React, no DOM) start with `// @ts-check` when they are added, and a file already marked is kept passing: `npm run typecheck` exits 0 today, and `strict` stays off until a batch is ready for it.
+The sources stay JavaScript. `tsconfig.json` parses the root project and checks files marked `// @ts-check`. A checked file imports shared shapes such as the library snapshot, job contract or action payload from `lib/types.js` in JSDoc. New pure modules use `// @ts-check` when added.
+
+`npm run verify` and `npm run verify:fast` run `npm run typecheck:core`. CI runs `npm run typecheck:core` and `npm run typecheck` on the full, DSH and UI CSS routes.
+
+The strict project currently checks:
+
+- [lib/card-kinds.js](../lib/card-kinds.js) for card kind lookup, selection predicates and public task rubric projection.
+
+The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
 ## Runtime and UI dependencies
 
