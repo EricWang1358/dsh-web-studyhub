@@ -23,6 +23,10 @@ function deduplicate(spans) {
     const key = span.spanId ? JSON.stringify([span.jobId, span.spanId, publicationAttempt]) : span;
     const previous = records.get(key);
     if (!previous || (previous.recovered && !span.recovered)) records.set(key, span);
+    const kept = records.get(key);
+    if ((span.costCoverageIncomplete === true || previous?.costCoverageIncomplete === true) && !kept.costCoverageIncomplete) {
+      records.set(key, { ...kept, costCoverageIncomplete: true });
+    }
   }
   return [...records.values()];
 }
@@ -36,7 +40,7 @@ function summarize(spans, prices, damagedLines) {
   }));
 
   let cacheRead = 0, uncachedInput = 0, cacheSamples = 0, knownCostUsd = 0, unknownCostCalls = 0;
-  let firstAttemptJson = 0, firstPassJson = 0, unknownJsonCalls = 0, retries = 0;
+  let firstAttemptJson = 0, firstPassJson = 0, unreadableFirstReplies = 0, unknownJsonCalls = 0, retries = 0;
   const usage = Object.fromEntries(TRACE_USAGE_FIELDS.map(field => [field, { total: 0, samples: 0 }]));
   for (const span of calls) {
     for (const field of TRACE_USAGE_FIELDS) {
@@ -50,9 +54,10 @@ function summarize(spans, prices, damagedLines) {
       cacheSamples++;
     }
     if (span.retry > 0 || span.status === 'retried') retries++;
-    else if ([0, 1, 2, 3].includes(span.jsonRepairTier)) {
+    else if (span.jsonReplyObserved === true || [0, 1, 2, 3].includes(span.jsonRepairTier)) {
       firstAttemptJson++;
       if (span.jsonRepairTier === 0) firstPassJson++;
+      if (![0, 1, 2].includes(span.jsonRepairTier)) unreadableFirstReplies++;
     } else unknownJsonCalls++;
 
     const cost = priceOf(span, prices);
@@ -63,12 +68,14 @@ function summarize(spans, prices, damagedLines) {
   const approvedCards = receipts.reduce((total, span) => total + span.approvedCards, 0);
   const jobsWithCalls = new Set(calls.map(span => span.jobId));
   const publicationsWithoutCalls = receipts.filter(span => span.approvedCards > 0 && !jobsWithCalls.has(span.jobId)).length;
+  const jobsWithIncompleteCostCoverage = new Set(spans.filter(span => span.costCoverageIncomplete === true).map(span => span.jobId)).size;
   return { spans: spans.length, modelCalls: calls.length, retries, stages, usage,
     cache: { cacheRead, uncachedInput, samples: cacheSamples, hitRate: ratio(cacheRead, cacheRead + uncachedInput) },
-    json: { firstPass: firstPassJson, firstAttemptsWithReply: firstAttemptJson, unknown: unknownJsonCalls, firstPassRate: ratio(firstPassJson, firstAttemptJson) },
-    cost: { scope: 'observed-window', approvedCards, publications: receipts.length, publicationsWithoutCalls,
+    json: { firstPass: firstPassJson, firstAttemptsWithReply: firstAttemptJson, unreadableFirstReplies,
+      unknown: unknownJsonCalls, firstPassRate: ratio(firstPassJson, firstAttemptJson) },
+    cost: { scope: 'observed-window', approvedCards, publications: receipts.length, publicationsWithoutCalls, jobsWithIncompleteCostCoverage,
       knownCostUsd, unknownCostCalls,
-      usdPerApprovedCard: unknownCostCalls || publicationsWithoutCalls || damagedLines || !calls.length
+      usdPerApprovedCard: unknownCostCalls || publicationsWithoutCalls || jobsWithIncompleteCostCoverage || damagedLines || !calls.length
         ? null : ratio(knownCostUsd, approvedCards) } };
 }
 
