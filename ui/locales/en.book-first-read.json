@@ -3,6 +3,7 @@
   "暂时无法估算本次用量。": "The usage estimate is temporarily unavailable.",
   "生成阅读样例？": "Generate a reading sample?",
   "先生成最多 {0} 个知识点的讲解。其余讲解等你确认后再生成。": "Generate explanations for up to {0} knowledge points. You can confirm separately to generate the rest.",
+  "先生成最多 {0} 个知识点的讲解。其余讲解等你确认后再生成。#one": "Generate an explanation for {0} knowledge point. You can confirm separately to generate the rest.",
   "生成阅读样例": "Generate sample",
   "没能估算本次用量": "Couldn’t estimate usage",
   "当前总纲没有可生成讲解的知识点。": "The current outline has no points with material to explain.",

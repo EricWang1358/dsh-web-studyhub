@@ -281,8 +281,8 @@ function CompactBlocked({ reason, sourceIds, on }) {
   );
 }
 
-function ReadFirstLink({ onRead, ...rest }) {
-  return onRead && <Button variant="link" className="first-run__link" icon="book" iconEnd="arrow-right" data-first-run="read-book" onClick={onRead} {...rest}>{ui('先读讲解')}</Button>;
+function ReadFirstAction({ onRead, ...rest }) {
+  return onRead && <Button icon="book" iconEnd="arrow-right" data-first-run="read-book" onClick={onRead} {...rest}>{ui('先读讲解')}</Button>;
 }
 
 /** A look at what practice is like while the sample course is loaded (#1681): a round of its deck, beside (never instead of) the line's own primary. */
@@ -312,6 +312,7 @@ function Steps({ line, on, jobs, compact, plan }) {
               <Mark index={index} done={step.status === 'done'} />
               <StepText step={step} />
               {!compact && !open && step.id === 'material' && <RowLink step={step} on={on} />}
+              {!compact && step.id === 'deck' && <ReadFirstAction onRead={on.readBook} variant="secondary" size="sm" className="frl-row-link" />}
             </div>
             {open && <div className="frl-body" data-body={step.id}>
               {step.id === 'model' ? <ModelBody step={step} on={on} />
@@ -348,7 +349,7 @@ export default function FirstRunLine({ line, form = 'page', sample, sampleBusy =
           {planned && (action?.blocked ? <CompactBlocked reason={action.blocked} sourceIds={deck.sourceIds} on={on} /> : <CompactPlan plan={plan} />)}
         </div>
         {action && <Button variant="primary" className={action.icon ? 'today-go today-go--lead' : 'today-go'} icon={action.icon} iconEnd={action.icon ? undefined : 'arrow-right'} disabled={!!action.blocked} lock={busy} data-usage="home.start" onClick={action.run}>{action.label}</Button>}
-        <ReadFirstLink onRead={on.readBook} className="first-run__link frl-sample-round" />
+        <ReadFirstAction variant="link" onRead={on.readBook} className="first-run__link frl-sample-round" />
         <SampleRound line={line} on={on} className="frl-sample-round" />
       </div>
     );
@@ -364,7 +365,6 @@ export default function FirstRunLine({ line, form = 'page', sample, sampleBusy =
       </header>
       <Steps line={line} on={on} jobs={jobs} plan={plan} />
       <footer className="first-run__footer">
-        <ReadFirstLink onRead={on.readBook} />
         {offerSample && <span className="first-run__sample">
           <span>{ui('想先看看效果？')}</span>
           <Tooltip layer content={uiFormat('一门示例课程（设计模式）：一份讲义、九道带出处的题和三周练习记录，导览 {0} 步、一两分钟；示例数据随时一键移除。', [CORE_TOUR_LENGTH])}>

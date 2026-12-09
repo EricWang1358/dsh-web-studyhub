@@ -203,17 +203,19 @@ test('a new student with a four-page lecture can cancel or generate a bounded re
   await buildPreview({ outdir: dist });
   for (const [lang, width, theme, start, confirm, cancel] of [
     ['zh', 1280, 'dark', '先生成阅读样例', '生成阅读样例', '取消'],
+    ['zh', 420, 'light', '先生成阅读样例', '生成阅读样例', '取消'],
     ['en', 420, 'light', 'Start with a reading sample', 'Generate sample', 'Cancel'],
   ]) {
-    const root = join(base, 'library-' + lang), fake = bookModel();
+    const fixture = `${lang}-${width}`, root = join(base, `library-${fixture}`), fake = bookModel();
     await mkdir(root, { recursive: true });
     const service = new StudyService(root, { language: lang, complete: fake.complete, ...switchOptions('runtime', { complete: fake.complete, paths: [] }) });
     const pages = outlineLibrary().sources.filter(source => source.document?.materialId === 'document-l1').slice(0, 4)
       .map(source => ({ ...source, document: { ...source.document, totalPages: 4 } }));
     await service.store.update(state => { state.sources.push(...pages); state.focus = { mode: 'class', course: COURSE }; });
-    const server = await createPreviewServer({ libraryRoot: root, home: join(base, 'home-' + lang), port: 0, model: fake.complete, distDir: dist });
+    const server = await createPreviewServer({ libraryRoot: root, home: join(base, `home-${fixture}`), port: 0, model: fake.complete, distDir: dist });
     try {
-      const { page, context, errors } = await openPage(browser, { server }, { lang, theme, width });
+      const height = width === 420 ? 667 : 900;
+      const { page, context, errors } = await openPage(browser, { server }, { lang, theme, width, height });
       try {
         // The preview host has no native agent executor. Run these calls through the real library service with a controlled executor.
         const actions = new Set(['snapshot', 'generation.courseBook.build', 'course.book.open', 'course.book.revision']);
@@ -224,8 +226,15 @@ test('a new student with a four-page lecture can cancel or generate a bounded re
           catch (error) { return route.fulfill({ status: 400, json: { ok: false, error: error.message, code: error.code } }); }
         });
         await page.goto(server.url);
-        const homeEntry = page.locator('[data-first-run="read-book"]');
+        const homeEntry = page.locator('.frl-step[data-step="deck"] [data-first-run="read-book"]');
         await homeEntry.waitFor({ timeout: 30000 });
+        await settleAnimations(page);
+        const readBox = await homeEntry.boundingBox();
+        assert.ok(readBox.y >= 0 && readBox.y + readBox.height <= height, `${fixture}: reading is visible without scrolling`);
+        if (process.env.BOOK_ENTRY_SHOTS) {
+          await mkdir(process.env.BOOK_ENTRY_SHOTS, { recursive: true });
+          await page.screenshot({ path: join(process.env.BOOK_ENTRY_SHOTS, `first-read-home-${fixture}.png`) });
+        }
         assert.equal(await page.locator('[data-first-run="generate"]').count(), 1, 'the question route remains');
         assert.equal(await homeEntry.innerText(), lang === 'en' ? 'Read first' : '先读讲解');
         await homeEntry.focus();
