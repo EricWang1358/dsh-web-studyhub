@@ -4,6 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import React from 'react';
 import { loadUi } from './helpers/ui-module.mjs';
 import { inApp } from './helpers/fake-app.mjs';
+import { loadJobTiming } from '../lib/contracts/job-contract.js';
+
+const jobTiming = await loadJobTiming();
 
 // WP-TC: the console renders the jobs of the snapshot as a list and the detail of one of them; every state has its words in both languages.
 const m = await loadUi(`
@@ -26,7 +29,7 @@ const jobs = () => [
 ];
 const render = (extra = {}, language = 'zh') => {
   m.setUiLanguage(language);
-  const html = renderToStaticMarkup(inApp(m, React.createElement(m.TaskConsole, { data: { jobs: jobs(), drafts: [], decks: [], ...extra }, openers: { resultOf: () => null } }),
+  const html = renderToStaticMarkup(inApp(m, React.createElement(m.TaskConsole, { jobTiming, data: { jobs: jobs(), drafts: [], decks: [], ...extra }, openers: { resultOf: () => null } }),
     { data: { jobs: jobs() }, app: { lib: { taskFocus: null } } }));
   m.setUiLanguage('zh');
   return html;

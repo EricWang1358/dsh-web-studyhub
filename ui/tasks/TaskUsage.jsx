@@ -2,7 +2,6 @@ import React from 'react';
 import { ui } from '../i18n.js';
 import { TokenUsage } from '../TokenUsage.jsx';
 import { timingRows } from '../token-usage.js';
-import { jobTiming } from '../../lib/job-timing.js';
 
 /* A job's own numbers, in the detail of the 任务 console: exactly what DSH's session
    panel shows. 实际用量 is the DSH usage block (Token 用量 / 缓存命中 / 未缓存输入 /
@@ -18,9 +17,9 @@ import { jobTiming } from '../../lib/job-timing.js';
 
 const TIMING_LABELS = { ttft: '首次响应', tps: '生成速度' };
 
-export default function TaskUsage({ contract }) {
+export default function TaskUsage({ contract, timing }) {
   const usage = contract?.usage?.tokenUsage || null;
-  const rows = timingRows(jobTiming(contract?.calls));
+  const rows = timingRows(timing);
   if (!usage && !rows.length) return null;
   return (
     <section className="tc-figures" aria-label={ui('用量与速度')}>

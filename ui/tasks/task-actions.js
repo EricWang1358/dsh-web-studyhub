@@ -1,6 +1,6 @@
 import { ui } from '../i18n.js';
 import { contractOf } from './task-model.js';
-import { isLiveStatus } from '../../lib/job-contract.js';
+import { isLiveStatus } from '../../lib/contracts/job-contract.js';
 import { taskMaterial } from './task-material.js';
 import { openCompanionTarget, resolveCompanionTarget } from '../companions/companion-ref.js';
 import { writePageScope } from '../PageScope.jsx';

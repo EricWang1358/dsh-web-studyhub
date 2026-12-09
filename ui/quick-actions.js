@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { isActiveJob } from "./job-visibility.js";
 import { failureText } from './failure.js';
-import { archivedContract } from '../lib/job-contract.js';
+import { archivedContract } from '../lib/contracts/job-contract.js';
 
 /* The light path for actions that only change a sliver of what is on screen (a finished card, the unread badge).
 

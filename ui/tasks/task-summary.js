@@ -1,6 +1,6 @@
 import { ui, uiFormat, uiMessage } from '../i18n.js';
 import { describeFailure, failureSentence, stageCodeLabel } from '../generation-status.js';
-import { STATUS } from '../../lib/job-contract.js';
+import { STATUS } from '../../lib/contracts/job-contract.js';
 import { formatDay, joinMeta } from '../format.js';
 import { contractOf, taskKindOf, isRunningTask, hasDailyFailures, isHeldTask } from './task-model.js';
 import { badgeText } from './task-parallel.js';
