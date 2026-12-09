@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { Button, Combobox, ConfirmDialog, Dialog, Field, Hint, InlineMessage, Select, TextInput } from '../components/index.js';
-import { MAX_TITLE_CHARS } from '../../lib/document-title.js';
+import { MAX_TITLE_CHARS } from '../../lib/contracts/materials/document-groups.js';
 import { deleteFailureText, moveTargets, nodeAt, placeTargets, shiftPlace, structureFailureText } from './book-structure.js';
 
 /* 复习全书 structure from the page (#470, docs/review-book.md "Structure"): 更多 › 改名… / 移动到… / 删除这个知识点…, beside 编辑这个知识点….

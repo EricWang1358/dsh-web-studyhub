@@ -1,9 +1,9 @@
 /* The pure side of the one-click MinerU card (ui/MineruInstallCard.jsx): which of six states the card shows, the one wording of each state, the one fix
    button of each failure, and the six steps of an install. No React, so it runs in tests. The stage names are the backend's own
-   (lib/mineru-install-text.js), translated through the catalogue like every other sentence. */
+   (lib/contracts/local-tool-progress.js), translated through the catalogue like every other sentence. */
 
 import { ui, uiFormat, uiMessage } from './i18n.js';
-import { MINERU_STAGE_NAMES } from '../lib/mineru-install-text.js';
+import { MINERU_STAGE_NAMES } from '../lib/contracts/local-tool-progress.js';
 import { sizeLabel } from './mineru-flow.js';
 
 export const STAGES = Object.freeze(['tools', 'python', 'package', 'models', 'enable', 'check']);

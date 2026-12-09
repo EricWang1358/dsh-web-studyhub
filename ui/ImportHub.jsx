@@ -8,8 +8,9 @@ import { sourceFormatLabel } from './SourcePicker.jsx';
 import LargeDocumentCard, { ConverterMain } from './LargeDocumentCard.jsx';
 import { PdfConversion } from './pdf-conversion-lazy.jsx';
 import { looksLikeConvertedJson } from '../lib/converted-document.js';
-import { LARGE_DOCUMENT_LIMITS, classifyImportFailure } from '../lib/large-documents.js';
-import { IMPORT_ERROR, MAX_OFFICE_BYTES, MAX_TEXT_DOCUMENT_BYTES, isSlideFormat, maxBytesFor, megabytes } from '../lib/contracts/materials/document-file.js';
+import {
+  LARGE_DOCUMENT_LIMITS, classifyImportFailure, IMPORT_ERROR, MAX_OFFICE_BYTES, MAX_TEXT_DOCUMENT_BYTES, isSlideFormat, maxBytesFor, megabytes,
+} from '../lib/contracts/materials/document-file.js';
 import { AUDIO_EXTENSIONS, SUBTITLE_TIMED_EXTENSIONS } from '../lib/contracts/audio-setup-contract.js';
 import { useRetrievalStatus } from './retrieval-status.js';
 import { SELECTION_CHARS } from '../lib/limits.js';

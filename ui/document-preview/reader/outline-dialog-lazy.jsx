@@ -2,7 +2,7 @@ import React from 'react';
 import { ui, uiFormat } from '../../i18n.js';
 import { Button, Dialog, LoadingState } from '../../components/index.js';
 import { deferredView } from '../../deferred-view.jsx';
-import { displayTitle } from '../../../lib/document-title.js';
+import { displayTitle } from '../../../lib/contracts/materials/document-groups.js';
 
 /* "AI 重新分段…" on a row of the 资料 page (OutlineDialog.jsx): a press away, never on the daily path, so the dialog, the 让 AI 帮你 flow under it
    (OutlineAssist.jsx, its segment dialog and model gate) and the reader's stylesheet that flow brings arrive with their own chunk the first time it is
