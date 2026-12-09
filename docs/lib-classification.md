@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 21 |
+| Used by ui | 19 |
 | Used by several contexts | 109 |
-| Used by exactly one context | 160 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 129 |
+| Used by exactly one context | 161 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 130 |
 
-## Used by ui (21)
+## Used by ui (19)
 
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
@@ -30,10 +30,8 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/job-contract.js`: 1 ui file; contexts audio, generation, jobs; 3 other lib files
 - `lib/learner.js`: 1 ui file; context coach; 5 other lib files
 - `lib/question-voice.js`: 3 ui files; 3 other lib files
-- `lib/release-notes.js`: 1 ui file; 1 other lib file
 - `lib/repair-evidence.js`: 1 ui file; context generation
 - `lib/sections.js`: 4 ui files; context generation; 12 other lib files
-- `lib/semver.js`: 2 ui files; context generation; 4 other lib files
 - `lib/study-image-markdown.js`: 1 ui file; contexts authoring, notes; 3 other lib files
 - `lib/symbolic-proof.js`: 1 ui file
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
@@ -150,7 +148,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (160)
+## Used by exactly one context (161)
 
 - `lib/annotation.js`: context materials; 2 other lib files
 - `lib/answer-card-materials.js`: context generation
@@ -291,6 +289,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/run-title.js`: context library; 1 other lib file
 - `lib/section-weights.js`: context generation; 1 other lib file
 - `lib/selection-evidence.js`: context generation; 2 other lib files
+- `lib/semver.js`: context generation; 5 other lib files
 - `lib/sm2.js`: context study; 6 other lib files
 - `lib/snapshot-time.js`: context library
 - `lib/source-archive.js`: context materials; 2 other lib files
@@ -313,7 +312,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (129)
+## Used by none of these (other lib files, entry points, scripts and tests only) (130)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -411,6 +410,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/plan-weekly.js`: 4 other lib files
 - `lib/reasoning-effort.js`: 7 other lib files
 - `lib/recommend-text.js`: 1 other lib file
+- `lib/release-notes.js`: 2 other lib files
 - `lib/retrieval-extension.js`: 1 other lib file
 - `lib/retrieval-host.js`: 3 other lib files
 - `lib/retrieval-index-ingest.js`: 1 other lib file

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { errorMessage, ui, uiFormat } from '../i18n.js';
 import { Button, Icon, InlineMessage, ProgressBar } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
-import { isNewerVersion } from '../../lib/semver.js';
+import { isNewerVersion } from '../../lib/contracts/update-contract.js';
 import { hasTauriBridge, installDesktopUpdate } from './ipc.js';
 import css from './desktop.css';
 

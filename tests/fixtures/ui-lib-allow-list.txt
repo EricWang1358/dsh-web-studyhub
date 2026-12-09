@@ -38,6 +38,7 @@ lib/contracts/question-presentation.js | Browser question kinds, cloze markers, 
 lib/contracts/reader-passage-contract.js | The document reader locates stored quotes and shares passage identity with selection jobs and bilingual rendering.
 lib/contracts/store-contract.js | Practice preferences use a browser contract for saved values and update payloads.
 lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
+lib/contracts/update-contract.js | The update watcher, dialog and Desktop guide share version comparisons and localized release notes with the host.
 lib/contracts/wrong-book-read.js | Wrong Book and host recommendations share topic and deck grouping and saved retell signals.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
 lib/deck-format.js | The import prompt describes the deck format the host accepts.
@@ -48,10 +49,8 @@ lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds th
 lib/job-contract.js | The task console adapts legacy snapshots which lack an embedded job contract.
 lib/learner.js | Coach settings display the available learner preference vocabulary.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
-lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
 lib/repair-evidence.js | Draft displays the repair evidence emitted by its review and validation jobs.
 lib/sections.js | Reader outlines and coverage forms use the same sections as host coverage calculations.
-lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
 lib/study-image-markdown.js | Draft previews read the saved local image markers used by the host.
 lib/symbolic-proof.js | Science Settings loads the local symbolic calculator on demand.
 lib/usage-registry.js | Usage surfaces label the stable operation names written to usage entries.

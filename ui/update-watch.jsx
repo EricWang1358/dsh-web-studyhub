@@ -7,7 +7,7 @@ import { ui, uiFormat, errorMessage, useUiLanguage } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { Badge, Button, Dialog, LoadingState, Tooltip, useToast } from './components/index.js';
 import { lazyBoundary } from './lazy-boundary.jsx';
-import { isNewerVersion } from '../lib/semver.js';
+import { isNewerVersion } from '../lib/contracts/update-contract.js';
 export { isNewerVersion };
 import chipCss from './update-chip.css';
 import { useStudy } from './study-context.jsx';

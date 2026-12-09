@@ -168,6 +168,10 @@ The Markdown contract supplies formula scanning, model text decoding and the loc
 
 The document reader also uses [lib/contracts/reader-passage-contract.js](../lib/contracts/reader-passage-contract.js) to locate quotes, match ongoing passage jobs and identify paragraphs for bilingual view. Existing host callers retain their own entry points. The reader contract stays off the workspace and Desktop first-load graphs.
 
+## Browser update contract
+
+The workspace update watcher, Desktop upgrade guide and update dialog share the [browser update contract](../lib/contracts/update-contract.js) for version comparison and localized release notes. The original version and notes modules remain the implementation. The host owns feed requests, caching and installation. The production builds keep the dialog deferred. Sharing the watcher entry adds about 0.7 KB of release-note selection to the initial Host and Desktop graphs. The Host workspace still loads in six dependency waves.
+
 ## Browser Live transcript contract
 
 Live Class uses [lib/contracts/live-transcript.js](../lib/contracts/live-transcript.js) for excerpt selection, its bounds and the rule for displaying an already-Chinese line. The transcript contract loads with Live Class.

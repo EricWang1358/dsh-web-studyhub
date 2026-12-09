@@ -12,7 +12,7 @@ import Markdown from './Markdown.jsx';
 import { formatDateTime } from './format.js';
 import { useCopyFeedback } from './use-copy-feedback.js';
 import { ExtensionUpdateNotice } from './ExtensionPanel.jsx';
-import { selectReleaseNotes } from '../lib/release-notes.js';
+import { selectReleaseNotes } from '../lib/contracts/update-contract.js';
 import css from './update.css';
 import { setRetrievalStatus, useRetrievalStatus } from './retrieval-status.js';
 import { useStudy } from './study-context.jsx';
