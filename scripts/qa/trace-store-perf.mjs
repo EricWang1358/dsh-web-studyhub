@@ -1,0 +1,87 @@
+/* node scripts/qa/trace-store-perf.mjs [sampleCount]
+   Measures local trace overhead on a temporary library. JSON includes each timed sample. */
+import { appendFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createPipelineTraceStore } from '../../lib/runtime/pipeline-tracer-store.js';
+import { withStoreLock } from '../../lib/store-lock.js';
+
+const sampleCount = Number(process.argv[2] ?? 200);
+if (!Number.isSafeInteger(sampleCount) || sampleCount < 1) throw new Error('Expected a positive sample count');
+const root = await mkdtemp(join(tmpdir(), 'trace-store-perf-'));
+const endMs = Date.now();
+const span = {
+  traceId: 'perf-job', jobId: 'perf-job', attemptId: 'perf-attempt',
+  stage: 'plan', status: 'executed', startMs: endMs - 20, endMs, durationMs: 20,
+};
+const appends = [];
+const lockRoot = join(root, 'lock-only');
+const store = createPipelineTraceStore({
+  root, now: () => endMs,
+  async append(...args) {
+    const started = performance.now();
+    await appendFile(...args);
+    appends.push(performance.now() - started);
+  },
+});
+
+async function sample() {
+  const started = performance.now();
+  const pending = store.recordSpan(span);
+  const enqueueMs = performance.now() - started;
+  const result = await pending;
+  if (!result.ok) throw new Error('Could not write benchmark span: ' + result.reason);
+  return { enqueueMs, writeMs: result.durationMs, appendFileMs: appends.at(-1) };
+}
+
+async function sampleLock() {
+  const started = performance.now();
+  await withStoreLock(lockRoot, async () => {});
+  return performance.now() - started;
+}
+
+async function sampleBurst(offset, count) {
+  const started = performance.now();
+  const writes = Array.from({ length: count }, (_, index) => store.recordSpan({
+    ...span,
+    spanId: 'burst-' + offset + '-' + index,
+  }));
+  const results = await Promise.all(writes);
+  const completionMs = performance.now() - started;
+  if (!results.every(result => result.ok)) throw new Error('Could not write benchmark burst');
+  return {
+    spans: count,
+    completionMs,
+    amortizedMsPerSpan: completionMs / count,
+    spanLatencyP50Ms: percentiles(results, 'durationMs').p50,
+    spanLatencyP95Ms: percentiles(results, 'durationMs').p95,
+  };
+}
+
+function percentiles(samples, key) {
+  const sorted = samples.map(sample => sample[key]).sort((a, b) => a - b);
+  return { p50: sorted[Math.ceil(sorted.length * 0.5) - 1], p95: sorted[Math.ceil(sorted.length * 0.95) - 1] };
+}
+
+try {
+  const warmup = await sample();
+  const samples = [];
+  for (let index = 0; index < sampleCount; index++) samples.push(await sample());
+  const batchSize = Math.min(20, sampleCount);
+  const bursts = [];
+  for (let offset = 0; offset < sampleCount; offset += batchSize) {
+    bursts.push(await sampleBurst(offset, Math.min(batchSize, sampleCount - offset)));
+  }
+  await sampleLock();
+  const lockSamples = [];
+  for (let index = 0; index < sampleCount; index++) lockSamples.push({ lockMs: await sampleLock() });
+  const summary = Object.fromEntries(Object.keys(warmup).map(key => [key, percentiles(samples, key)]));
+  summary.lockMs = percentiles(lockSamples, 'lockMs');
+  summary.burstAmortizedMsPerSpan = percentiles(bursts, 'amortizedMsPerSpan');
+  summary.burstSpanLatencyP50Ms = percentiles(bursts, 'spanLatencyP50Ms');
+  summary.burstSpanLatencyP95Ms = percentiles(bursts, 'spanLatencyP95Ms');
+  console.log(JSON.stringify({ date: new Date(endMs).toISOString(), node: process.version, platform: process.platform,
+    warmup, summary, samples, bursts, lockSamples }, null, 2));
+} finally {
+  await rm(root, { recursive: true, force: true });
+}
