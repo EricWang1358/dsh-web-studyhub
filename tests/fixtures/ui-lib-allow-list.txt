@@ -27,6 +27,8 @@ lib/contexts/system/board-study-targets.js | Board shortcut suggestions and quic
 lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
 lib/contracts/book/link.js | Review Book interprets typed study links without loading its navigation index.
 lib/contracts/book/navigation.js | Book contents, lookup and quick reference use the shared index in the lazy reading view.
+lib/contracts/course-method-card.js | The card requests the host stage view and falls back to the same progress, readiness and schedule for full state.
+lib/contracts/course-method-contract.js | Course methods and guided practice share stage options and grading with the host.
 lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material role suggestions and personal defaults.
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
@@ -44,10 +46,6 @@ lib/course-book-ai-anchor.js | Book rendering resolves AI selection anchors made
 lib/course-book-ai-text.js | Book views parse and preserve the same AI block markers the writer stores.
 lib/course-book-own-titles.js | Book history and actions use the title rules for user-owned book files.
 lib/course-book-qa-text.js | The book and practice view share the persisted Q&A marker and card identity rules.
-lib/course-method-gate.js | The course method card displays readiness computed by the same gate the host uses.
-lib/course-method-progress.js | The course method card presents the saved stage progress the host records.
-lib/course-method-schedule.js | The course method card summarizes the method's shared scheduling options.
-lib/course-method.js | Guided study controls use the shared course activities and alternatives.
 lib/course-rules.js | The course editor and generation form validate draft rule fields shared with the host.
 lib/course-setup.js | The setup checklist uses the same completion conditions as the saved course setup.
 lib/course-tree.js | Course and deck selectors need stable paths and inherited scope matching.

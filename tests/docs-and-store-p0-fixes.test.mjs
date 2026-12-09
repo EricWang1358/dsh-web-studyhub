@@ -205,7 +205,8 @@ test('atomicWriteFile supports fsync, retries Windows EPERM/EBUSY, and cleans up
   const target = join(dir, 'nested', 'data.json');
 
   // Retries transient EBUSY twice then succeeds with fsync.
-  let attempts = 0;
+  let attempts = 0, preparedPath;
+  const stages = [];
   const { rename } = await import('node:fs/promises');
   await atomicJson(target, { ok: true, n: 1 }, {
     ensureDir: true,
@@ -213,13 +214,22 @@ test('atomicWriteFile supports fsync, retries Windows EPERM/EBUSY, and cleans up
     space: 2,
     trailingNewline: true,
     wait: async () => {},
+    onTempStage: (stage) => { stages.push(stage); },
+    beforeReplace: async (temp) => {
+      stages.push('before-replace');
+      preparedPath = temp;
+      assert.deepEqual(JSON.parse(await readFile(temp, 'utf8')), { ok: true, n: 1 });
+      await assert.rejects(readFile(target, 'utf8'), { code: 'ENOENT' });
+    },
     rename: async (from, to) => {
+      assert.equal(from, preparedPath, 'each retry replaces from the already prepared file');
       attempts++;
       if (attempts < 3) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
       return rename(from, to);
     },
   });
   assert.equal(attempts, 3);
+  assert.deepEqual(stages, ['after-temp-write', 'after-fsync', 'before-replace']);
   assert.deepEqual(JSON.parse(await readFile(target, 'utf8')), { ok: true, n: 1 });
   assert.deepEqual(await readdir(join(dir, 'nested')), ['data.json'], 'no .tmp left behind after retry success');
 

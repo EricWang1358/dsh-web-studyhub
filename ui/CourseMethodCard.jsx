@@ -17,10 +17,8 @@ import {
   courseMethod,
   remapMethodOnStageMove,
   remapMethodOnStageRemove,
-} from '../lib/course-method.js';
-import { methodProgress } from '../lib/course-method-progress.js';
-import { stageGate } from '../lib/course-method-gate.js';
-import { methodStageSchedule } from '../lib/course-method-schedule.js';
+} from '../lib/contracts/course-method-contract.js';
+import { courseMethodSelector, courseMethodStageRequest, methodProgress, methodStageSchedule, stageGate } from '../lib/contracts/course-method-card.js';
 import { ACTIVITY_LABELS, currentMethodStage, openCourseMaterialImport, stageAlternatives, stageNeedsMaterial, useMethodAlternativeOpen } from './method-alternatives.js';
 import css from './course-method-card.css';
 
@@ -257,10 +255,7 @@ export default function CourseMethodCard({ course, readout = null, data = null, 
   const dataRevision = resolvedData?.revision ?? '';
   useLiveEffect(isLive => {
     if (!own || readout || !courseName || typeof call !== 'function') return;
-    call('course.method.get', {
-      ...(courseId ? { id: courseId } : {}),
-      course: courseName,
-    }).then(res => {
+    call('course.method.get', courseMethodSelector(courseId, courseName)).then(res => {
       if (!isLive() || !res?.progress || !res?.gate) return;
       setRemoteView({
         courseId,
@@ -348,11 +343,7 @@ export default function CourseMethodCard({ course, readout = null, data = null, 
   const jumpToStage = async targetIndex => {
     setWorking(true); setError('');
     try {
-      const res = await act('course.method.save', {
-        ...(course.id ? { id: course.id } : {}),
-        course: course.name,
-        stageIndex: targetIndex,
-      }, undefined, { rethrow: true });
+      const res = await act('course.method.save', courseMethodStageRequest(course.id, course.name, targetIndex), undefined, { rethrow: true });
       if (res?.progress && res?.gate) {
         setRemoteView({
           courseId,

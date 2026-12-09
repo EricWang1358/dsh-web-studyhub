@@ -20,7 +20,7 @@ import css from './guided-study.css';
 import GuidedStudyStart from './GuidedStudyStart.jsx';
 import { hasOptions } from '../../lib/card-kinds.js';
 import { fixedOptionLabel } from '../option-label.js';
-import { rubricAttemptPassed } from '../../lib/course-method.js';
+import { rubricAttemptPassed } from '../../lib/contracts/course-method-contract.js';
 import { playSound } from '../sound-effects.js';
 import { ClozeQuestion } from '../review/QuestionParts.jsx';
 import TaskCardRun from '../TaskCardRun.jsx';
