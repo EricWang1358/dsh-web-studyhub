@@ -98,6 +98,7 @@ test('Manage keeps the deck order and keyboard path as it draws more cards', { t
         assert.equal(await rows.count(), 120, 'a deck reorder does not change the list budget');
 
         const edit = page.getByRole('button', { name: en ? 'Edit deck' : '编辑题组', exact: true });
+        await until(() => edit.isEnabled(), 'Edit deck after reorder');
         await focusByKeyboard(edit);
         await edit.press('Enter');
         const draftTitle = page.locator('.draft-title-field input');
