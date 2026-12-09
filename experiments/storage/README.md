@@ -7,7 +7,7 @@ Issue #2510 records the case for retaining the JSON store as the default while m
 | Consumer | Behavior to preserve |
 | --- | --- |
 | [Runtime and scoped domains](../../lib/runtime.js) | Injected storage can replace Store. Scoped readers and mutations keep field ownership, revision and frozen-cache semantics. |
-| [Store read and write paths](../../lib/store.js) | Original synchronous shape for a manifest stamp, in-flight load and committed cache. Preserve legacy upgrades, unknown fields and failure on newer versions. Commit writes selected shards then installs the manifest atomically. |
+| [Store read and write paths](../../lib/store.js) | Keep the inexpensive manifest change token, in-flight load and committed cache. Preserve legacy upgrades, unknown fields and failure on newer versions. Commit writes selected shards then installs the manifest atomically. |
 | [Store lock](../../lib/store-lock.js) | Serialize same-library writes across processes, refuse reentrancy and leave a valid old manifest after failures. |
 | [Job persistence contract](../../tests/unified-runtime-store-contract.test.mjs) | Versioning and revision conflicts must fail without replacing an existing checkpoint or writing over a different job. |
 | [Restore paths](../../lib/store.js) | Validate input, save a backup, refuse unreadable sources and preserve a readable prior library if restore fails. |
