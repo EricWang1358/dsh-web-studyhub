@@ -1,7 +1,7 @@
 import { ui, uiFormat } from '../i18n.js';
 import { META_DOT, joinMeta, formatElapsed } from '../format.js';
 import { formatCompactTokens } from '../../lib/token-usage.js';
-import { LIMITS, ROUND_LIMIT } from '../../lib/coverage-strength.js';
+import { COVERAGE_PLAN_LIMITS, ROUND_LIMIT } from '../../lib/contracts/generation-contract.js';
 import { classifyFailure, shortCauseOf, THIN_CHARS } from '../../lib/generation-failure.js';
 
 /* 覆盖: the words of coverage, written ONCE (README docs/plans/coverage-generation). The 任务 console's 资料部分, the draft page, the 资料 row, the reader's toolbar, outline and
@@ -606,8 +606,8 @@ export const raisedLine = (raised) => uiFormat('题数少于所选资料的份�
 export function cappedLine(capped) {
   const list = Array.isArray(capped) ? capped : [];
   return [
-    list.includes('total') && uiFormat('计划到了一次出题的上限：最多 {0} 题。', [LIMITS.total]),
-    list.some((item) => String(item).startsWith('source:')) && uiFormat('同一份资料最多 {0} 题，计划已减到这个数。', [LIMITS.perSource]),
+    list.includes('total') && uiFormat('计划到了一次出题的上限：最多 {0} 题。', [COVERAGE_PLAN_LIMITS.total]),
+    list.some((item) => String(item).startsWith('source:')) && uiFormat('同一份资料最多 {0} 题，计划已减到这个数。', [COVERAGE_PLAN_LIMITS.perSource]),
     list.includes('section') && uiFormat('一个小节最多出一轮的题（每轮最多 {0} 题），所以很长的小节题数低于这一档的密度。', [ROUND_LIMIT]),
   ].filter(Boolean).join(' ');
 }

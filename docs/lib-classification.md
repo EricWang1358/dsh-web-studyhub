@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 103 |
-| Used by several contexts | 77 |
-| Used by exactly one context | 133 |
+| Used by ui | 101 |
+| Used by several contexts | 78 |
+| Used by exactly one context | 134 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 109 |
 
-## Used by ui (103)
+## Used by ui (101)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -48,7 +48,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-tree.js`: 14 ui files; contexts generation, library, materials, study; 28 other lib files
 - `lib/courses.js`: 16 ui files; contexts authoring, coach, courses, generation, library, study; 17 other lib files
 - `lib/coverage-run.js`: 5 ui files; contexts generation, library; 5 other lib files
-- `lib/coverage-strength.js`: 5 ui files; context generation; 5 other lib files
 - `lib/coverage.js`: 3 ui files; context generation; 5 other lib files
 - `lib/crunch-plan.js`: 1 ui file; 11 other lib files
 - `lib/custom-plan.js`: 2 ui files; contexts courses, generation; 7 other lib files
@@ -66,7 +65,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/footnote-html.js`: 3 ui files; 3 other lib files
 - `lib/footnote-syntax.js`: 6 ui files; 5 other lib files
 - `lib/generation-failure.js`: 2 ui files; context generation; 7 other lib files
-- `lib/generation-modules.js`: 2 ui files; contexts authoring, generation; 8 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
 - `lib/import-errors.js`: 1 ui file; context materials; 2 other lib files
 - `lib/inbox-kinds.js`: 2 ui files; context library; 3 other lib files
@@ -120,7 +118,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 14 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (77)
+## Used by several contexts (78)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 39 other lib files
@@ -156,6 +154,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/focus-progress.js`: contexts generation, library; 4 other lib files
 - `lib/focus.js`: contexts audio, authoring, bank, courses, generation, library, materials, recording, study; 33 other lib files
 - `lib/followup.js`: contexts bank, coach, materials, notes, study; 5 other lib files
+- `lib/generation-modules.js`: contexts authoring, generation; 9 other lib files
 - `lib/generation-settings.js`: contexts audio, generation, materials, system; 17 other lib files
 - `lib/generation.js`: contexts authoring, bank, generation, library, study; 27 other lib files
 - `lib/guided-question-prep.js`: contexts jobs, study
@@ -200,7 +199,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (133)
+## Used by exactly one context (134)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -256,6 +255,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/coverage-materials.js`: context generation; 4 other lib files
 - `lib/coverage-plan.js`: context generation; 2 other lib files
 - `lib/coverage-round.js`: context generation; 5 other lib files
+- `lib/coverage-strength.js`: context generation; 6 other lib files
 - `lib/custom-apply.js`: context library
 - `lib/custom-fill.js`: context library
 - `lib/custom-preview.js`: context library
