@@ -301,6 +301,24 @@ The existing browser checks for native PDF page turns and converted formula scro
 
     node --test --test-concurrency=1 tests/reader-pdf-view-browser.test.mjs tests/reader-formula-scroll-browser.test.mjs
 
+### Main rerun and Chromium working set
+
+On 2026-12-09, a second run at main commit `c1ace28150a3d5b75e929b825430a486f6f04370` used Windows 11, Ryzen 9 7945HX, Node 22.22.3 and headless Chromium 151.0.7922.34. It used the same fixtures and the Chinese light-theme reader at device scale 1. The standard probe writes a separate trace.
+
+    npm run build
+    node scripts/qa/perf-reader.mjs --rounds 3 --width 1440 --trace --out output/perf/reader-2512-main
+
+All nine standard samples across 20, 100 and 200 pages had zero main-thread tasks over 200 ms. The 200-page samples painted page 1 in 528.8–570.7 ms, reached page 200 in 199.5–202.7 ms, returned to the cached first page in 42.3–43.6 ms and peaked at 44.1–44.5 MiB of page V8 heap. The output directory contains `result.json`, screenshots and the separate trace.
+
+A diagnostic run repeated the same journey twice per page count and viewport. It sampled Chromium's process list through CDP `SystemInfo.getProcessInfo` and read each process's Windows working set with psutil 7.0.0. The 200-page journeys had 12–15 working-set samples per run, with observed median sample intervals of 112–128 ms. Each row below gives the range of the two per-run peaks.
+
+| 200-page viewport | Sum of Chromium working sets (MiB) | Largest renderer working set (MiB) | Page V8 heap (MiB) | Tasks over 200 ms |
+| --- | ---: | ---: | ---: | --- |
+| 1440 × 900 | 624.1–672.1 | 275.3–277.9 | 44.2–47.2 | One per run, 214 and 230 ms |
+| 420 × 900 | 597.1–601.1 | 268.5–271.6 | 40.2–41.3 | Zero in both runs |
+
+The process sum includes browser, renderer, GPU and utility process working sets and can count shared resident pages more than once. The PDF worker's heap, canvas allocations and GPU device memory remain outside the breakdown. The two wide-screen tasks appeared only during the additionally instrumented runs. The measurements leave their cause open. The working-set figures characterize this fixture on this machine. Memory on lower-spec hardware and with scanned or image-heavy originals still needs measurement.
+
 ## Switches and contracts
 
 - `STUDY_STORE_PRIVATE=1` turns the shared parsed shards off: every transaction parses private copies, as in 2.4.0. `STUDY_STORE_FREEZE=1` still deep-freezes the whole cached state for tests.
