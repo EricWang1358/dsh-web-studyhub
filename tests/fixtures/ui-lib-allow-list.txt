@@ -48,7 +48,6 @@ lib/course-book-ai-anchor.js | Book rendering resolves AI selection anchors made
 lib/course-book-ai-text.js | Book views parse and preserve the same AI block markers the writer stores.
 lib/course-book-own-titles.js | Book history and actions use the title rules for user-owned book files.
 lib/course-book-qa-text.js | The book and practice view share the persisted Q&A marker and card identity rules.
-lib/course-rules.js | The course editor and generation form validate draft rule fields shared with the host.
 lib/course-setup.js | The setup checklist uses the same completion conditions as the saved course setup.
 lib/course-tree.js | Course and deck selectors need stable paths and inherited scope matching.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
@@ -81,9 +80,7 @@ lib/math-scan.js | The UI renders the same formula boundaries recognized in stor
 lib/mineru-install-text.js | Conversion setup presents recovery and installation messages from the local importer.
 lib/model-effort.js | Effort controls prepare provider and effort options accepted by the host.
 lib/model-text.js | Study text renders the same sanitized presentation of model content as the backend.
-lib/notation.js | The Generate form displays and normalizes notation names accepted by generation.
 lib/plan-weekly.js | The book's exam-week view presents the shared plan sequence.
-lib/question-references.js | Question editors and case generation read the same example reference fields.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
 lib/recommend-text.js | Wrong Book shows the same recommendation text interpreted by study logic.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
@@ -92,7 +89,6 @@ lib/review-integrity.js | Draft and Manage interpret the same saved review state
 lib/sections.js | Reader outlines and coverage forms use the same sections as host coverage calculations.
 lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
 lib/source-provenance.js | Source and citation views report provenance written by the material library.
-lib/stage-effort.js | Generation Settings presents the effort policies applied to model stages.
 lib/stage-usage.js | Generation status groups persisted usage records by their shared stage keys.
 lib/study-image-markdown.js | Draft previews read the saved local image markers used by the host.
 lib/study-image-policy.js | Reader image previews apply the local path policy shared with the host.

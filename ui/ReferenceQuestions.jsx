@@ -3,7 +3,7 @@ import { ui, uiFormat } from './i18n.js';
 import SourcePicker from './SourcePicker.jsx';
 import { Button, Disclosure, InlineMessage, NumberInput } from './components/index.js';
 import { referenceSelection } from './reference-questions.js';
-import { QUESTION_REFERENCE_LIMITS, QUESTION_REFERENCE_HARD_LIMITS, QUESTION_REFERENCE_FORMAT_DEFAULT } from '../lib/question-references.js';
+import { QUESTION_REFERENCE_LIMITS, QUESTION_REFERENCE_HARD_LIMITS, QUESTION_REFERENCE_FORMAT_DEFAULT } from '../lib/contracts/generation-contract.js';
 import { formatNumber } from './format.js';
 import { useStudy } from './study-context.jsx';
 

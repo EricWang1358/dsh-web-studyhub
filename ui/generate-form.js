@@ -5,10 +5,9 @@
 import { ui, uiFormat } from './i18n.js';
 import { sourceFormat } from '../lib/contracts/materials/document-groups.js';
 import { documentCount } from './generation-status.js';
-import { normalizeNotation } from '../lib/notation.js';
 import {
   autoCompleteOf, BASIC_KINDS, DEFAULT_LEVEL, densityOf, DEPTHS, GENERATION_LEARNER_LEVELS, kindsOfLegacyKind, legacyKindOf,
-  levelOf, LEVELS, performanceOfDepth, requestKinds, splitCount, STRENGTH,
+  levelOf, LEVELS, normalizeNotation, performanceOfDepth, requestKinds, splitCount, STRENGTH,
 } from '../lib/contracts/generation-contract.js';
 import { parseTokenBudget } from '../lib/contracts/coverage-resume.js';
 import { GOAL_QUESTIONS_MAX } from '../lib/limits.js';
