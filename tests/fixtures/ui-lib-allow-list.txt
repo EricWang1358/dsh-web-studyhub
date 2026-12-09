@@ -10,7 +10,6 @@ lib/application-messages.js | The UI translates the same error and status messag
 lib/ask-prompt.js | Reader range controls share page and evidence limits with the host.
 lib/assist-contract.js | Assist surfaces construct requests and interpret summaries using the shared action contract.
 lib/board-model.js | Dashboard and study-board controls read and edit the same board shapes as the host.
-lib/book-flip.js | The book's flip mode uses the same question projection as saved review content.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
 lib/contexts/audio/live-excerpt-selection.js | Live Class submits excerpts in the same selection format as its host action.
@@ -21,6 +20,7 @@ lib/contexts/notes/note-links.js | Notes resolves the shared links and automatic
 lib/contexts/study/fsrs-read.js | The workspace needs scheduling defaults without loading the separate FSRS preview calculation.
 lib/contexts/system/board-study-targets.js | Board shortcut suggestions and quick practice resolve the host's saved study targets.
 lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
+lib/contracts/book/content.js | The book reading view projects saved note blocks, selection anchors and mistakes without write helpers.
 lib/contracts/book/link.js | Review Book interprets typed study links without loading its navigation index.
 lib/contracts/book/navigation.js | Book contents, lookup and quick reference use the shared index in the lazy reading view.
 lib/contracts/book/plan.js | Book plans show the shared weekly range, exam handover and the selected custom book parts.
@@ -43,10 +43,6 @@ lib/contracts/reader-passage-contract.js | The document reader locates stored qu
 lib/contracts/store-contract.js | Practice preferences use a browser contract for saved values and update payloads.
 lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
 lib/converted-document.js | The import dialog recognizes converted document formats using the host's metadata rules.
-lib/course-book-ai-anchor.js | Book rendering resolves AI selection anchors made by the host against the displayed text.
-lib/course-book-ai-text.js | Book views parse and preserve the same AI block markers the writer stores.
-lib/course-book-own-titles.js | Book history and actions use the title rules for user-owned book files.
-lib/course-book-qa-text.js | The book and practice view share the persisted Q&A marker and card identity rules.
 lib/course-setup.js | The setup checklist uses the same completion conditions as the saved course setup.
 lib/course-tree.js | Course and deck selectors need stable paths and inherited scope matching.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.

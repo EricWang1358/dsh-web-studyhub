@@ -24,7 +24,9 @@ import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-ha
 
 const SHARED_MUST_EXCLUDE = [
   'lib/contracts/audio-setup-contract.js',
+  'lib/contracts/book/content.js',
   'lib/contracts/book/plan.js',
+  'lib/course-book-ai-anchor.js',
   'lib/plan-weekly.js',
   'lib/contracts/course-method-card.js',
   'lib/course-method-gate.js',
@@ -213,6 +215,11 @@ test('DSH Host client.workspace excludes conditional home panels, helper barrel 
   const closure = measureStaticClosure(built.metafile, built.outputFiles, 'ui/host/workspace.jsx');
   t.diagnostic(`DSH Host workspace: ${closure.chunks.size} chunks, ${closure.waves} waves, ${closure.inputs.size} modules, ${closure.metaBytes} B meta / ${closure.rawBytes} B raw / ${closure.gzBytes} B gz`);
   assertHomeDesktopGuardrails('DSH Host', closure, SHARED_MUST_EXCLUDE, HOST_BUDGET);
+  for (const entry of ['ui/book/BookEditor.jsx', 'ui/book/BookExport.jsx']) {
+    const { inputs } = measureStaticClosure(built.metafile, built.outputFiles, entry);
+    for (const file of ['lib/contracts/book/content.js', 'lib/course-book-ai-anchor.js', 'lib/book-flip.js'])
+      assert.ok(!inputs.has(file), `${entry} loads without the book reading projection ${file}`);
+  }
 });
 
 test('Desktop desktop.js excludes conditional home panels, desktop setup/upgrade/notice parts, helper leaks, and stale CSS', async (t) => {

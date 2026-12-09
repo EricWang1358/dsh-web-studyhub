@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 56 |
-| Used by several contexts | 96 |
-| Used by exactly one context | 150 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 118 |
+| Used by ui | 51 |
+| Used by several contexts | 97 |
+| Used by exactly one context | 151 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 121 |
 
-## Used by ui (56)
+## Used by ui (51)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -23,14 +23,9 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/ask-prompt.js`: 4 ui files; contexts generation, materials
 - `lib/assist-contract.js`: 2 ui files; 1 other lib file
 - `lib/board-model.js`: 25 ui files; 15 other lib files
-- `lib/book-flip.js`: 1 ui file; 1 other lib file
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 4 other lib files
-- `lib/course-book-ai-anchor.js`: 1 ui file
-- `lib/course-book-ai-text.js`: 5 ui files; context generation; 10 other lib files
-- `lib/course-book-own-titles.js`: 2 ui files; 5 other lib files
-- `lib/course-book-qa-text.js`: 4 ui files; contexts generation, notes, study; 7 other lib files
 - `lib/course-setup.js`: 1 ui file
 - `lib/course-tree.js`: 14 ui files; contexts generation, library, materials, study; 27 other lib files
 - `lib/courses.js`: 16 ui files; contexts authoring, coach, courses, generation, library, study; 17 other lib files
@@ -73,7 +68,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 14 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (96)
+## Used by several contexts (97)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 38 other lib files
@@ -95,6 +90,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-book-card-numbers.js`: contexts generation, study; 6 other lib files
 - `lib/course-book-confusables.js`: contexts generation, study; 3 other lib files
 - `lib/course-book-files.js`: contexts generation, library; 14 other lib files
+- `lib/course-book-qa-text.js`: contexts generation, notes, study; 8 other lib files
 - `lib/course-book.js`: contexts generation, library, study; 9 other lib files
 - `lib/course-method-gate.js`: contexts courses, library; 2 other lib files
 - `lib/course-method-progress.js`: contexts courses, library, study; 8 other lib files
@@ -172,7 +168,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (150)
+## Used by exactly one context (151)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -204,6 +200,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/card-schedule.js`: context study; 10 other lib files
 - `lib/case-types.js`: context generation; 3 other lib files
 - `lib/converted-chapter-stamps.js`: context materials; 2 other lib files
+- `lib/course-book-ai-text.js`: context generation; 11 other lib files
 - `lib/course-book-ai.js`: context library; 1 other lib file
 - `lib/course-book-card-index.js`: context generation; 2 other lib files
 - `lib/course-book-crunch.js`: context library; 1 other lib file
@@ -325,7 +322,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (118)
+## Used by none of these (other lib files, entry points, scripts and tests only) (121)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -346,6 +343,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/audio-usage.js`: 2 other lib files
 - `lib/board.js`: 3 other lib files
 - `lib/book-agent-view.js`: 3 other lib files
+- `lib/book-flip.js`: 2 other lib files
 - `lib/book-footnote-binding.js`: 2 other lib files
 - `lib/book-footnotes.js`: 2 other lib files
 - `lib/book-parked-text.js`: 4 other lib files
@@ -353,9 +351,11 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/calculation-teaching.js`: 1 other lib file
 - `lib/chem-text.js`: 3 other lib files
 - `lib/code-comment.js`: 2 other lib files
+- `lib/course-book-ai-anchor.js`: 1 other lib file
 - `lib/course-book-cards.js`: 2 other lib files
 - `lib/course-book-export.js`: 1 other lib file
 - `lib/course-book-lookup.js`: 4 other lib files
+- `lib/course-book-own-titles.js`: 5 other lib files
 - `lib/course-book-remap.js`: 2 other lib files
 - `lib/course-book-unplaced.js`: 3 other lib files
 - `lib/course-book-view.js`: 2 other lib files

@@ -3,8 +3,7 @@ import { uiFormat } from '../i18n.js';
 import Markdown from '../Markdown.jsx';
 import { bookResolver } from './BookLinks.jsx';
 import { citesOf, citeTitlesOf } from './model.js';
-import { withoutQaMarkers } from '../../lib/course-book-qa-text.js';
-import { shortHash, withoutAiMarkers } from '../../lib/course-book-ai-text.js';
+import { shortHash, withoutAiMarkers, withoutQaMarkers } from '../../lib/contracts/book/content.js';
 import { useAiAnchors } from './ai-anchors.js';
 import { plainTerms, withoutNoprintMarkers } from '../../lib/contracts/book/navigation.js';
 
