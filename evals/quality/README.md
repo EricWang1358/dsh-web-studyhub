@@ -45,6 +45,6 @@ Receipt costs distinguish the provider's reported charge, list cost and allowanc
 
 Offline verification:
 
-    node --test evals/quality/run.test.mjs tests/quality-judge.test.mjs
+    node --test tests/quality-runner.test.mjs tests/quality-judge.test.mjs
 
 See the [first matched live pilot](report-2026-12-09.md). Human calibration on 30 outputs, a larger real comparison and scheduled smoke remain pending.

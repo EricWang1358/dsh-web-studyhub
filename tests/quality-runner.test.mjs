@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { stageSystem } from '../../lib/prompt-order.js';
-import { qualityBlueprint, qualityPlan, authored, qualityReview } from '../../tests/helpers/assessment.mjs';
-import { requestData } from '../../tests/helpers/request-data.mjs';
-import { ARMS, compare, loadInputs } from './compare.mjs';
-import { createGoClient } from './go-client.mjs';
+import { stageSystem } from '../lib/prompt-order.js';
+import { qualityBlueprint, qualityPlan, authored, qualityReview } from './helpers/assessment.mjs';
+import { requestData } from './helpers/request-data.mjs';
+import { ARMS, compare, loadInputs } from '../evals/quality/compare.mjs';
+import { createGoClient } from '../evals/quality/go-client.mjs';
 
 const budget = {
   apiKey: 'fixture-key', budgetUsd: 1, inputRate: 1, outputRate: 1,
