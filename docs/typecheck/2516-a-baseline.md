@@ -180,4 +180,30 @@ The two typechecks and lint exit 0 on Windows with Node 22.22.3 and TypeScript 5
 
 All 96 tests pass on the candidate and with the parent versions of the three touched production modules loaded via the Node module loader in the same service and generation paths. It covers translation persistence and cached re-reads, reveal-gated projections, cloze and option formats, English and bilingual generation, repair and prompts. The legacy fixture checks byte-for-byte cloze and choice digests and that returning a stored translation preserves its original record.
 
-B remains partial. Direct dependencies still outside the strict gate include `answer-card.js` and `focus-points.js`, which reach the course dependency graph. Add `lib/domain.js` after addressing that graph and the other trial diagnostics, then `lib/store.js` and the wider job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.
+### Case key points and answer-card checks
+
+From `0f5dd7e25`, the single key-point identifier implementation moved to `lib/case-key-points.js`. The case-study export aliases the same function. The answer-card core and prompts use the pure implementation directly. Existing IDs retain the form `criterionId.kN` with a one-based position.
+
+Strict compiler results using the same Node 22.22.3 and TypeScript 5.9.3 configuration:
+
+| Root | Before | Key-point dependency move | With strict closure |
+| --- | ---: | ---: | ---: |
+| `lib/answer-card.js` | 65 JS files / 2,590 diagnostics | 8 JS files / 139 diagnostics | 8 JS files / 0 diagnostics |
+| `lib/domain.js` | 73 JS files / 2,786 diagnostics | 73 JS files / 2,534 diagnostics | 73 JS files / 2,395 diagnostics |
+
+The domain trial continues to exit 2 with 58 diagnostics in the entry module itself. Removing the import through `case-study.js` leaves the course graph reachable through focus. The strict Program contains nineteen repository JavaScript files. The answer-card root adds the key-point helper, review-integrity, course-rules, fix-phrases, short-text-list and shared primitives. Its eighth file, quote-locate, was already checked.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc -p docs/typecheck/tsconfig.2516-a.json --noEmit --pretty false
+    npm run lib-graph
+
+Both typechecks, lint and the library graph check exit 0. Returning a string as the original start offset for an HTML-backed quote makes `npm run verify` exit 2 at the core gate with TS2322. After restoring the numeric offset the strict check passes.
+
+    node --test tests/answer-card.test.mjs tests/answer-card-materials.test.mjs tests/answer-card-job.test.mjs tests/answer-card-book.test.mjs tests/wp12-grading.test.mjs tests/wp12-criteria.test.mjs tests/wp12-rubric-review.test.mjs tests/wp12-case-generation.test.mjs tests/wp12-case-sample.test.mjs tests/wp12-case-ui.test.mjs tests/quote-grounding.test.mjs tests/quote-diagnostics.test.mjs tests/course-generation-rules.test.mjs tests/architecture-boundaries.test.mjs tests/unified-runtime-layout.test.mjs tests/review-integrity.test.mjs tests/fix-phrases.test.mjs
+    node --test tests/answer-card-ui.test.mjs tests/answer-card-browser.test.mjs
+
+The first command passes all 193 tests with the parent production modules loaded through the Node module loader and on the candidate. It covers quote coordinates and visible text, legacy fingerprints, rubric IDs and coverage, repair-phrase and course-rule checks, public case grading, answer-card generation through a fake model and its persisted result. The second command ran with `STUDY_QA_REQUIRE_BROWSER=1` and all six DOM and Chromium tests passed. It exercised the answer-card view, the real preview with a fake model, and the practice-to-review-book path at 1280 and 420 px.
+
+B remains partial. The domain entry still reaches `focus-points.js` and the course graph. `case-study.js` remains outside the strict gate and is used by generation and grading entry points. Add `lib/domain.js` after addressing the remaining trial diagnostics, then `lib/store.js` and the wider job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.

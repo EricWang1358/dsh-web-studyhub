@@ -5,5 +5,5 @@
     "checkJs": true,
     "noEmit": true
   },
-  "include": ["lib/card-kinds.js", "lib/notation.js", "lib/draft-fields.js", "lib/cloze-text.js", "lib/quote-match.js", "lib/sm2.js", "lib/translation-source.js", "lib/contexts/generation/content-language.js"]
+  "include": ["lib/card-kinds.js", "lib/notation.js", "lib/draft-fields.js", "lib/cloze-text.js", "lib/quote-match.js", "lib/sm2.js", "lib/translation-source.js", "lib/contexts/generation/content-language.js", "lib/answer-card.js"]
 }
