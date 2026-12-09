@@ -1,5 +1,6 @@
 import { open } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { readLibraryMetadata } from '../../lib/runtime/store-manifest.js';
 
 const APPLICATION_ID = 0x53544842;
 const FORMAT = 1;
@@ -24,6 +25,14 @@ function checkedDatabase(file, readOnly) {
   }
 }
 
+function writeSnapshot(db, state) {
+  const { decks, revision, ...metadata } = state;
+  db.prepare('INSERT OR REPLACE INTO snapshot VALUES (1, ?, ?)').run(revision, JSON.stringify(metadata));
+  db.exec('DELETE FROM decks');
+  const append = db.prepare('INSERT INTO decks VALUES (?, ?, ?)');
+  decks.forEach((deck, position) => append.run(position, deck.id, JSON.stringify(deck)));
+}
+
 export async function createDatabase(file, state) {
   // A new experiment file must never replace an existing database.
   const placeholder = await open(file, 'wx');
@@ -37,10 +46,7 @@ export async function createDatabase(file, state) {
       'CREATE TABLE snapshot (id INTEGER PRIMARY KEY CHECK (id = 1), revision INTEGER NOT NULL, json TEXT NOT NULL)',
       'CREATE TABLE decks (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, json TEXT NOT NULL)',
     ].join('; '));
-    const { decks, revision, ...metadata } = state;
-    db.prepare('INSERT INTO snapshot VALUES (1, ?, ?)').run(revision, JSON.stringify(metadata));
-    const append = db.prepare('INSERT INTO decks VALUES (?, ?, ?)');
-    decks.forEach((deck, position) => append.run(position, deck.id, JSON.stringify(deck)));
+    writeSnapshot(db, state);
     db.exec('COMMIT');
   } finally {
     db.close();
@@ -79,6 +85,23 @@ export function openDatabase(file, { readOnly = false, snapshotCache = false } =
       }
       if (dataVersion) cache = { version, state: freezeSnapshot(state) };
       return state;
+    },
+    async replaceSnapshot(state, expectedRevision, onCommitStage) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        assertFormat(db);
+        const current = db.prepare('SELECT revision, json FROM snapshot WHERE id = 1').get();
+        readLibraryMetadata({ ...JSON.parse(current.json), revision: current.revision });
+        if (current.revision !== expectedRevision) throw new Error('Storage experiment revision changed before commit');
+        writeSnapshot(db, state);
+        await onCommitStage?.('before-commit');
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+      cache = undefined;
+      await onCommitStage?.('after-commit');
     },
     changeTitle(id, title) {
       db.exec('BEGIN IMMEDIATE');
