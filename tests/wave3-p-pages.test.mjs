@@ -97,13 +97,13 @@ test('WrongBook without a usable model shows the one shared ModelSetupGate (#104
   assert.match(html, /先配置一个 AI 模型/);
   assert.match(html, /前往设置/);
   assert.match(html, /生成变式要调用 AI 模型/);
-  assert.doesNotMatch(read('ui/WrongBook.jsx'), /先配置一个 AI 模型/, 'the literal lives in ModelSetupGate only');
-  assert.match(read('ui/WrongBook.jsx'), /<ModelSetupGate feature="variants"/);
+  assert.doesNotMatch(read('ui/wrongbook/WrongBookView.jsx'), /先配置一个 AI 模型/, 'the literal lives in ModelSetupGate only');
+  assert.match(read('ui/wrongbook/WrongBookView.jsx'), /<ModelSetupGate feature="variants"/);
 });
 
 test('every migrated page header is the shared PageHeader and the scope picker sits in its slot (#142)', () => {
   for (const [file, scope] of [['Dashboard', true], ['Skeleton', true], ['WrongBook', true], ['Settings', false], ['Manage', false], ['BlogNotes', true], ['Draft', false], ['Generate', false], ['Sources', false]]) {
-    const source = read(`ui/${file}.jsx`);
+    const source = read(file === 'WrongBook' ? 'ui/wrongbook/WrongBookView.jsx' : `ui/${file}.jsx`);
     assert.match(source, /<PageHeader\b/, file);
     assert.doesNotMatch(source, /className="page-heading|className="section-heading note-heading|<header className="manage-head"/, `${file}: no hand-built heading`);
     if (scope) assert.match(source, /scope=\{[^}]*(<PageScope|!note \?)/, `${file}: PageScope goes in the scope slot`);
