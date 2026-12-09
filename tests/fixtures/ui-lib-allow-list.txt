@@ -31,6 +31,7 @@ lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share mate
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
 lib/contracts/job-contract.js | The UI reads the job status and stage vocabulary and displays recorded model token and cache usage.
+lib/contracts/local-tool-progress.js | The local transcription, loopback and PDF converter cards use the stage names reported by their installers.
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
 lib/contracts/materials/document-file.js | Import, the source picker and document viewer share the host file types, limits and import rejection codes.
 lib/contracts/materials/document-groups.js | The browser uses the host document identities and page grouping through this read contract.
@@ -62,10 +63,7 @@ lib/learner.js | Coach settings display the available learner preference vocabul
 lib/leech.js | Practice and Wrong Book show misses using the same leech rule as review.
 lib/limits.js | Forms use the limits enforced by the host for generated questions and other requests.
 lib/live-correction-settings.js | The Live display uses the persisted correction options and defaults.
-lib/live-local-install-text.js | The local live-transcription setup shows installation status from the matching host flow.
-lib/live-loopback-install-text.js | Live loopback setup presents the same installation messages as the host.
 lib/math-scan.js | The UI renders the same formula boundaries recognized in stored text.
-lib/mineru-install-text.js | Conversion setup presents recovery and installation messages from the local importer.
 lib/model-effort.js | Effort controls prepare provider and effort options accepted by the host.
 lib/model-text.js | Study text renders the same sanitized presentation of model content as the backend.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
