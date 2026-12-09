@@ -9,18 +9,16 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 34 |
-| Used by several contexts | 105 |
-| Used by exactly one context | 156 |
+| Used by ui | 32 |
+| Used by several contexts | 106 |
+| Used by exactly one context | 157 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 125 |
 
-## Used by ui (34)
+## Used by ui (32)
 
-- `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
 - `lib/application-messages.js`: 3 ui files; 9 other lib files
-- `lib/ask-prompt.js`: 4 ui files; contexts generation, materials
 - `lib/assist-contract.js`: 2 ui files; 1 other lib file
 - `lib/board-model.js`: 25 ui files; 15 other lib files
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
@@ -51,8 +49,9 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/symbolic-proof.js`: 1 ui file
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (105)
+## Used by several contexts (106)
 
+- `lib/ask-prompt.js`: contexts generation, materials; 1 other lib file
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 38 other lib files
 - `lib/audio-messages.js`: contexts audio, jobs; 4 other lib files
@@ -159,8 +158,9 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (156)
+## Used by exactly one context (157)
 
+- `lib/annotation.js`: context materials; 2 other lib files
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
 - `lib/audio-batch-members.js`: context audio; 2 other lib files

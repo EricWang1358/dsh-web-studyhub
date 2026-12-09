@@ -3,11 +3,9 @@
 # To add a path, first add its reviewed reason here. The generator keeps reasons and removes stale paths.
 # New and removed paths are checked against all tracked UI sources. Stage new files before running the check.
 # Refresh the list and report with `npm run lib-graph`.
-lib/annotation.js | The document panel displays and edits the persisted annotation and thread records.
 lib/answer-card.js | Book HTML exports answer-card vocabulary shared with host generation.
 lib/application-messages-en.js | The English client catalogue loads translated backend messages on demand.
 lib/application-messages.js | The UI translates the same error and status messages the host emits.
-lib/ask-prompt.js | Reader range controls share page and evidence limits with the host.
 lib/assist-contract.js | Assist surfaces construct requests and interpret summaries using the shared action contract.
 lib/board-model.js | Dashboard and study-board controls read and edit the same board shapes as the host.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Button, NumberInput } from '../components/index.js';
-import { PAGE_RANGE_MAX } from '../../lib/ask-prompt.js';
+import { PAGE_RANGE_MAX } from '../../lib/contracts/reader-passage-contract.js';
 import { clampRangeEnd, pagesLabel } from './page-scope.js';
 import { pageBoxKey } from './reader/PdfPageBar.jsx';
 
