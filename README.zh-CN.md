@@ -30,6 +30,16 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/practice-zh-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/practice-zh-light.webp"><img src="docs/assets/readme/practice-zh-light.webp" alt="StudyHub 做题逐项解析与前置提示"></picture><br>**作答反馈、逐项解析与「帮我弄懂」** — 每个选项都有清晰对错依据与错因说明，卡壳随时一键追问助教。 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/companion-zh-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/companion-zh-light.webp"><img src="docs/assets/readme/companion-zh-light.webp" alt="StudyHub 跨学科交互伴学相平面矢量场沙盒"></picture><br>**跨学科交互伴学沙盒** — 零依赖独立互动舞台，实时拖动参数观察二维相平面轨迹、向量场与离线 MathML 公式。 |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/exam-zh-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/exam-zh-light.webp"><img src="docs/assets/readme/exam-zh-light.webp" alt="StudyHub 限时模拟考试界面"></picture><br>**限时模拟考试** — 专注试卷模式支持题号跳转与倒计时，交卷后自动定位薄弱项并排入复习路径。 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/explorer-zh-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/explorer-zh-light.webp"><img src="docs/assets/readme/explorer-zh-light.webp" alt="StudyHub 开放式学习架构探索页"></picture><br>**开放式学习架构探索页** — 交互查看 19 个 StudyRuntime 上下文、五阶段核验出题、FSRS-6 与离线分片测试。 |
 
+## 工程亮点
+
+- 2026-11-18 的 21 次页面切换中，长任务总耗时从 1,948 毫秒降到 996 毫秒。[浏览器基准](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- 同一次测试的强制布局耗时从 1,270 毫秒降到 340 毫秒。[浏览器基准](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- 打开资料页的最慢一帧从 208 毫秒缩短到 125 毫秒。[浏览器基准](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- 打开组卡页的最慢一帧从 325 毫秒缩短到 167 毫秒。[浏览器基准](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- 2026-12-09，FSRS-6 为 3,000 张到期卡排程时，每张卡的 `Math.pow` 调用不超过 1.1 次。[回归检查](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
+- 缓存后的引用定位每轮跑 50 次，三轮中最快一轮的 CPU 耗时低于 100 毫秒。[回归检查](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
+- 新挂载的子组件在订阅者收到通知前读到了暂存的应用数据。[回归检查](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
+
 ## 开始前先知道
 
 - **适合谁**：用课件、PDF、讲义和课堂录音学习的学生，中文、英文资料都可以。

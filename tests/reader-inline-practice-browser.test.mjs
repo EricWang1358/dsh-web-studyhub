@@ -259,32 +259,35 @@ test('本节题目: answered beside the text with the practice page\'s keys; the
       continue;
     }
 
-    // Answer as on the practice page: b wrong (a number), Enter on; the rest right; b comes back once at the end.
+    // Answer as on the practice page: b wrong (a number), Enter on, then the other questions and b's retry right.
+    const readyOption = round.locator('.options button.option:not(:disabled)').first();
+    const readyNext = round.locator('[data-usage="review.next"]:not(:disabled)');
+    const done = round.locator('.inline-run__done');
     const pressOption = async text => {
+      await readyOption.waitFor({ timeout: 30000 });
       const index = await round.locator('.options button.option').evaluateAll((nodes, wanted) => nodes.findIndex(node => node.innerText.includes(wanted)), text);
       assert.ok(index >= 0, `the option ${text}`);
       await page.keyboard.press(String(index + 1));
     };
-    // The keys work once the start has settled (the app is busy until its refresh, as on the practice page).
-    await until(async () => { await pressOption('Wrong'); return (await round.locator('.options button.option.incorrect').count()) > 0; }, 'b answered wrong');
-    let savedQa = false;
-    for (let step = 0; step < 8; step++) {
-      if (await round.locator('.inline-run__done').count()) break;
-      if (await round.locator('.options button.option:not([disabled])').count()) await pressOption('Right');
-      else {
-        // c answered: its 追问 has 存进笔记 (#1017), as on the practice page; saved, it reads 已存进笔记.
-        if (!savedQa && await round.locator('[data-note-qa="save"]').count()) {
-          await round.locator('[data-note-qa="save"]').first().click();
-          await round.locator('[data-note-qa="saved"]').first().waitFor({ timeout: 15000 });
-          savedQa = true;
-          await round.focus();
-        }
-        await page.keyboard.press('Enter');
+    let savedQa = false, retriedB = false;
+    for (const [step, answer] of ['Wrong', 'Right', 'Right', 'Right'].entries()) {
+      if (step > 0 && await round.getByText('Question b about page 1?', { exact: true }).count()) retriedB = true;
+      await pressOption(answer);
+      await round.locator(`.options button.option.${answer === 'Wrong' ? 'incorrect' : 'correct'}`).waitFor({ timeout: 30000 });
+      // c answered: its 追问 has 存进笔记 (#1017), as on the practice page; saved, it reads 已存进笔记.
+      if (!savedQa && await round.locator('[data-note-qa="save"]').count()) {
+        await round.locator('[data-note-qa="save"]').first().click();
+        await round.locator('[data-note-qa="saved"]').first().waitFor({ timeout: 15000 });
+        savedQa = true;
+        await round.focus();
       }
-      await page.waitForTimeout(250);
+      // Busy review operations ignore keys. Wait for the same enabled controls the learner sees.
+      await readyNext.waitFor({ timeout: 30000 });
+      await page.keyboard.press('Enter');
+      await (step === 3 ? done : readyOption).waitFor({ timeout: 30000 });
     }
+    assert.ok(retriedB, 'b returned for the retry');
     assert.ok(savedQa, 'the 追问 of c could be kept in its note from the reader');
-    await round.locator('.inline-run__done').waitFor({ timeout: 30000 });
     assert.match(await round.innerText(), words.done);
     const answered = await place();
     assert.equal(answered.scrollTop, placeInRound.scrollTop, 'the text did not scroll while answering');

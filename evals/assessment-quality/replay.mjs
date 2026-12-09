@@ -1,14 +1,9 @@
-import { reviewFindings } from '../../lib/assessment-quality.js';
+import { replayFindings } from './findings.mjs';
 import { fixtures } from './cases.mjs';
 
 function replay(fixture) {
   const { id, split, language, family, label, rationale, review, deck, sources } = fixture;
-  const { blockers, suggestions } = reviewFindings(review, deck, { sources });
-  const actual = blockers.length > 0 ? 'blocker'
-    : suggestions.some(finding => finding.kind === 'format') ? 'format'
-      : suggestions.length ? 'suggestion' : 'pass';
-
-  return { id, split, language, family, label, rationale, actual, blockers, suggestions };
+  return { id, split, language, family, label, rationale, ...replayFindings(review, deck, sources) };
 }
 
 function summarize(rows) {

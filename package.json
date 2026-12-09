@@ -191,6 +191,7 @@
     "qa:time-limit": "node scripts/qa/time-limit.mjs",
     "qa:coverage-formats": "node scripts/qa/coverage-formats.mjs",
     "qa:reader-formulas": "node scripts/qa/reader-formulas.mjs",
+    "qa:file-size": "node scripts/qa/file-size.mjs",
     "qa:dsh": "node scripts/qa/dsh-e2e.mjs",
     "qa:dsh-runtime": "node scripts/qa/dsh-runtime-smoke.mjs",
     "verify": "npm run typecheck:core && npm run lint && npm test && npm run build",

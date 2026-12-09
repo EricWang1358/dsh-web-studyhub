@@ -9,6 +9,7 @@ import { applyCardReviewBatch } from '../lib/contexts/study/voice-handoff.js';
 import { cardScheduleSettings } from '../lib/card-schedule.js';
 import { schedule } from '../lib/sm2.js';
 import { StudyService } from '../lib/service.js';
+import { createHostHandler } from '../lib/host.js';
 
 const rootPath = new URL('../', import.meta.url);
 const start = '2026-03-07T14:00:00.000Z';
@@ -21,20 +22,39 @@ const card = {
   review: { due: '2026-03-07T14:00:00.000Z', interval: 20, repetitions: 8, easeFactor: 2.8 }, custom: 'kept',
 };
 
-test('Bank and fixed-clock FSRS agree between direct operations and the installed runtime', async t => {
+async function withEntrypoints(t) {
   const root = await mkdtemp(join(tmpdir(), 'studyhub-core-parity-'));
-  const host = new StudyService(root);
+  const direct = new StudyService(root);
+  const effects = [];
+  const sessions = new Map([['parity', { header: { cwd: root } }]]);
+  const ctx = { sessions, effect(setup) { effects.push(setup()); } };
+  const handle = createHostHandler(ctx, { libraryRoot: root, ignoreBindingFile: true, disableWebGemini: true });
   t.after(async () => {
-    try { await host.dispose(); }
-    finally { await rm(root, { recursive: true, force: true }); }
+    try {
+      for (const dispose of effects.reverse()) await dispose();
+    } finally {
+      try { await direct.dispose(); }
+      finally { await rm(root, { recursive: true, force: true }); }
+    }
   });
+  const rpc = (action, args) => handle('call', { sessionId: 'parity', action, args: { ...args, uiLanguage: 'en' } });
+  const installed = async (action, args) => {
+    const result = await rpc(action, args);
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    return result.value;
+  };
+  return { direct, rpc, installed };
+}
+
+test('Bank and fixed-clock FSRS agree between direct operations and the Host RPC handler', async t => {
+  const { direct: local, rpc, installed } = await withEntrypoints(t);
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse(start) });
-  await host.store.update(state => {
+  await local.store.update(state => {
     state.sources.push({ id: 's', title: 'Evidence', text: evidence });
     state.decks.push({ id: 'd', title: 'Bank', cards: [structuredClone(card)] });
   });
 
-  let memory = structuredClone(await host.store.read());
+  let memory = structuredClone(await local.store.read());
   const update = operation => {
     const draft = structuredClone(memory);
     const result = operation(draft);
@@ -47,7 +67,7 @@ test('Bank and fixed-clock FSRS agree between direct operations and the installe
   };
   const core = createBankOperations({ now: () => Date.parse(start), makeId: () => 'offline-deck' });
   const get = { deckId: 'd' };
-  const fromCore = await core.get.execute(get, context), fromHost = await host.call('bank.get', get);
+  const fromCore = await core.get.execute(get, context), fromHost = await installed('bank.get', get);
   assert.deepEqual(fromCore, fromHost);
   assert.deepEqual(fromHost.deck.cards[0], card);
 
@@ -56,16 +76,16 @@ test('Bank and fixed-clock FSRS agree between direct operations and the installe
   const operation = { deckId: 'd', operationId: 'append-once', expectedVersion: 0, cards: [candidate] };
   for (const replayed of [undefined, true]) {
     const direct = await core.append.execute(operation, context);
-    const installed = await host.call('bank.append', operation);
-    assert.deepEqual(direct, installed);
-    assert.equal(installed.replayed, replayed);
+    const hosted = await installed('bank.append', operation);
+    assert.deepEqual(direct, hosted);
+    assert.equal(hosted.replayed, replayed);
   }
-  for (const perform of [
-    args => core.append.execute(args, context),
-    args => host.call('bank.append', args),
+  for (const [args, message] of [
+    [{ ...operation, operationId: 'stale-version' }, 'Deck version conflict'],
+    [{ ...operation, cards: [{ ...candidate, prompt: 'Different input?' }] }, 'Append operation conflict: payload changed'],
   ]) {
-    await assert.rejects(perform({ ...operation, operationId: 'stale-version' }), /Deck version conflict/);
-    await assert.rejects(perform({ ...operation, cards: [{ ...candidate, prompt: 'Different input?' }] }), /Append operation conflict/);
+    await assert.rejects(core.append.execute(args, context), { message });
+    assert.deepEqual(await rpc('bank.append', args), { ok: false, error: { code: 'STUDY_ERROR', message, details: {} } });
   }
 
   for (const [index, at] of [start, afterBoundary].entries()) {
@@ -77,9 +97,9 @@ test('Bank and fixed-clock FSRS agree between direct operations and the installe
     const before = deck.cards.find(item => item.id === 'old');
     const expected = schedule(before.review, grade, at, cardScheduleSettings(memory, deck, before).settings);
     const direct = applyCardReviewBatch(memory, batch, { now: () => time });
-    const installed = await host.call('card.review.batch', batch);
-    assert.deepEqual(installed, direct);
-    const coreDeck = await core.get.execute(get, context), runtimeDeck = await host.call('bank.get', get);
+    const hosted = await installed('card.review.batch', batch);
+    assert.deepEqual(hosted, direct);
+    const coreDeck = await core.get.execute(get, context), runtimeDeck = await installed('bank.get', get);
     assert.deepEqual(coreDeck, runtimeDeck);
     assert.deepEqual(runtimeDeck.deck.cards[0].review, expected);
     assert.equal(runtimeDeck.deck.cards[0].custom, 'kept');
@@ -90,6 +110,34 @@ test('Bank and fixed-clock FSRS agree between direct operations and the installe
   assert.equal(created.deckId, 'offline-deck');
   assert.equal((await core.get.execute(created, context)).deck.createdAt, start);
   assert.equal((await core['deck.ensure'].execute(args, context)).created, false);
+});
+
+test('Host RPC and standalone runtime agree on fixed-clock snapshot projections and partial updates', async t => {
+  const { direct, installed } = await withEntrypoints(t);
+  const before = new Date(2026, 2, 7, 12).getTime();
+  const due = before + 60_000;
+  t.mock.timers.enable({ apis: ['Date'], now: before });
+  await direct.store.update(state => {
+    state.decks.push({ id: 'd', title: 'Bank', cards: [{ ...card, review: { due_at: new Date(due).toISOString(), repetitions: 8 } }] });
+  });
+  const standalone = args => direct.call('snapshot', { ...args, uiLanguage: 'en' });
+  const host = args => installed('snapshot', args);
+  const fullDirect = await standalone({}), fullHost = await host({});
+  for (const key of ['decks', 'today', 'next', 'progress', 'focus', 'inactive', 'materialMastery']) {
+    assert.deepEqual(fullHost[key], fullDirect[key], key);
+  }
+  assert.equal(fullHost.decks[0].due, 0);
+  assert.deepEqual(await standalone({ since: fullDirect.fingerprint }), { unchanged: true, fingerprint: fullDirect.fingerprint });
+  assert.deepEqual(await host({ since: fullHost.fingerprint }), { unchanged: true, fingerprint: fullHost.fingerprint });
+
+  t.mock.timers.setTime(due);
+  const { fingerprint: directFingerprint, ...partialDirect } = await standalone({ since: fullDirect.fingerprint, partial: true });
+  const { fingerprint: hostFingerprint, ...partialHost } = await host({ since: fullHost.fingerprint, partial: true });
+  assert.notEqual(directFingerprint, fullDirect.fingerprint);
+  assert.notEqual(hostFingerprint, fullHost.fingerprint);
+  assert.deepEqual(partialHost, partialDirect);
+  assert.equal(partialHost.partial, true);
+  assert.equal(partialHost.decks[0].due, 1);
 });
 
 test('import and ordinary authoring do not read the interview reference, and role authoring reports and retries a missing asset', () => {

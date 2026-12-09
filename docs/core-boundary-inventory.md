@@ -13,16 +13,23 @@ Importing the generation helpers and assembling an ordinary author prompt no lon
 
 ## Run from a fresh checkout
 
-Use Node 22.19 or later. With the lockfile's runtime packages already in the npm cache, the install and the example can run offline.
+Use Node 22.19 or later and a git checkout. With the lockfile's runtime packages already in the npm cache, the install and the example can run offline.
 
 ```sh
 npm ci --offline --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 node --import ./experiments/core/without-dsh.mjs ./experiments/core/example.mjs
 node --test tests/core-boundary-parity.test.mjs
+node experiments/core/check-isolated.mjs
 ```
 
-The example's preload rejects DSH module resolution and blocks the network entry points used by the Node process. The example imports one text source, generates one quiz card, publishes it to the Bank, answers it in a practice review and checks the persisted FSRS review. It reports one import, generation, publication, review and repetition, with four fake model calls. It deletes its temporary library on exit.
+The example's preload rejects DSH module resolution and files resolved outside the checkout. It blocks the Node network entry points used by the experiment. The example imports one text source, generates one quiz card, publishes it to the Bank, answers it in a practice review and checks the persisted FSRS review. It deletes its temporary library on exit.
 
-The parity test compares direct Bank reads, append receipts and conflicts with the same calls through the installed Bank context. It compares two fixed-time batch grades against the installed Study context and the scheduler, including a card with legacy review state. The existing `tests/fsrs-parity.test.mjs` suite continues to cover the other runtime review surfaces.
+The parity test runs the same Bank reads, append receipts and conflicts through direct operations and the Host's `call` handler. It checks the Host's public error code, message and details. It compares two fixed-time batch grades against the Host and the scheduler, including a card with legacy review state. At a fixed local clock, it compares shared snapshot projections, unchanged polls and the partial update that occurs when a card becomes due. Each caller uses its own snapshot fingerprint. The existing `tests/fsrs-parity.test.mjs` suite covers the other runtime review surfaces.
 
-The prototype uses the current checkout and its runtime dependencies. A separately installable core, a standalone snapshot contract, and automated comparison with the DSH plugin and its UI RPC surfaces remain open.
+Full CI runs the isolated check after the regular install warms the npm cache. The check copies tracked inputs into a temporary directory outside the checkout, installs only locked production dependencies, verifies no DSH peer packages were installed, and records the example's resolved import edges. The Windows run from base `5172fe58dd93e08fdfe881d06057d73a81eb52b4` plus the D changes installed 29 packages, completed one import, generation, publication, review and repetition, and recorded four fake model calls, 3,077 edges and 736 resolved modules. The last two counts describe the observed runtime and can vary with Node and platform.
+
+This graph covers the imports taken by the example, including lazy imports reached in that run. The Host comparison uses its production handler with an in-process session, so native DSH activation, the registered panel transport and browser UI still need an end-to-end comparison. A separate package and a portable snapshot contract remain open.
+
+## Rollback
+
+Revert the D follow-up to return to `5172fe58dd93e08fdfe881d06057d73a81eb52b4` while keeping the original repo-local example. The follow-up adds CI and test evidence and leaves the production code and stored library schema unchanged. Both the check and the example remove their temporary directories.

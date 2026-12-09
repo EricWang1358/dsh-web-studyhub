@@ -78,12 +78,35 @@ after(async () => {
   }
 });
 
+const SNAPSHOT_TIMING = /^\[study-snapshot\] read \d+ms, build \d+ms$/;
+
 function assertNoUnexpectedStderr(stderr) {
   const unexpected = String(stderr ?? '')
-    .split('\n')
-    .filter((line) => line.trim() !== '' && !/^\[study-workspace\] \S+ took \d+ms /.test(line));
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '' && !/^\[study-workspace\] \S+ took \d+ms /.test(line) && !SNAPSHOT_TIMING.test(line));
   assert.deepEqual(unexpected, [], `unexpected stderr:\n${unexpected.join('\n')}`);
 }
+
+test('--due JSON keeps its stdout contract when the snapshot emits a slow timing diagnostic', async () => {
+  // Advance the child's monotonic clock predictably across the real snapshot's timing calls.
+  const clock = 'data:text/javascript,' + encodeURIComponent(`
+    const now = performance.now.bind(performance);
+    let elapsed = 0;
+    Object.defineProperty(performance, 'now', { value: () => now() + (elapsed += 600) });
+  `);
+  const { stdout, stderr } = await execFileAsync(
+    process.execPath,
+    ['--import', clock, distCliPath, '--due', '--json', '--library', tempLib],
+    { timeout: 25_000, env: sanitizedTestEnv({ DSH_HOME: fakeDshHome }) },
+  );
+  const timing = stderr.split(/\r?\n/).find(line => SNAPSHOT_TIMING.test(line));
+  assert.ok(timing, `expected a snapshot timing diagnostic in stderr:\n${stderr}`);
+  assertNoUnexpectedStderr(stderr);
+  assert.throws(() => assertNoUnexpectedStderr(`${timing} read failed\n`), /unexpected stderr/);
+  const report = JSON.parse(stdout);
+  assert.equal(report.libraryRoot, tempLib);
+  assert.ok(report.totals.decks > 0);
+});
 
 describe('CLI fast-path subprocess suite (--doctor / --stats / --search / --export)', () => {
   test('the launcher reports mouse on by default and honors explicit overrides', async () => {
