@@ -24,7 +24,7 @@ import { useInjectCss } from "./shared.js";
 import { MasteryChange, placeText, ReadingBackButton, ReadingResult, ReturnPrimary } from "./document-preview/practice/ReadingReturn.jsx";
 import { practiceArgs } from "./learning-navigation.js";
 import { isBackDestination, wayBackOf } from "./review/way-back.js";
-import { freshRoundCount, resolvePracticeSettings } from "../lib/practice-settings.js";
+import { freshRoundCount, resolvePracticeSettings } from "../lib/contracts/store-contract.js";
 import { countMaterials } from "../lib/source-groups.js";
 import { openReaderForPages, readableMaterialItems } from "./document-preview/practice/open-reader-pages.js";
 import { currentMethodStage, resolveRoundCourse, roundEndAlternative, useMethodAlternativeOpen } from "./method-alternatives.js";

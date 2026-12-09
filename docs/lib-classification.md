@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 106 |
-| Used by several contexts | 75 |
+| Used by ui | 105 |
+| Used by several contexts | 76 |
 | Used by exactly one context | 132 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 109 |
 
-## Used by ui (106)
+## Used by ui (105)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -97,7 +97,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/passage-translation.js`: 2 ui files; contexts generation, materials; 1 other lib file
 - `lib/plain-reason.js`: 2 ui files; context audio; 3 other lib files
 - `lib/plan-weekly.js`: 1 ui file; 3 other lib files
-- `lib/practice-settings.js`: 11 ui files; contexts coach, study, system; 11 other lib files
 - `lib/question-references.js`: 3 ui files; context generation; 6 other lib files
 - `lib/question-voice.js`: 3 ui files; 3 other lib files
 - `lib/quote-locate.js`: 1 ui file; contexts generation, library; 12 other lib files
@@ -123,7 +122,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 14 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (75)
+## Used by several contexts (76)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 39 other lib files
@@ -179,6 +178,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/mineru-history.js`: contexts audio, jobs, materials; 1 other lib file
 - `lib/mineru-job.js`: contexts audio, jobs; 2 other lib files
 - `lib/oral-exam.js`: contexts library, study; 1 other lib file
+- `lib/practice-settings.js`: contexts coach, study, system; 12 other lib files
 - `lib/prereq.js`: contexts bank, coach, generation, library, notes, recording, study; 14 other lib files
 - `lib/prompt-order.js`: contexts authoring, generation; 5 other lib files
 - `lib/publication-fingerprint.js`: contexts authoring, generation

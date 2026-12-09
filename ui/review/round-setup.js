@@ -1,24 +1,18 @@
 import { practiceArgs } from '../learning-navigation.js';
-import { resolvePracticeSettings } from '../../lib/practice-settings.js';
+import { hasRoundScope, roundDefaults, roundKey, sameRound } from './round-preferences.js';
+import { resolvePracticeSettings } from '../../lib/contracts/store-contract.js';
 import { buildSliceForecast } from '../pace/slice-forecast.js';
+
+export { rememberPatch, rememberRoundRequest, roundDefaults, roundKey, sameRound } from './round-preferences.js';
 
 /* 本轮设置 (#1010), the pure side: what the popover next to a start button shows first, and the review.start arguments it makes of a choice.
    A choice is { size, range: 'mixed' | 'due' | 'new' | 'wrong', chapter: { deckId, topic } | null }.
-   There is no second settings system here: the defaults are resolvePracticeSettings' (设置 › 练习), the bounds are lib/practice-settings.js ROUND_SIZE_LIMITS (the
+   There is no second settings system here: the defaults are resolvePracticeSettings' (设置 › 练习), the bounds are lib/contracts/store-contract.js ROUND_SIZE_LIMITS (the
    backend validates with them), and a round is started by the same review.start every other start uses. A context says where the popover stands:
      { course, scope, range, size, base }
    course: the course whose daily round it is (undefined: every active course); scope: the questions the round is about, for a round of a chosen scope (the
    result page of one); range and size: what the plain start button beside it starts on (新题 and its own count for 继续下一批新题; the setting's size and the
    mixed day otherwise); base: the arguments of that button, which the popover sends as they are while nothing is changed. */
-
-/** The key a course's last choice is remembered under (settings.practice.lastRounds): the course's name, '' for every active course. */
-export const roundKey = (course) => (typeof course === 'string' ? course : '');
-const scoped = (context) => Array.isArray(context?.scope) && context.scope.length > 0;
-
-/** The choice nothing was chosen for: the size of 设置 › 练习, the context's range, no chapter. */
-export const roundDefaults = (practice, context = {}) => ({ size: context.size ?? resolvePracticeSettings(practice).roundSize, range: context.range ?? 'mixed', chapter: null });
-
-export const sameRound = (a, b) => a.size === b.size && a.range === b.range && (a.chapter?.deckId ?? '') === (b.chapter?.deckId ?? '') && (a.chapter?.topic ?? '') === (b.chapter?.topic ?? '');
 
 /** The topics of a deck as the snapshot knows them (data.progress[deckId].topics, lib/insights.js studyMap). */
 const topicsOf = (data, deckId) => (data?.progress?.[deckId]?.topics || []).filter((topic) => topic?.name);
@@ -35,7 +29,7 @@ const chapterExists = (data, chapter) => !!chapter && topicsOf(data, chapter.dec
 /** What the popover opens on: the course's last choice (settings.practice.lastRounds) when it still makes sense, else the defaults. A round of a chosen scope remembers nothing. */
 export function roundChoice(practice, context = {}, data) {
   const defaults = roundDefaults(practice, context);
-  const last = scoped(context) ? null : resolvePracticeSettings(practice).lastRounds?.[roundKey(context.course)];
+  const last = hasRoundScope(context) ? null : resolvePracticeSettings(practice).lastRounds?.[roundKey(context.course)];
   if (!last) return defaults;
   return { size: last.size, range: last.range, chapter: chapterExists(data, last.chapter) ? { ...last.chapter } : null };
 }
@@ -46,7 +40,7 @@ export function roundChoice(practice, context = {}, data) {
  * without it), `only` for a range, the chapter as the scope. The server validates them with the bounds of 设置 › 练习.
  */
 export function roundArgs(choice, context = {}, defaults = roundDefaults(undefined, context)) {
-  const extent = scoped(context);
+  const extent = hasRoundScope(context);
   if (!choice.chapter && sameRound(choice, defaults) && context.base) return context.base;
   const scope = choice.chapter ? [{ ...choice.chapter }] : extent ? context.scope : undefined;
   const size = choice.chapter || extent || choice.size !== defaults.size ? { size: choice.size } : {};
@@ -64,13 +58,6 @@ export function resultTarget(run, destination, { newBatch = null } = {}) {
   if (destination?.kind !== 'scope' && destination?.kind !== 'path') return null;
   if (run.mode === 'new' && newBatch) return { course: undefined, scope: newBatch.scope, range: 'new', size: newBatch.count, base: newBatch };
   return destination.kind === 'scope' ? { course: undefined, scope: destination.scope, range: undefined } : { course: destination.course, scope: undefined, range: undefined };
-}
-
-/** The remembered-rounds patch of a start from the popover: the choice when it differs from the defaults, `null` (forget) when it is back at them. */
-export function rememberPatch(choice, context = {}, defaults = roundDefaults(undefined, context)) {
-  if (scoped(context)) return null;
-  const round = sameRound(choice, defaults) ? null : { size: choice.size, range: choice.range, ...(choice.chapter ? { chapter: { ...choice.chapter } } : {}) };
-  return { lastRounds: { [roundKey(context.course)]: round } };
 }
 
 const KIND_SECONDS = {

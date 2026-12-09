@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Button, Tooltip } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { useLiveEffect } from '../use-async.js';
-import { resolvePracticeSettings } from '../../lib/practice-settings.js';
+import { resolvePracticeSettings } from '../../lib/contracts/store-contract.js';
 import { localDate } from '../../lib/board-model.js';
 
 /* 今日 「重读 N 段」 (#1018): the highlighter and bold marks of the reader that are worth re-reading today (materials.marks.reread: not looked at for

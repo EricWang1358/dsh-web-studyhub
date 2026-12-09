@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
 import { LATEST_VERSION, normalizeState } from '../lib/store.js';
 import { writesFor } from '../lib/runtime/domain-contracts.js';
+import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
+import { practiceFixPhrasesWrite, practiceRoundWrite, practiceSettingsReset, togglePracticeAutopilot } from '../ui/settings/practice-actions.js';
 import { NEW_CARD_ORDERS, PRACTICE_DEFAULTS, PRACTICE_LIMITS, mergePracticeSettings, normalizePracticeSettings, resolvePracticeSettings, roundLimits,
   validatePracticePatch } from '../lib/practice-settings.js';
 
@@ -175,4 +177,40 @@ test('export/restore round-trips settings.practice and heals corrupt practice fi
 test('domain contract: settings.practice.set and settings.practice.reset only declare writes to settings', () => {
   assert.deepEqual(writesFor('system', 'settings.practice.set'), ['settings']);
   assert.deepEqual(writesFor('system', 'settings.practice.reset'), ['settings']);
+});
+
+test('practice RPC preserves an older snapshot, forgets one course, rejects an invalid patch, and resets while keeping phrases', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'study-practice-contract-rpc-'));
+  let server;
+  t.after(async () => { await server?.close(); await rm(root, { recursive: true, force: true }); });
+  server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0 });
+  const blank = await previewCall(server, 'export');
+  const phrase = 'Check the missing premise.';
+  const oldChoice = { size: 15, range: 'due' };
+  const nextChoice = { size: 30, range: 'wrong', chapter: { deckId: 'd2', topic: 'Isolation' } };
+  await previewCall(server, 'restore', { state: { ...blank, settings: { ...blank.settings, practice: {
+    roundSize: 25, lastRounds: { Old: oldChoice }, fixPhrases: [phrase], futureSetting: { keep: true },
+  } } } });
+  const legacy = (await previewCall(server, 'snapshot')).settings.practice;
+  assert.deepEqual(legacy, { ...expected, roundSize: 25, lastRounds: { Old: oldChoice }, fixPhrases: [phrase], futureSetting: { keep: true } });
+  await previewCall(server, ...practiceRoundWrite('New', nextChoice));
+  const savedBoth = (await previewCall(server, 'snapshot')).settings.practice;
+  assert.deepEqual(savedBoth.lastRounds, { Old: oldChoice, New: nextChoice });
+  await previewCall(server, ...practiceRoundWrite('Old', null));
+  await previewCall(server, ...togglePracticeAutopilot(false).request);
+  await previewCall(server, ...practiceFixPhrasesWrite([phrase]));
+  const beforeRefusal = (await previewCall(server, 'export')).settings;
+  assert.deepEqual(beforeRefusal.practice.lastRounds, { New: nextChoice });
+  assert.deepEqual(beforeRefusal.practice.futureSetting, { keep: true });
+  assert.equal(beforeRefusal.practice.autopilot, true);
+  assert.deepEqual(beforeRefusal.practice.fixPhrases, [phrase]);
+  await assert.rejects(previewCall(server, 'settings.practice.set', { patch: {
+    roundSize: 10, lastRounds: { New: { ...nextChoice, range: 'invalid' } },
+  } }), /Invalid practice setting: lastRounds/);
+  assert.deepEqual((await previewCall(server, 'export')).settings, beforeRefusal);
+  await previewCall(server, 'settings.practice.set', { patch: { lastRounds: null } });
+  assert.equal((await previewCall(server, 'snapshot')).settings.practice.lastRounds, undefined);
+  await previewCall(server, ...practiceRoundWrite('New', nextChoice));
+  assert.deepEqual(await previewCall(server, ...practiceSettingsReset()), { ...expected, fixPhrases: [phrase] });
+  assert.deepEqual((await previewCall(server, 'snapshot')).settings.practice, { ...expected, fixPhrases: [phrase] });
 });
