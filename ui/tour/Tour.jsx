@@ -333,7 +333,10 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     const bounds = { width: view.width / scale, height: view.height / scale };
     const screen = element?.getBoundingClientRect();
     const box = screen ? inLayer(screen, view, scale) : null;
-    const lit = spotlightBox(box, bounds);
+    // A docked settings control can move behind the sticky bar while its page reflows.
+    // Light only the visible part and still use the real box for the scroll correction.
+    const belowBar = bounds.width <= NARROW_WIDTH && element && !element.closest(".topbar");
+    const lit = spotlightBox(box, belowBar ? { ...bounds, top: DOCK_CEILING - 6 } : bounds);
     const size = { width: popover.offsetWidth, height: popover.offsetHeight };
     // What the card keeps off besides the lit area (#1712): the title of the page (or dialog) on screen, and the first block for a step from the sidebar.
     const lead = pageLead(layer.closest("dialog") || rootRef.current?.querySelector("main"));

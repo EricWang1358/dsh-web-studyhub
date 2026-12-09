@@ -1,6 +1,6 @@
 # StudyHub architecture
 
-This page is for developers who extend StudyHub or build on its plugin APIs. For installing and using StudyHub, see the [README](../README.md). For the design decisions and their trade-offs, see the [architecture case study](https://github.com/EricWang1358/dsh-web-studyhub/tree/main/docs/case-study).
+This page records the current architecture: the modules, boundaries, data flow, and behavior that exist in this checkout. It is for developers who extend StudyHub or build on its plugin APIs. For installing and using StudyHub, see the [README](../README.md). For individual decisions, their rejected alternatives, and the signals that would reopen them, see the [ADR index](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/adr/README.md). The [architecture case study](https://github.com/EricWang1358/dsh-web-studyhub/tree/main/docs/case-study) remains the broader product and architecture narrative.
 
 Since 2.0, StudyHub has been a set of separately installable capability plugins for DeepSeek Harness (DSH). All of them share one runtime.
 
@@ -12,6 +12,33 @@ Since 2.0, StudyHub has been a set of separately installable capability plugins 
 - **Data formats.** Decks stay JSON. Sources keep their original PDF, Word (.docx), PowerPoint (.pptx, .ppt), Markdown, LaTeX (.tex), HTML or TXT file and expose versioned text projections.
 - **Interface.** React sources in `ui/` build into DSH client modules (`lib/client*.js`). Optional views load lazily.
 - **Models.** Read operations never need a model. An operation that does declares `requiresModel`; called without a model, it returns `{ available: false, reason: 'model_unavailable' }`.
+
+## Product runtimes and release channels
+
+```mermaid
+flowchart LR
+  dsh["DSH plugin · main"] --> core["Shared Node runtime"]
+  desktop["StudyHub Desktop · main"] --> core
+  dsh --> ui["Shared React web UI"]
+  desktop --> ui
+  desktop --> adapters["Desktop runtime adapters"]
+  tui["StudyHub TUI · preview"] --> core
+  tui --> adapters
+  spring["StudyHub Spring · beta"] -->|compatibility engine| core
+  spring --> ui
+  dsh -. optional .-> search["Search extension"]
+  desktop -. optional .-> search
+```
+
+| Runtime | Source manifest at audit | Installable release |
+| --- | --- | --- |
+| DSH plugin | [`package.json`](https://github.com/EricWang1358/dsh-web-studyhub/blob/f59f0a396877013bb75063f2ed69a6cf510f705b/package.json) · 5.7.0 | [5.7.0 main release](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.7.0) · complete plugin archive |
+| StudyHub Desktop | [`packages/studyhub-desktop/package.json`](https://github.com/EricWang1358/dsh-web-studyhub/blob/f59f0a396877013bb75063f2ed69a6cf510f705b/packages/studyhub-desktop/package.json) · 5.7.0 | [5.7.0 main release](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.7.0) · Windows x64 |
+| StudyHub TUI | [`packages/studyhub-tui/package.json`](https://github.com/EricWang1358/dsh-web-studyhub/blob/f59f0a396877013bb75063f2ed69a6cf510f705b/packages/studyhub-tui/package.json) · 1.0.0 | [1.0.0-preview.4](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/studyhub-tui-v1.0.0-preview.4) · Windows and Linux x64 |
+| StudyHub Spring | [`packages/studyhub-spring/pom.xml`](https://github.com/EricWang1358/dsh-web-studyhub/blob/f59f0a396877013bb75063f2ed69a6cf510f705b/packages/studyhub-spring/pom.xml) · 0.1.1-SNAPSHOT | [0.1.1-beta.1](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/spring-v0.1.1-beta.1) · experimental desktop and sync relay |
+| StudyHub Retrieval | [`packages/studyhub-retrieval/package.json`](https://github.com/EricWang1358/dsh-web-studyhub/blob/f59f0a396877013bb75063f2ed69a6cf510f705b/packages/studyhub-retrieval/package.json) · 4.11.0 | [5.7.0 main release](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.7.0) · DSH bundle and separate Desktop archive |
+
+Release packaging stamps the DSH search bundle with the main release version. Desktop resolves its own retrieval archive by app version. The [runtime inventory](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/package-inventory.md) records the observed bundle manifests, host requirements, compatibility tests and CI routing.
 
 ## Code layout
 

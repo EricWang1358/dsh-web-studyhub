@@ -41,7 +41,7 @@ test('an icon in running text is one size, set once by .sh-icon--inline, and nev
 test('the icons that sit next to body text are inline icons: the answer marks, the next-due line, the applied note, the wrong-book marks, the focus tick, the external marks', async () => {
   const want = [
     ['ui/review/AnswerState.jsx', /name=\{mark\}/], ['ui/NextDue.jsx', /name=\{nextDueIcon/], ['ui/tasks/ControlRow.jsx', /name="check"/], ['ui/AudioDashboard.jsx', /name="external"/],
-    ['ui/study-map/FocusProgressLine.jsx', /name="check"/], ['ui/WrongBook.jsx', /name=\{kind === "graded"/], ['ui/WrongBook.jsx', /name="diamond"/], ['ui/ArchifyCard.jsx', /name="external"/],
+    ['ui/study-map/FocusProgressLine.jsx', /name="check"/], ['ui/wrongbook/WrongBookRow.jsx', /name=\{kind === "graded"/], ['ui/wrongbook/WrongBookRow.jsx', /name="diamond"/], ['ui/ArchifyCard.jsx', /name="external"/],
     ['ui/guided-study/StudyProgressPanel.jsx', /name=\{goalCompleted/],
   ];
   for (const [file, pattern] of want) {
@@ -101,7 +101,11 @@ test('the counter of a resume row never wraps, and a row-ending arrow keeps one 
 });
 
 test('a "go on" action carries the arrow: the wrong book\'s 练 and the deck row\'s 继续', async () => {
-  const [wrong, deck] = await Promise.all([read('ui/WrongBook.jsx'), read('ui/study-map/DeckRow.jsx')]);
+  const [row, diagnostics, view, deck] = await Promise.all([
+    read('ui/wrongbook/WrongBookRow.jsx'), read('ui/wrongbook/WrongBookDiagnostics.jsx'),
+    read('ui/wrongbook/WrongBookView.jsx'), read('ui/study-map/DeckRow.jsx'),
+  ]);
+  const wrong = [row, diagnostics, view].join('\n');
   const practice = wrong.split('<Button').slice(1).map((chunk) => chunk.split('</Button>')[0]).filter((chunk) => chunk.endsWith('{ui("练")}'));
   assert.equal(practice.length, 3);
   for (const button of practice) assert.match(button, /iconEnd="arrow-right"/);

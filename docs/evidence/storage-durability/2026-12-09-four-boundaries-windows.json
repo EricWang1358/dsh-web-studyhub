@@ -1,0 +1,36 @@
+{
+  "startedAt": "2026-12-09T05:19:37.317Z",
+  "elapsedMs": 1163738,
+  "platform": "win32",
+  "node": "v22.22.3",
+  "termination": "taskkill /F",
+  "rounds": 1000,
+  "cards": 2000,
+  "stages": {
+    "during-shard-write": {
+      "attempted": 250,
+      "oldState": 250,
+      "newState": 0,
+      "failed": 0
+    },
+    "before-manifest-write": {
+      "attempted": 250,
+      "oldState": 250,
+      "newState": 0,
+      "failed": 0
+    },
+    "before-manifest-replace": {
+      "attempted": 250,
+      "oldState": 250,
+      "newState": 0,
+      "failed": 0
+    },
+    "after-manifest-replace": {
+      "attempted": 250,
+      "oldState": 0,
+      "newState": 250,
+      "failed": 0
+    }
+  },
+  "failure": null
+}

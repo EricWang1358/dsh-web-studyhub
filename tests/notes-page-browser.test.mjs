@@ -62,7 +62,8 @@ test('学习笔记: the list shares the width of every page, its rows are even, 
     state.sources.push({ id: 'source', title: '讲义', course, text: '先回忆，再核对。', createdAt: new Date().toISOString() });
     state.notes = [recap(0), recap(1), recap(2),
       { id: 'plain', title: '一篇标题很长的笔记：怎样把练过的题写成能公开发布的知识点文章，并且在很窄的窗口里也只占和别的行一样的高度', status: 'draft', revision: 0,
-        markdown: '# 笔记', cards: [{ deckId: 'deck', cardId: 'q1' }], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }];
+        markdown: ['# 笔记', '```mermaid\nflowchart LR\n  A[输入] --> B[输出]\n```', '$\\frac{1}{2}$'].join('\n\n'),
+        cards: [{ deckId: 'deck', cardId: 'q1' }], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }];
   });
   server = await createPreviewServer({ port: 0, libraryRoot: store.root, home: join(root, 'home'), model: createFakeModel() });
   await previewCall(server, 'focus.set', { course });
@@ -151,6 +152,17 @@ test('学习笔记: the list shares the width of every page, its rows are even, 
   await page.locator('.blog-notes-page[data-note-open]').waitFor();
   const main = await box(page, '.study-app main'), open = await box(page, '.blog-notes-page');
   assert.ok(open.width >= main.width - 24, `an open note takes the window (${open.width} of ${main.width})`);
+  await page.getByRole('button', { name: '编辑内容', exact: true }).click();
+  await page.locator('.note-layout-toggle').getByRole('button', { name: '预览', exact: true }).click();
+  for (const [width, height] of [[2000, 1088], [420, 860]]) {
+    await page.setViewportSize({ width, height });
+    const preview = page.locator('.note-preview--live');
+    await preview.getByRole('img', { name: 'Flowchart diagram' }).waitFor();
+    assert.equal(await preview.locator('math').count(), 1);
+    assert.ok(await preview.locator('svg').evaluate(svg => svg.getBoundingClientRect().width <= innerWidth));
+  }
+  await page.setViewportSize({ width: 2000, height: 1088 });
+  await page.getByRole('button', { name: '返回阅读', exact: true }).click();
   const publishText = '公开成文与 CSDN 发布';
   assert.equal(await page.getByRole('button', { name: publishText }).count(), 0, 'an unconfigured CSDN home has no header shortcut');
   const more = page.getByRole('button', { name: '更多操作', exact: true });
