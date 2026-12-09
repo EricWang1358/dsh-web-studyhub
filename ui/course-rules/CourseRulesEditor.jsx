@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Button, Hint, IconButton, TextInput, Tooltip } from '../components/index.js';
-import { GENERATION_RULE_LIMITS, RECOMMENDED_CODE_READING_RULE, canAddGenerationRule } from '../../lib/course-rules.js';
+import { GENERATION_RULE_LIMITS, RECOMMENDED_CODE_READING_RULE, canAddGenerationRule } from '../../lib/contracts/generation-contract.js';
 import { useInjectCss } from '../shared.js';
 import css from './course-rules.css';
 

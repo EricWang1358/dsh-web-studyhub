@@ -1,4 +1,4 @@
-import { draftRunFacts, roundList, runFacts } from '../../lib/coverage-run.js';
+import { draftRunFacts, roundList, runFacts } from '../../lib/contracts/coverage-resume.js';
 import { activeJobOf } from './active-job.js';
 import { runLine, stopText } from './copy.js';
 

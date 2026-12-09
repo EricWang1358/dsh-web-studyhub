@@ -1,4 +1,4 @@
-import { normalizeQuestionReferenceFormat, normalizeQuestionReferenceLimits } from '../lib/question-references.js';
+import { normalizeQuestionReferenceFormat, normalizeQuestionReferenceLimits } from '../lib/contracts/generation-contract.js';
 
 /** Optional style examples are selected independently of factual source material. */
 export function referenceSelection(sources = [], ids = [], evidenceIds = [], referenceLimits, referenceFormat) {

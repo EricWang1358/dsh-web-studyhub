@@ -1,4 +1,4 @@
-import { normalizeGenerationRules, sameGenerationRules } from '../../lib/course-rules.js';
+import { normalizeGenerationRules, sameGenerationRules } from '../../lib/contracts/generation-contract.js';
 
 /* The unsaved 出题守则 of a form that edits them (课程设置, and 创建题组 › 定制), as plain data. */
 

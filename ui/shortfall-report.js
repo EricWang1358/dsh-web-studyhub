@@ -3,7 +3,7 @@
    so document-preview selection jobs do not pull coverage top-up/run-job chunks into native slots. */
 import { ui, uiFormat } from './i18n.js';
 import { describeFailure, failureSentence } from './generation-status.js';
-import { missingQuestions } from '../lib/draft-continuation.js';
+import { missingQuestions } from '../lib/contracts/coverage-resume.js';
 import { issueCode, reasonLabel } from './quality-reasons.js';
 
 const cardToken = (line) => {
