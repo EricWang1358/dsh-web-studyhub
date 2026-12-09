@@ -275,7 +275,7 @@ The optional depth probe uses the same 10,000-card deck and repeatedly scrolls t
 
 The accelerated run recorded 151 long tasks and a longest task of 937 ms. In a separate wheel-input check, the first three chunk appends moved the prior boundary row by less than 0.01 px within the scroll content. Keyboard focus stayed on the previous action during append, and the next Tab entered the new row. An exact search found the final card and suspending it with the keyboard persisted the change while retaining the search.
 
-Keep the 120-row entry budget and the current chunking. Deep traversal can reach the same DOM size as eager rendering. If that path becomes frequent, compare a bounded window that preserves focus and position with the current direct search and incremental rendering. Address cold-start targets separately using the host snapshot measurements.
+This baseline preserved the 120-row entry budget and showed that deep traversal could reach the same DOM size as eager rendering. Deep browsing motivated the bounded window comparison below. Cold startup remains a separate host snapshot measurement.
 
 ### Fixed-page comparison in an isolated preview
 
@@ -294,7 +294,7 @@ The last page contained 40 cards. The traversal uses different controls and incl
 
 Both builds found the final card through the same exact search, persisted pause and resume, returned focus to Search when the row left the paused filter, and opened the draft editor and practice. With append, the old row kept keyboard focus and the next Tab entered the appended rows. With pagination, the pager kept focus and Tab entered the new page. Returning to the prior page recovered its order. The paged prototype replaces the visible rows on navigation, so restoring a previously focused card on return would need its own interaction test.
 
-The comparison supports fixed pages as a bounded option for repeated deep browsing. Keep the current default while measuring how often that path occurs. A product trial should first verify page position and focus restoration with variable row heights, touch and screen readers. A scrolling window would also need height measurements for variable Markdown rows and a tested keyboard focus policy. Neither design addresses the cost of building the full host snapshot.
+The comparison supports fixed pages as an option for repeated deep browsing. The experiment identified page position, focus restoration, touch and screen readers as follow-up work. A scrolling window needs height measurements for variable Markdown rows and a tested keyboard focus policy. The full host snapshot cost remains a separate problem.
 
 For a detached replay, set `$repo` to a checkout containing the baseline Git object, `$modules` to an existing dependency directory matching its lockfile and `$patch` to the absolute path of the [pagination patch](evidence/2511-manage-fixed-pages.patch). In PowerShell 7, create a fresh scratch source tree and build the original preview.
 
@@ -322,6 +322,24 @@ node --import ./scripts/qa/test-preload.mjs --input-type=module -e 'import {join
 ```
 
 Open Manage in English and measure DOM size at pages 1, 10, 25, 50 and 84. Use Next for sequential traversal. Then return to page 1 and use Last for the direct jump. Check that Tab moves from the focused pager into the current page, then search for the last card, pause and resume it, and open the deck editor and Practice. The paired timings above use browser automation on both variants, so manual timings depend on the observer.
+
+### Bounded Manage scrolling for large lists
+
+On 2026-12-09 UTC, Windows Chromium 151.0.7922.34 ran the same synthetic 10,000-card library from the earlier Manage checks against base `328e636b6` and the production window. Each run copied the library before launch. The depth measurement scrolled the current chunk boundary into view at 1440 × 900. The two baseline runs preceded the two production window runs. A separate alternating prototype probe decomposed opening time around the `deck.get` response. [Raw measurements](evidence/2026-12-09-manage-window-windows.json)
+
+| Metric | Progressive append | Bounded window |
+| --- | ---: | ---: |
+| First Manage question | 682–836 ms | 650–805 ms |
+| Drawn cards at entry | 120 | 120 |
+| DOM nodes around card 6,000 | 60,338 | 2,742 |
+| Heap after GC around card 6,000 | 95.8–95.9 MiB | 35.9–36.0 MiB |
+| DOM nodes at the end | 100,337 | 1,941 |
+| Accelerated deep traversal | 39.25–46.98 s | 4.94–5.01 s |
+| Long tasks during traversal | 107–114 | 0 |
+
+Manage keeps progressive append below 1,200 matches. At or above that count it draws a 120-card first window, keeps visited chunk heights for scrolling, and draws additional chunks near the viewport. Filtering still searches the full deck. A pointer can scroll far while the keyboard has focus on an earlier card. The browser test at 150% interface size verifies that the focused row survives and that Tab reaches the logical next row. Removing the keyboard neighbour from the detached prototype made Tab skip from chunk 0 to chunk 30. In a 420 px Chromium touch context, the same first-row and cross-boundary taps persisted the selected card on both versions. On leaving Manage through Library and reopening the deck, both versions opened at the top with Search cleared. Returning to a saved row across that navigation and testing an external screen reader remain open.
+
+Build the production preview with `node --input-type=module -e "import { buildPreview } from './scripts/build.mjs'; await buildPreview({production:true})"`. Run `node scripts/qa/perf-browser.mjs --manage-only --manage-depth --lang en --theme light --width 1440 --out <fresh-scratch-directory>`. Add `--library <seeded-library-copy>` to compare the same saved fixture in two checkouts. The depth report distinguishes the number of cards reached from the number drawn at that moment. Run `node --test tests/manage-scale.test.mjs tests/manage-scale-browser.test.mjs` to check the entry budget, stock small-list path and keyboard boundary. Reverting the window change restores progressive rendering. These measurements cover Manage and leave the separate cold host snapshot target open.
 
 ## Production host startup bundle (#2512-C)
 

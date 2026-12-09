@@ -119,3 +119,64 @@ test('Manage keeps the deck order and keyboard path as it draws more cards', { t
     });
   }
 });
+
+test('large Manage decks bound deep rows and keep the logical Tab neighbour after a scroll jump', { timeout: 180_000 }, async t => {
+  let browser;
+  try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return; }
+  const distDir = await mkdtemp(join(tmpdir(), 'manage-window-dist-'));
+  t.after(async () => {
+    await browser.close();
+    await rm(distDir, { recursive: true, force: true, maxRetries: 10 });
+  });
+  await buildPreview({ outdir: distDir });
+  const running = await startLateServer({ distDir, lang: 'en', seed: root =>
+    seedLibrary(root, { sources: 4, decks: 1, cards: 1_440, runs: 0, attempts: 0, courses: 1, largeSources: 0 }) });
+  t.after(() => running.close());
+  const { context, page, errors } = await openPage(browser, running, { width: 1440, lang: 'en', theme: 'light' });
+  t.after(() => context.close());
+  await page.addInitScript(() => localStorage.setItem('study-interface', JSON.stringify({ scale: 150 })));
+  await page.goto(running.server.url);
+  await openManagePage(page);
+  assert.equal(await page.locator('.study-app').evaluate(node => Number(document.defaultView.getComputedStyle(node).zoom)), 1.5);
+  const rows = page.locator(ROW);
+  const group = index => page.locator(`[data-manage-window-chunk="${index}"] .manage-card`);
+  const [entry] = (await running.api('snapshot')).decks;
+  const deck = await running.api('deck.get', { id: entry.id });
+  await group(0).first().waitFor();
+  assert.equal(await rows.count(), 120);
+  const edge = group(0).last().getByRole('button', { name: 'Suspend question' });
+  await focusByKeyboard(edge);
+  await group(1).first().waitFor();
+  await page.keyboard.press('Tab');
+  assert.ok(await hasFocus(group(1).first()), 'ordinary Tab crosses the first chunk boundary');
+
+  await focusByKeyboard(edge);
+  await page.locator('.manage-cards').evaluate(root => {
+    let scroller = root.parentElement;
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /auto|scroll/.test(document.defaultView.getComputedStyle(scroller).overflowY))) {
+      scroller = scroller.parentElement;
+    }
+    (scroller || document.scrollingElement).scrollTop = 110_000;
+  });
+  await until(async () => await page.locator('[data-manage-window-chunk]').evaluateAll(chunks =>
+    chunks.some(chunk => Number(chunk.dataset.manageWindowChunk) > 2)), 'deep viewport window');
+  assert.ok(await hasFocus(edge), 'the pointer scroll does not unmount the focused row');
+  assert.ok(await rows.count() <= 360, 'a deep jump retains only nearby rows and the focused chunk');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement?.closest('[data-manage-window-chunk]')?.dataset.manageWindowChunk), '1',
+    'Tab returns to the logical next row after the pointer jumped ahead');
+  assert.ok(await hasFocus(group(1).first()), 'Tab returns to the logical next row after the pointer jumped ahead');
+  assert.equal(await promptOf(group(1).first()).textContent(), deck.cards[120].prompt);
+
+  // Search remains independent of the window and the direct deck route still reopens normally.
+  const search = page.getByRole('searchbox');
+  await search.fill(deck.cards.at(-1).prompt);
+  await until(async () => await rows.count() === 1, 'the exact tail card through the full-deck search');
+  assert.equal(await promptOf(rows.first()).textContent(), deck.cards.at(-1).prompt);
+  await openQaPage(page, 'library');
+  await openManagePage(page);
+  await group(0).first().waitFor();
+  assert.equal(await promptOf(rows.first()).textContent(), deck.cards[0].prompt);
+  assert.equal(await search.inputValue(), '');
+  assert.deepEqual(errors, []);
+});
