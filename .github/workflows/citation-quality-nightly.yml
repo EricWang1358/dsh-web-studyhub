@@ -1,0 +1,72 @@
+name: citation-quality-nightly
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: citation-quality-nightly
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    # Hosted live credentials are only available to the trusted main branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check opt-in and budget
+        id: plan
+        env:
+          QUALITY_NIGHTLY_ENABLED: ${{ vars.QUALITY_NIGHTLY_ENABLED }}
+          QUALITY_NIGHTLY_BUDGET_USD: ${{ vars.QUALITY_NIGHTLY_BUDGET_USD }}
+          QUALITY_NIGHTLY_REQUEST_CAP: ${{ vars.QUALITY_NIGHTLY_REQUEST_CAP }}
+          QUALITY_NIGHTLY_MIN_RATES: ${{ vars.QUALITY_NIGHTLY_MIN_RATES }}
+          OPENCODE_GO_API_KEY_2: ${{ secrets.QUALITY_NIGHTLY_GO_API_KEY }}
+        run: node evals/quality/nightly.mjs plan "$RUNNER_TEMP/quality-nightly"
+      - name: Install locked runtime dependencies
+        if: steps.plan.outputs.ready == 'true'
+        timeout-minutes: 7
+        run: npm ci --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Measure and assess all three arms
+        if: steps.plan.outputs.ready == 'true'
+        env:
+          BUDGET_USD: ${{ steps.plan.outputs.budget_usd }}
+          REQUEST_CAP: ${{ steps.plan.outputs.request_cap }}
+          OPENCODE_GO_API_KEY_2: ${{ secrets.QUALITY_NIGHTLY_GO_API_KEY }}
+        run: |
+          directory="$RUNNER_TEMP/quality-nightly"
+          runner_exit=0
+          timeout --signal=INT --kill-after=15s 45m node evals/quality/run.mjs \
+            --live --config all --subset smoke --budget-usd "$BUDGET_USD" \
+            --input-usd-per-million 1 --output-usd-per-million 1 \
+            --max-input-tokens 32768 --max-output-tokens 8192 --request-cap "$REQUEST_CAP" \
+            > "$directory/runner.json" || runner_exit=$?
+          node evals/quality/nightly.mjs report "$directory" "$runner_exit"
+      - name: Publish quality status
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/quality-nightly/nightly.md"
+          if [[ -f "$report" ]]; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '**Quality smoke unavailable. Job setup did not publish a report.**' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Archive status and runner report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: citation-quality-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quality-nightly/
+          if-no-files-found: error
+          retention-days: 14
