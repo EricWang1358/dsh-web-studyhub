@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { keepBook, keptBook, rowOf } from './model.js';
+import { rowOf } from './model.js';
+import { keepBook, keptBook } from './reading-place.js';
 import { stepIndexOf } from './reading.js';
 import { stickBar } from './BookBar.jsx';
 

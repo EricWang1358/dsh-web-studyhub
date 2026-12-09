@@ -30,7 +30,7 @@ import { openReaderForPages, readableMaterialItems } from "./document-preview/pr
 import { currentMethodStage, resolveRoundCourse, roundEndAlternative, useMethodAlternativeOpen } from "./method-alternatives.js";
 import { pageAvailable } from "./capabilities.js";
 import { askForLeeches } from "./wrongbook-model.js";
-import { keepBook } from "./book/model.js";
+import { keepBook } from "./book/reading-place.js";
 import RoundLookBack from "./review/RoundLookBack.jsx";
 import { gradesOutstanding } from "./review/session-logic.js";
 import RoundSetup from "./review/RoundSetup.jsx";

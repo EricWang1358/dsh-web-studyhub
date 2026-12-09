@@ -1,7 +1,7 @@
 import React from 'react';
 import { ui } from '../i18n.js';
 import { Button } from '../components/index.js';
-import { parseBookLink } from '../../lib/course-book-links.js';
+import { parseBookLink } from '../../lib/contracts/book/link.js';
 
 /* The review book's links (I5 of docs/plans/review-book.md), drawn for ui/Markdown.jsx's `resolveLink`: a question (studyhub://card), 练 N 道 of a heading
    (studyhub://practice) and 本节问答 (studyhub://qa) only navigate or open the list, they never run an action; a 出处 (studyhub://source) opens the reader at
