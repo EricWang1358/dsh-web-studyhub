@@ -75,7 +75,7 @@ In a local recovery check, baseline and updated writers appended 30 spans each t
 
 ### Windows canonical trace paths
 
-On 2026-12-10 local time, Windows with Node 22.22.3 and a Ryzen 9 7945HX, we ran six alternating pairs with 320 isolated writes and 16 batches of 20 spans each, comparing `632aa4ad` with the change. Run `node scripts/qa/trace-store-perf.mjs 320` to repeat the measurements. The script reports the generic lease and the trace-configured lease independently.
+On 2026-12-10 local time, Windows with Node 22.22.3 and a Ryzen 9 7945HX, we ran six alternating pairs with 320 isolated writes and 16 batches of 20 spans each, comparing `632aa4ad` with the change. In each paired run, the harness also measured staggered bursts and measured the trace lease before the generic lease. The repository command `node scripts/qa/trace-store-perf.mjs 320` exercises the reported counters with the generic lease measured first and without the extra staggered workload.
 
 The trace lock uses Windows' native realpath result when it exactly matches the normalized absolute drive path. Other path spellings, aliases, non-drive paths and lookup failures use the original lookup. Both paths use the same lease protocol. The trace directory is checked on both sides of acquisition and each append checks the archive descriptor and its last byte.
 
