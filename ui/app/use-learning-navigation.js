@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { browserStorage } from '../storage.js';
-import { normalizeBoardRoot } from '../../lib/board-model.js';
+import { normalizeBoardRoot } from '../../lib/contracts/board.js';
 import { backLabelOf, navLabelOf } from '../pages.js';
 import { trailKindOf } from '../review/way-back.js';
 import {

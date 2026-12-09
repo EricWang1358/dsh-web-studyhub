@@ -1,6 +1,6 @@
 import { ui, uiFormat } from '../i18n.js';
 import { formatDateTime } from '../format.js';
-import { normalizeBoardRoot as normalizeRoot } from '../../lib/board-model.js';
+import { normalizeBoardRoot as normalizeRoot } from '../../lib/contracts/board.js';
 export { normalizeRoot };
 
 const defaultColumnTitles = { todo: '待办', doing: '进行中', done: '已完成' };

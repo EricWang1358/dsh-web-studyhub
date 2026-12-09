@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { localDate } from '../lib/board-model.js';
+import { localDate } from '../lib/contracts/board.js';
 import { friendlyErrorMessage } from './use-async.js';
 import { usePolling } from './use-polling.js';
 

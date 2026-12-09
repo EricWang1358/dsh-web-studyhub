@@ -9,18 +9,17 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 26 |
+| Used by ui | 25 |
 | Used by several contexts | 107 |
 | Used by exactly one context | 160 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 126 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 127 |
 
-## Used by ui (26)
+## Used by ui (25)
 
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
 - `lib/application-messages.js`: 3 ui files; 9 other lib files
 - `lib/assist-contract.js`: 2 ui files; 1 other lib file
-- `lib/board-model.js`: 25 ui files; 15 other lib files
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 4 other lib files
@@ -316,7 +315,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/workflows.js`: context workflows; 4 other lib files
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (126)
+## Used by none of these (other lib files, entry points, scripts and tests only) (127)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -335,6 +334,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/audio-runtime-artifacts.js`: 2 other lib files
 - `lib/audio-upload.js`: 2 other lib files
 - `lib/audio-usage.js`: 2 other lib files
+- `lib/board-model.js`: 16 other lib files
 - `lib/board.js`: 3 other lib files
 - `lib/book-agent-view.js`: 3 other lib files
 - `lib/book-flip.js`: 2 other lib files

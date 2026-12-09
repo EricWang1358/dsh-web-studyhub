@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { joinMeta } from '../format.js';
 import { readJSON, removeKey, writeJSON } from '../storage.js';
-import { dayInTimeZone, localDate, recentLocalDays } from '../../lib/board-model.js';
+import { dayInTimeZone, localDate, recentLocalDays } from '../../lib/contracts/board.js';
 
 export const DAILY_GOAL_PRESETS = Object.freeze([30, 60, 100]);
 export const DAILY_GOAL_MIN = 1;

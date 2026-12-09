@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ui, uiFormat } from '../i18n.js';
 import { formatDay } from '../format.js';
 import { Button, Icon, IconButton } from '../components/index.js';
-import { isMeaningfulTitle, memoBody, selectTodayMemos, splitMemoDraft } from '../../lib/board-model.js';
+import { isMeaningfulTitle, memoBody, selectTodayMemos, splitMemoDraft } from '../../lib/contracts/board.js';
 
 const guessLongMemo = (text) => text.length > 140 || text.split('\n').length > 4;
 

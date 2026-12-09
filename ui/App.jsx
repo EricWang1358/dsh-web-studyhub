@@ -12,7 +12,7 @@ import DailyPlan from './DailyPlan.jsx';
 import ActionFeedback, { useNotice, reviewNoticeScope } from './ActionFeedback.jsx';
 import { useDailyPlan } from './daily-plan.js';
 import { boardPracticeAction } from './app/board-practice.js';
-import { dueSummary, isMemoCard } from '../lib/board-model.js';
+import { dueSummary, isMemoCard } from '../lib/contracts/board.js';
 import { appearanceStyle } from './appearance-prefs.js';
 import { scienceVars } from './science-settings.js';
 import { SciencePreferencesContext } from './SciencePreferences.jsx';

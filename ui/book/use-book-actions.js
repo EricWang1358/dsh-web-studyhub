@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { copyTextToClipboard } from '../clipboard.js';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { useLiveEffect } from '../use-async.js';
-import { localDate } from '../../lib/board-model.js';
+import { localDate } from '../../lib/contracts/board.js';
 import { goneSet, pointGenerationArgs, rowOf } from './model.js';
 import { STRUCTURE_DONE, structureFailureText } from './book-structure.js';
 import { STRUCTURE_FILE } from '../../lib/contracts/book/link.js';

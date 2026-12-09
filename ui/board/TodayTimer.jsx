@@ -6,7 +6,7 @@ import {
 } from '../components/index.js';
 import {
   ACTUAL_MINUTES_MAX, TIMER_BREAK_MAX, TIMER_WORK_MAX, isMeaningfulTitle, resolveTimerPrefs, selectTodayTimeLog, timerSnapshot,
-} from '../../lib/board-model.js';
+} from '../../lib/contracts/board.js';
 import { playTimerChime } from '../sound-effects.js';
 import { useAppearance } from '../use-appearance.js';
 import { useLiveEffect } from '../use-async.js';
