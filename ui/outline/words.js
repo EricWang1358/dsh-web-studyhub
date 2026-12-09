@@ -1,6 +1,6 @@
 /* 总纲 page: its words. Every string is a literal ui() / uiFormat() call, so the English catalogue (ui/locales/en.outline.json) is checked against it. */
 import { ui, uiFormat } from '../i18n.js';
-import { displayTitle } from '../../lib/document-title.js';
+import { displayTitle } from '../../lib/contracts/materials/document-groups.js';
 import { formatNumber } from '../format.js';
 import { callsText, rangeTok } from '../token-usage.js';
 

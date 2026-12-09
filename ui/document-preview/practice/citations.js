@@ -1,6 +1,6 @@
 /* The passage a question points at, for "看这题的原文". Pure. The same reading of citations and selections as
    ui/CitationDisclosure.jsx (a citation carries its selection, or the card's selection of the same quote does). */
-import { isJsonCardSource } from '../../../lib/source-provenance.js';
+import { isJsonCardSource } from '../../../lib/contracts/materials/document-groups.js';
 
 const keyOf = selection => JSON.stringify([selection?.documentId, selection?.revision, selection?.sourceId, selection?.start, selection?.end, selection?.quote]);
 
