@@ -349,6 +349,7 @@
     "tests/store.test.mjs",
     "tests/study-cli-root-parity.test.mjs",
     "tests/study-cli-security-boundary.test.mjs",
+    "tests/sync-prototype.test.mjs",
     "tests/test-audit-tool.test.mjs",
     "tests/test-runner-batch.test.mjs",
     "tests/test-runner-lock.test.mjs",
