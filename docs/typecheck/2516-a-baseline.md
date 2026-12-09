@@ -182,7 +182,7 @@ All 96 tests pass on the candidate and with the parent versions of the three tou
 
 ### Case key points and answer-card checks
 
-From `0f5dd7e25`, the single key-point identifier implementation moved to `lib/case-key-points.js`. The case-study export aliases the same function. The answer-card core and prompts use the pure implementation directly. Existing IDs retain the form `criterionId.kN` with a one-based position.
+From `0f5dd7e25`, the single key-point identifier implementation moved to `lib/contexts/generation/case-key-points.js`. The case-study export aliases the same function. The answer-card core and prompts use the pure implementation directly. Existing IDs retain the form `criterionId.kN` with a one-based position.
 
 Strict compiler results using the same Node 22.22.3 and TypeScript 5.9.3 configuration:
 
