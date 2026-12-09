@@ -1,8 +1,8 @@
 import { ui, uiFormat } from './i18n.js';
 import { formatNumber } from './format.js';
-import { displayTitle } from '../lib/document-title.js';
+import { displayTitle } from '../lib/contracts/materials/document-groups.js';
 import { courseScope } from '../lib/course-tree.js';
-import { LARGE_DOCUMENT_LIMITS } from '../lib/large-documents.js';
+import { LARGE_DOCUMENT_LIMITS } from '../lib/contracts/materials/document-file.js';
 
 /* The words that say WHAT a page number counts (the 资料 page used to show 404, 422 and 588 about one book, each right, none saying whose pages it was).
    One document has one count: the pages that have text, which are the pages a reader can open, choose and index. The original file's length is said once,

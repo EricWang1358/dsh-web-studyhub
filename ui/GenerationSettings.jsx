@@ -8,7 +8,7 @@ import {
   GENERATION_NOTATIONS, GENERATION_SETTINGS_DEFAULTS, GENERATION_SETTINGS_LIMITS, normalizeGenerationSettings,
   performanceOfDepth, UNLIMITED_TIMEOUT_KEYS, validateGenerationPatch, writesInOnePass,
 } from '../lib/contracts/generation-contract.js';
-import { lightModelOf, modelKey } from '../lib/job-model.js';
+import { lightModelOf, modelKey } from '../lib/contracts/model-options.js';
 import { depthHint, depthOption, depthTip } from './presets/depth-copy.js';
 import { EffortSelect } from './EffortSelect.jsx';
 import { useStudy } from './study-context.jsx';

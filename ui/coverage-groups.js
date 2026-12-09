@@ -1,5 +1,4 @@
-import { groupSourcesByDocument } from '../lib/contracts/materials/document-groups.js';
-import { displayTitle } from '../lib/document-title.js';
+import { groupSourcesByDocument, displayTitle } from '../lib/contracts/materials/document-groups.js';
 import { isPagedFormat } from '../lib/contracts/materials/document-file.js';
 
 /* The per-source coverage list of a draft, by document (#201): the rows the generation recorded are one per source (one per PDF page), so a book

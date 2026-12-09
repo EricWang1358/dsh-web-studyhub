@@ -1,5 +1,5 @@
 import { ui, uiFormat } from '../i18n.js';
-import { STRENGTH_LABEL } from '../../lib/model-effort.js';
+import { STRENGTH_LABEL } from '../../lib/contracts/model-options.js';
 import { formatDuration, joinMeta } from '../format.js';
 import { appliedText } from './task-control.js';
 import { causeWord } from './task-parallel.js';

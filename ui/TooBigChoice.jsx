@@ -3,7 +3,7 @@ import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { Button, Disclosure, Hint, Icon, SegmentedControl, Tooltip } from './components/index.js';
 import { formatNumber } from './format.js';
-import { LARGE_DOCUMENT_LIMITS } from '../lib/large-documents.js';
+import { LARGE_DOCUMENT_LIMITS } from '../lib/contracts/materials/document-file.js';
 import { MODES } from './too-big-choice.js';
 import css from './generation-path.css';
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { formatDateTime, joinMeta } from '../format.js';
-import { STRENGTH_LABEL } from '../../lib/model-effort.js';
+import { STRENGTH_LABEL } from '../../lib/contracts/model-options.js';
 import { batchSummary } from './coach-batch.js';
 
 /* 批次: the batches of a day of 为你定制, newest first, one line each (when, how many cards it was asked for, what was written and kept, what it used), and below
