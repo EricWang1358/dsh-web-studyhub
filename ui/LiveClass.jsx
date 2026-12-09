@@ -10,7 +10,7 @@ import { formatClock } from './format.js';
 import { usePolling } from './use-polling.js';
 import { providerOf } from '../lib/contracts/audio-setup-contract.js';
 import { JOB_STATUS } from '../lib/contracts/job-contract.js';
-import { LIVE_EXCERPT_MIN_CHARS, LIVE_EXCERPT_MAX_SEGMENTS, liveExcerptSelection } from '../lib/contexts/audio/live-excerpt-selection.js';
+import { LIVE_EXCERPT_MIN_CHARS, LIVE_EXCERPT_MAX_SEGMENTS, liveExcerptSelection } from '../lib/contracts/live-transcript.js';
 import { Button, Checkbox, CheckboxInput, IconButton, InlineMessage, PageHeader, Select, SetupRequired, Tooltip, useToast } from './components/index.js';
 import LiveLocalCard from './LiveLocalCard.jsx';
 import LiveLoopbackCard from './LiveLoopbackCard.jsx';

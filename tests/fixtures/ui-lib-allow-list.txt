@@ -10,7 +10,6 @@ lib/assist-contract.js | Assist surfaces construct requests and interpret summar
 lib/board-model.js | Dashboard and study-board controls read and edit the same board shapes as the host.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
-lib/contexts/audio/live-excerpt-selection.js | Live Class submits excerpts in the same selection format as its host action.
 lib/contexts/materials/material-practice.js | Sources filters and orders material practice using the host's review urgency rules.
 lib/contexts/materials/unread-visuals.js | The reader and Sources render unread visual markers interpreted by material coverage.
 lib/contexts/notes/note-links.js | Notes resolves the shared links and automatic titles written by the host.
@@ -28,6 +27,7 @@ lib/contracts/failure-contract.js | Browser task status and diagnostic copies sh
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
 lib/contracts/jev-contract.js | Experimental Jev controls share provider choices and status wording with the host.
 lib/contracts/job-contract.js | The UI reads the job status and stage vocabulary and displays recorded model token and cache usage.
+lib/contracts/live-transcript.js | Live Class shares transcript excerpt selection and Chinese-display rules with the host.
 lib/contracts/local-tool-progress.js | The local transcription, loopback and PDF converter cards use the stage names reported by their installers.
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
 lib/contracts/materials/document-file.js | Import, the source picker and document viewer share the host file types, limits and import rejection codes.
@@ -56,7 +56,6 @@ lib/job-timing.js | Task usage shows time to first token and output speed with t
 lib/learner.js | Coach settings display the available learner preference vocabulary.
 lib/leech.js | Practice and Wrong Book show misses using the same leech rule as review.
 lib/limits.js | Forms use the limits enforced by the host for generated questions and other requests.
-lib/live-correction-settings.js | The Live display uses the persisted correction options and defaults.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
 lib/recommend-text.js | Wrong Book shows the same recommendation text interpreted by study logic.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
