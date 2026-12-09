@@ -1,0 +1,11 @@
+In mathematics, a limit is the value that a function (or sequence) approaches as the argument (or index) approaches some value.
+Limits of functions are essential to calculus and mathematical analysis, and are used to define continuity, derivatives, and integrals.
+The concept of a limit of a sequence is further generalized to the concept of a limit of a topological net, and is closely related to limit and direct limit in category theory.
+The limit inferior and limit superior provide generalizations of the concept of a limit which are particularly relevant when the limit at a point may not exist.
+The existence of a limit is called convergence.
+In formulas, a limit of a function is usually written as lim x→c f(x)=L, and is read as "the limit of f of x as x approaches c equals L".
+Alternatively, the fact that a function f approaches the limit L as x approaches c is sometimes denoted by a right arrow, as in f(x)→L as x→c.
+According to Hankel (1871), the modern concept of limit originates from Proposition X.1 of Euclid's Elements, which forms the basis of the Method of exhaustion found in Euclid and Archimedes.
+Grégoire de Saint-Vincent gave the first definition of limit (terminus) of a geometric series in his work Opus Geometricum (1647).
+In the Scholium to Principia in 1687, Isaac Newton had a clear definition of a limit, stating that "Those ultimate ratios ... are not actually ratios of ultimate quantities, but limits ...".
+== Notation ==
