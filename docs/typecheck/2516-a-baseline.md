@@ -345,4 +345,24 @@ Strict core grows from 33 to 35 repository JavaScript files, with zero diagnosti
 
 Mutations in real JSON paths fail compilation for a mis-encoded read, a non-callable backup callback, incorrect parser and mutator arguments, and reading a field on unchecked JSON. Store regression fixtures exercise legacy companion backups, byte-preserving quarantine, process crash recovery, injected I/O errors and malformed restore-point manifests. Removing the array check makes the malformed point reach restore and fails the test. The uncached host still ships byte-identical browser assets in six workspace dependency waves.
 
+### First-round knowledge-point allocation
+
+From `adc0973e8`, strict core checks the allocator used by both the zero-call generation preview and actual first-round planning. It checks point priorities, verified span coordinates, section budgets, numeric quotas and their reasons, and the assignments saved by the planner. The same frozen coverage strength table and default level live in `lib/contexts/generation/coverage-levels.js` and retain their existing exports through `lib/coverage-strength.js`.
+
+| Standalone root | Repository JS files before / after | Diagnostics before / after |
+| --- | ---: | ---: |
+| `generate/point-allocate.js` | 9 / 4 | 376 / 0 |
+| `generate/operation.js` | 399 / 400 | 14,454 / 14,396 |
+| `generate/preview.js` | 400 / 401 | 14,501 / 14,443 |
+
+Strict core grows from 35 to 37 repository JavaScript files with zero diagnostics. The full operation and preview still need their assembled request and state types.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/contexts/generation/generate/operation.js
+    node --test tests/point-round1-allocation.test.mjs tests/point-import-order.test.mjs tests/coverage-strength.test.mjs tests/generation-family-baseline-restart-supplement.test.mjs
+
+Type mutations at the actual allocation sites reject an unsupported reason, a numeric evidence source identifier, a string budget and a string capacity. A seeded 750-case comparison against the previous allocator preserves quota outputs, evidence assignments, and additional point fields. The real service preview creates no job or model call and its quota matches the saved one-pass run. Existing fake-model tests exercise staged planning and interrupted supplements. The uncached host retains six workspace dependency waves. Boot gzip changes from 8,602 to 8,609 bytes and the combined boot and workspace closure from 506,627 to 506,645 bytes.
+
 B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.
