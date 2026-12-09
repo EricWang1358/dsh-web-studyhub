@@ -1,0 +1,54 @@
+{
+  "startedAt": "2026-12-09T08:05:50.862Z",
+  "elapsedMs": 1071502,
+  "platform": "win32",
+  "node": "v22.22.3",
+  "termination": "taskkill /F",
+  "rounds": 1000,
+  "cards": 2000,
+  "stages": {
+    "after-temp-write": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "after-fsync": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "during-shard-write": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "between-shard-replaces": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "before-manifest-write": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "before-manifest-replace": {
+      "attempted": 143,
+      "oldState": 143,
+      "newState": 0,
+      "failed": 0
+    },
+    "after-manifest-replace": {
+      "attempted": 142,
+      "oldState": 0,
+      "newState": 142,
+      "failed": 0
+    }
+  },
+  "failure": null
+}

@@ -5,8 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.List;
 import java.util.ConcurrentModificationException;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -65,6 +66,49 @@ class HybridIndexTest {
             assertFalse(second.delete(BIO, "shared"));
             assertEquals(List.of("unique"), first.search(BIO, "enzyme", 10).stream().map(HybridIndex.Hit::sourceId).toList());
             assertEquals("enzyme foreign course", first.search(otherCourse, "enzyme", 1).getFirst().text());
+        }
+    }
+
+    @Test void widerCandidatesKeepPublicTopKScopedWithStableTieOrder(@TempDir Path temporary) throws Exception {
+        var foreignCourse = new HybridIndex.Scope("库-a", "history");
+        var foreignLibrary = new HybridIndex.Scope("库-b", "biology");
+        var encoder = new TestEncoder() {
+            @Override public float[] encode(String text) throws IOException {
+                if (text.equals("enzyme catalyst")) return new float[]{0.8f, 0.6f, 0};
+                return super.encode(text);
+            }
+        };
+        try (var index = new HybridIndex(temporary.resolve("scope.sqlite"), encoder)) {
+            index.put(BIO, "alpha", "enzyme catalyst");
+            index.put(BIO, "beta", "enzyme molecule");
+            index.put(BIO, "charlie", "cell translation");
+            index.put(foreignCourse, "foreign-course", "enzyme catalyst");
+            index.put(foreignLibrary, "foreign-library", "enzyme catalyst");
+            var usual = index.search(BIO, "enzyme", 1);
+            assertEquals(usual, index.search(BIO, "enzyme", 1, 1, null));
+            var wideOne = index.search(BIO, "enzyme", 1, 60, (lexical, semantic) -> {
+                assertEquals(Set.of("alpha", "beta"), lexical);
+                assertEquals(Set.of("alpha", "beta", "charlie"), semantic);
+            });
+            assertEquals(1, wideOne.size());
+            var wideAll = index.search(BIO, "enzyme", 1000, 6000, null);
+            assertEquals(List.of("alpha", "beta", "charlie"), wideAll.stream().map(HybridIndex.Hit::sourceId).toList());
+            assertEquals(wideAll.get(0).score(), wideAll.get(1).score());
+            assertEquals(wideAll.getFirst(), wideOne.getFirst());
+            assertEquals(wideAll, index.search(BIO, "enzyme", 1000, 6000, null));
+            assertTrue(index.search(new HybridIndex.Scope("empty", "biology"), "enzyme", 1, 60, null).isEmpty());
+            assertThrows(IllegalArgumentException.class, () -> index.search(BIO, "enzyme", 0, 60, null));
+            assertThrows(IllegalArgumentException.class, () -> index.search(BIO, "enzyme", 1001, 6000, null));
+            assertThrows(IllegalArgumentException.class, () -> index.search(BIO, "enzyme", 10, 9, null));
+        }
+    }
+
+    @Test void widerCandidatesHonorTheFullOneThousandHitLimit(@TempDir Path temporary) throws Exception {
+        try (var index = new HybridIndex(temporary.resolve("maximum.sqlite"), new TestEncoder())) {
+            for (int i = 0; i < 1_001; i++) index.put(BIO, "source-" + i, "enzyme catalyst");
+            var hits = index.search(BIO, "enzyme", 1_000, 6_000, (lexical, semantic) -> assertEquals(1_001, lexical.size()));
+            assertEquals(1_000, hits.size());
+            assertEquals(1_000, hits.stream().map(HybridIndex.Hit::sourceId).distinct().count());
         }
     }
 

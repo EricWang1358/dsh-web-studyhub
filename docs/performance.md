@@ -229,6 +229,17 @@ For the 20-deck fixture, Server-Timing measured 1,173–1,221 ms in the first sn
 
 The 10,000-card single-deck median attributed 3,949 ms to script and 4,589 ms to long tasks opening Manage. The cold snapshot still has separate host cost, so optimize Manage first by drawing one existing 120-row chunk at entry and appending as the learner scrolls or tabs. Measure the same 10,000-card fixture after the change. The deterministic budget is 120 initial rows; the measured comparison reports DOM, heap and scroll without pinning wall-clock limits to one device.
 
+## Production host startup bundle (#2512-C)
+
+Run `node --test tests/bundle-heavy-deps-budget.test.mjs tests/client-bundle.test.mjs`. The guard uses the production DSH host build, follows static ES module edges from the host entry and workspace, and sums the level-9 gzip size of each individual chunk. The combined total counts shared chunks once.
+
+| Startup path | Unique chunks | Measured gzip bytes | Budget |
+| --- | ---: | ---: | ---: |
+| Host entry | 2 | 8,479 | 10 KiB |
+| Host entry and workspace | 126 | 511,642 | 525 KiB |
+
+Measured at `f59f0a396877013bb75063f2ed69a6cf510f705b` on Windows with Node 22.22.3. Both static closures exclude PDF.js, KaTeX and CodeMirror. Reachable dynamic imports still lead to PDF preview, formula rendering and the Markdown editor, whose own closures include the corresponding modules. A temporary static import of PDF.js from the workspace made the production-bundle test fail on that package input. Restoring the source returned all 11 bundle and entry checks to green.
+
 ## Switches and contracts
 
 - `STUDY_STORE_PRIVATE=1` turns the shared parsed shards off: every transaction parses private copies, as in 2.4.0. `STUDY_STORE_FREEZE=1` still deep-freezes the whole cached state for tests.
