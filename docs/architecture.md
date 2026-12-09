@@ -121,6 +121,12 @@ The checked form request builder in `ui/generate-form.js` prepares the payload f
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
 
+## Browser Study scheduling contract
+
+The review scheduling form uses [`lib/contracts/study-contract.js`](../lib/contracts/study-contract.js) for limits and its preview. `fsrs-read.js` owns the settings type, defaults and limits. `sm2.js` owns the calculation used by the checked `ui/settings/schedule-preview.js` caller. The initial workspace keeps its direct import of the defaults from `fsrs-read.js`. Routing that import through the preview contract caused the host build to load `ts-fsrs` in the workspace's first-load chunks.
+
+The import guard replaces the browser's direct scheduler import with the contract. The defaults path stays on the allow-list, so the number of paths is unchanged. The preview stays a local calculation. Settings saves still go through the existing host action.
+
 ## Runtime and UI dependencies
 
 Every runtime and UI dependency in `package.json` is pure JavaScript (zero C++ native addon compilation on install; `node >= 22.19`).

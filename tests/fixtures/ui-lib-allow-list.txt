@@ -34,6 +34,7 @@ lib/contexts/system/board-study-targets.js
 lib/contracts/generation-contract.js
 lib/contracts/job-contract.js
 lib/contracts/store-contract.js
+lib/contracts/study-contract.js
 lib/converted-document.js
 lib/course-book-ai-anchor.js
 lib/course-book-ai-text.js
@@ -111,7 +112,6 @@ lib/sections.js
 lib/selection-evidence.js
 lib/semver.js
 lib/shortfall.js
-lib/sm2.js
 lib/source-courses.js
 lib/source-groups.js
 lib/source-provenance.js
