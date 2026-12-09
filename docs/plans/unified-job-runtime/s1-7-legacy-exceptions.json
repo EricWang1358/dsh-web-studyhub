@@ -882,6 +882,27 @@
       ]
     },
     {
+      "file": "lib/runtime/pipeline-tracer-store.js",
+      "calls": [
+        {
+          "callee": "collection:writeQueue:Array",
+          "count": 1
+        }
+      ],
+      "owner": "runtime maintainer",
+      "reason": "Buffer accepted trace records for batched writes to the local telemetry archive",
+      "removeAt": "retained: telemetry archive persistence",
+      "evidence": "lib/runtime/pipeline-tracer-store.js; #2518",
+      "sites": [
+        {
+          "what": "trace archive write buffer",
+          "disposition": "exception",
+          "kind": "not-a-job",
+          "reached": true
+        }
+      ]
+    },
+    {
       "file": "lib/runtime/tasks.js",
       "calls": [
         {
