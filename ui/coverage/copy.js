@@ -2,7 +2,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { META_DOT, joinMeta, formatElapsed } from '../format.js';
 import { formatCompactTokens } from '../../lib/token-usage.js';
 import { COVERAGE_PLAN_LIMITS, ROUND_LIMIT } from '../../lib/contracts/generation-contract.js';
-import { classifyFailure, shortCauseOf, THIN_CHARS } from '../../lib/generation-failure.js';
+import { classifyFailure, shortCauseOf, THIN_CHARS } from '../../lib/contracts/failure-contract.js';
 
 /* 覆盖: the words of coverage, written ONCE (README docs/plans/coverage-generation). The 任务 console's 资料部分, the draft page, the 资料 row, the reader's toolbar, outline and
    practice popover all say it through these functions, so one fact has one wording on every screen. Coverage is "asked" (a section has a question), mastery is "learned"

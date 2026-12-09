@@ -25,7 +25,7 @@ import { MasteryChange, placeText, ReadingBackButton, ReadingResult, ReturnPrima
 import { practiceArgs } from "./learning-navigation.js";
 import { isBackDestination, wayBackOf } from "./review/way-back.js";
 import { freshRoundCount, resolvePracticeSettings } from "../lib/contracts/store-contract.js";
-import { countMaterials } from "../lib/source-groups.js";
+import { countMaterials } from "../lib/contracts/materials/document-groups.js";
 import { openReaderForPages, readableMaterialItems } from "./document-preview/practice/open-reader-pages.js";
 import { currentMethodStage, resolveRoundCourse, roundEndAlternative, useMethodAlternativeOpen } from "./method-alternatives.js";
 import { pageAvailable } from "./capabilities.js";

@@ -83,7 +83,7 @@ The Jobs batch retains these browser imports in the generated allow-list:
 | `lib/job-model.js` | Generation settings and the task panel read the model and effort choices using the host's model key and follow-settings formats. |
 | `lib/job-timing.js` | The console derives token and timing metrics from call records. |
 
-The import guard checks every browser-to-library target against the generated list. Reintroducing either removed implementation path fails the guard. This batch replaced two paths with one, bringing the list from 123 to 122. The migration target remains at most 40 allow-listed paths, each with a reason.
+The import guard checks every browser-to-library target against the allow-list. Each tracked path has a handwritten reason. The graph generator preserves reasons, drops dead paths and refuses to approve an unlisted path on its own. The guard limits the current number of distinct runtime targets while the migration moves toward the issue’s 40-path ceiling. Reintroducing either removed implementation path fails the guard. This batch replaced two paths with one, bringing the list from 123 to 122. The migration target remains at most 40 allow-listed paths, each with a reason.
 
 ## Type checking, file by file
 
@@ -124,6 +124,10 @@ The Generation UI uses [lib/contracts/generation-contract.js](../lib/contracts/g
 The checked form request builder in `ui/generate-form.js` prepares the payload for `generate`. The form prices its own estimate through `usage.estimate`. Exam Coach sends its calibrated request to `generate.preview`, which resolves plan and stage rules without enqueuing a job or calling a model. The host retains its existing continuation and case-paper inputs.
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
+
+## Browser failure diagnostics
+
+[lib/contracts/failure-contract.js](../lib/contracts/failure-contract.js) exposes the read-only helpers used by generation failure summaries, model action reports and copied diagnostics. Generation failure codes, model error metadata and redaction still come from their original modules. The retry loop stays behind its host entry. The legacy snapshot adapter keeps its own entry to preserve the six-wave workspace load. Task timing also retains its separate import so it loads with TaskConsole.
 
 ## Browser Markdown reading contract
 
@@ -413,7 +417,7 @@ An interface that must not wait for the model, such as the reader's learning pan
 StudyHub provides both a zero-download local hybrid retrieval engine (`retrieveBuiltin` / `localHybrid: true` in `lib/retrieval.js`, combining `MiniSearch` + Node 22 `Intl.Segmenter('zh', { granularity: 'word' })` lexical indexing in `lib/contexts/materials/retrieval-lexical.js` with `PageIndex` outline tree retrieval in `lib/contexts/generation/retrieval/tree-retrieve.js`) and a pluggable vector/external retrieval contract.
 
 - A converted textbook is imported through the same `materials.document.import`. It becomes page sources with `document.chapter` for the heading each falls under, and no original is retained.
-- Choosing from it uses chapter groups (`groupSourcesByDocument` in `lib/source-groups.js`).
+- The browser reads chapter groups, course-scoped source selection, and folder and pin projections through the three entry points in `lib/contracts/materials/`. The Materials context owns the implementations. Folder and pin changes still use the existing source actions.
 - `parseConvertedDocument` is the one place a converted book's heading levels are inferred from numbering when the converter flattened them (`lib/heading-levels.js`), and lines repeated on most pages are left out (`lib/repeated-lines.js`). The removed runs stay on each page source, so `materials.document.restoreRepeated` can put them back as a new revision. The revision tag (`conv3` now, `CONVERTED_REVISION_TAG` in `lib/converted-chapter-stamps.js`) makes a re-conversion of the same bytes a new revision; a book stored under an older tag has its page chapters stamped again from its own page texts when it is read (`restampConvertedChapters`, called by `groupSourcesByDocument` and the panel's `snapshotSources`), so it gets today's chapters without a re-conversion.
 - Both readers of `#` headings, the converted outline (`lib/converted-document.js`) and the sections of any text (`lib/sections.js`), ask `lib/code-comment.js` whether a `#` line is a comment in unfenced code, so a Python comment never becomes a chapter or a section.
 

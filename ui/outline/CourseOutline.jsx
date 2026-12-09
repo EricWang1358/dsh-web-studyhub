@@ -9,7 +9,7 @@ import { MasteryLine } from '../document-preview/practice/MasteryMark.jsx';
 import ModelSetupGate from '../ModelSetupGate.jsx';
 import { modelReadiness } from '../generation-status.js';
 import { displayTitle } from '../../lib/document-title.js';
-import { canonicalSourceItemKey, groupSourcesByDocument } from '../../lib/source-groups.js';
+import { canonicalSourceItemKey, groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
 import { COVERAGE_DEFAULT, bookCoverage } from '../../lib/book-settings.js';
 import OutlineTree from './OutlineTree.jsx';
 import BookSample from '../book/BookSample.jsx';

@@ -109,6 +109,7 @@ test('3: `external` only marks a window outside StudyHub, and a control that ope
   assert.equal(goOnProblems('<Button iconEnd="arrow-right" onClick={() => onOpenSource(id, quote)}>{ui("看原页")}</Button>').length, 0);
   assert.equal(externalProblems('<IconButton icon="external" label={ui("大窗打开阅读器")} onClick={() => onExpand(place)} />').length, 1);
   assert.equal(externalProblems('<IconButton icon="external" label={ui("在浏览器中打开")} onClick={() => host.openFile(file)} />').length, 0);
+  assert.equal(externalProblems("const openFile = async (file, reveal) => { await host.openCompanionFile(file, { reveal }); }; items.push({ icon: 'external', run: () => openFile(file, true) });").length, 0);
   assert.equal(externalProblems("items.push({ id: 'x', icon: 'external', label: ui('看原文'), run: handlers.seek });").length, 1);
   assert.equal(externalProblems('<a href={url} target="_blank" rel="noreferrer">{ui("查看发布页")}<Icon className="sh-icon--inline" name="external" /></a>').length, 0);
   const { byFile, helpers } = await all();

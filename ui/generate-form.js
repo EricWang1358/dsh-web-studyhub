@@ -3,7 +3,7 @@
    questions, the line that says before the run what the choice means for the chosen materials, the one-line summary above the submit button, and the small rules for what opens by
    default. No React, no I/O: Generate.jsx and its tests share them. */
 import { ui, uiFormat } from './i18n.js';
-import { sourceFormat } from '../lib/source-groups.js';
+import { sourceFormat } from '../lib/contracts/materials/document-groups.js';
 import { documentCount } from './generation-status.js';
 import { normalizeNotation } from '../lib/notation.js';
 import {

@@ -1,5 +1,5 @@
 import { ui, uiMessage } from '../i18n.js';
-import { redactSecrets } from '../../lib/plain-reason.js';
+import { redactSecrets } from '../../lib/contracts/failure-contract.js';
 
 /* Shared diagnostic report formatter (复制诊断信息) and main-chat hand-off input builder (发给主会话, 'setup.failed') across all
    local tool and extension cards: MinerU, Marker, live-local speech engine, live-loopback system-audio helper, and retrieval extension.
