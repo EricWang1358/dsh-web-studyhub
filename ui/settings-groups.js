@@ -1,5 +1,5 @@
 import { createElement, Fragment, lazy } from 'react';
-import { groupSourcesByDocument } from '../lib/source-groups.js';
+import { groupSourcesByDocument } from '../lib/contracts/materials/document-groups.js';
 import { bigDocuments } from '../lib/large-documents.js';
 import { JOB_TYPES } from '../lib/contracts/job-contract.js';
 

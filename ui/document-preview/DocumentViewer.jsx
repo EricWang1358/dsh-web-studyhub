@@ -26,7 +26,7 @@ import ExplainCard from './marks/ExplainCard.jsx';
 import { collectMarksSummary } from './marks-export.js';
 import { MarksSummaryDialog, MarksSummarySection } from './MarksSummaryPanel.jsx';
 import { isPagedFormat, isSlideFormat } from '../../lib/office/limits.js';
-import { groupSourcesByDocument } from '../../lib/source-groups.js';
+import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
 import { displayTitle } from '../../lib/document-title.js';
 import ReadingPractice from './practice/ReadingPractice.jsx';
 import SectionPractice from './practice/SectionPractice.jsx';

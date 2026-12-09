@@ -3,7 +3,7 @@ import { hasQuestions } from '../generate-opening.js';
 import { modelReadiness } from '../generation-status.js';
 import { courseMatcher } from '../PageScope.jsx';
 import { hasOwnDeck, isFreshDraft, resolveHomePrimary, sampleIdsOf } from './home-plan.js';
-import { groupSourcesByDocument, sourceItemKey } from '../../lib/source-groups.js';
+import { groupSourcesByDocument, sourceItemKey } from '../../lib/contracts/materials/document-groups.js';
 import { nearestUpcomingExam } from '../exam-soon.js';
 import { isActiveJob, isDeckJob } from '../../lib/contracts/job-contract.js';
 

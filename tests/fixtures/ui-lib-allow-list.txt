@@ -23,7 +23,6 @@ lib/contexts/audio/text-concurrency.js
 lib/contexts/audio/text-problems.js
 lib/contexts/generation/book/plan-parts.js
 lib/contexts/generation/paper-selection.js
-lib/contexts/materials/material-folders.js
 lib/contexts/materials/material-practice.js
 lib/contexts/materials/unread-visuals.js
 lib/contexts/notes/note-links.js
@@ -33,6 +32,9 @@ lib/contracts/failure-contract.js
 lib/contracts/generation-contract.js
 lib/contracts/job-contract.js
 lib/contracts/markdown-contract.js
+lib/contracts/materials/document-groups.js
+lib/contracts/materials/organization.js
+lib/contracts/materials/source-course.js
 lib/contracts/page-footnotes-contract.js
 lib/contracts/store-contract.js
 lib/contracts/study-contract.js
@@ -84,7 +86,6 @@ lib/live-local-install-text.js
 lib/live-local-models.js
 lib/live-loopback-install-text.js
 lib/mastery.js
-lib/material-pins.js
 lib/material-summary.js
 lib/math-scan.js
 lib/mineru-install-text.js
@@ -105,8 +106,6 @@ lib/sections.js
 lib/selection-evidence.js
 lib/semver.js
 lib/shortfall.js
-lib/source-courses.js
-lib/source-groups.js
 lib/source-provenance.js
 lib/stage-effort.js
 lib/stage-usage.js

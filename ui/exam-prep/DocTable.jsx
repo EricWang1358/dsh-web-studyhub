@@ -4,7 +4,7 @@ import { Button, ScrollWindow, SegmentedControl } from '../components/index.js';
 import { META_DOT, joinMeta } from '../format.js';
 import SourcePicker, { chosenByChapters, documentSearchText, sourceFormatLabel } from '../SourcePicker.jsx';
 import { displayTitle } from '../../lib/document-title.js';
-import { sourceMatchesCourse } from '../../lib/source-courses.js';
+import { sourceMatchesCourse } from '../../lib/contracts/materials/source-course.js';
 import { isPagedFormat } from '../../lib/office/limits.js';
 import { roleOf } from './form.js';
 import { maybePaperWords, reasonWords, roleOptions } from './form-words.js';
