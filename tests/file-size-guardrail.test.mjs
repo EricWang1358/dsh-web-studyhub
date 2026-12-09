@@ -93,6 +93,9 @@ test('inventory sorts committed source blobs and counts changes within a fixed 3
   writeRepoFile(repo, 'lib/client.workspace.js', makeLines(900));
   git(repo, 'add', '.');
   commitAt(repo, 'add large tracked sources', '2026-02-05T12:00:00Z');
+  writeRepoFile(repo, 'lib/seed.js', 'export const ok = 2;\n');
+  git(repo, 'add', 'lib/seed.js');
+  commitAt(repo, 'backdated commit between in-window commits', '2026-01-25T12:00:00Z');
   writeRepoFile(repo, first, makeLines(801) + 'export const updated = true;\n');
   git(repo, 'add', first);
   commitAt(repo, 'update first source', '2026-02-20T12:00:00Z');

@@ -53,11 +53,17 @@ function blobSizes(cwd, entries) {
 function churnByPath(cwd, sha, from, to) {
   const shallow = gitOutput(cwd, ['rev-parse', '--is-shallow-repository']).trim() === 'true';
   if (shallow) return null;
-  const names = gitOutput(cwd, [
-    'log', sha, '--no-merges', '--no-renames', '--name-only', '-z', '--format=',
-    '--since-as-filter=' + from.toISOString(), '--until=' + to.toISOString(), '--',
-  ]);
+  const commits = gitOutput(cwd, ['log', sha, '--no-merges', '--no-show-signature', '--format=%H %ct', '--']);
+  const inWindow = commits.trim().split('\n').filter(Boolean).flatMap(line => {
+    const [hash, seconds] = line.trim().split(' ');
+    const timestamp = Number(seconds) * 1000;
+    return timestamp >= from.getTime() && timestamp <= to.getTime() ? [hash] : [];
+  });
   const counts = new Map();
+  if (!inWindow.length) return counts;
+  const names = gitOutput(cwd, [
+    'diff-tree', '--stdin', '--no-commit-id', '--root', '-r', '--no-renames', '--name-only', '-z',
+  ], { input: inWindow.join('\n') + '\n' });
   for (const path of names.split('\0')) {
     if (path) counts.set(path, (counts.get(path) ?? 0) + 1);
   }
