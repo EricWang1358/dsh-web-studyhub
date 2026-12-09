@@ -1,5 +1,5 @@
 import { ui, uiFormat } from '../i18n.js';
-import { EXAM_QUESTION_COUNT } from '../../lib/limits.js';
+import { EXAM_QUESTION_COUNT } from '../../lib/contracts/exam-run.js';
 import { kindOf } from '../../lib/contracts/question-presentation.js';
 
 /* What the written (multiple-choice) exam needs besides the lifecycle: the question count, the choices the server

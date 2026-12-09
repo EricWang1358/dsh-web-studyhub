@@ -4,7 +4,7 @@ import Markdown from "./Markdown.jsx";
 import css from "./views.css";
 import { useInjectCss } from "./shared.js";
 import { createWriteQueue } from "./async.js";
-import { LIMIT_MINUTES, defaultLimitMinutes, examLimitMs } from "../lib/exam-timing.js";
+import { LIMIT_MINUTES, defaultLimitMinutes, examLimitMs } from "../lib/contracts/exam-run.js";
 import OralExam from "./OralExam.jsx";
 import { decksInCourse, usePageScope, useShowInactive, scopeArgs } from './PageScope.jsx';
 import { practiceArgs, readExamTarget } from './learning-navigation.js';

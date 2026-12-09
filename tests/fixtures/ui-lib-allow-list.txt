@@ -22,6 +22,7 @@ lib/contracts/course-method-card.js | The card requests the host stage view and 
 lib/contracts/course-method-contract.js | Course methods and guided practice share stage options and grading with the host.
 lib/contracts/coverage-resume.js | Generation, Draft, Manage and the task console share coverage, continuation and saved review state.
 lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material roles, defaults, saved point lists and course sample-paper choices.
+lib/contracts/exam-run.js | Written exams and mock papers share the host count range and run clock.
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
 lib/contracts/jev-contract.js | Experimental Jev controls share provider choices and status wording with the host.
@@ -45,7 +46,6 @@ lib/course-tree.js | Course and deck selectors need stable paths and inherited s
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
 lib/deck-format.js | The import prompt describes the deck format the host accepts.
 lib/draft-fields.js | The draft editor normalizes editable fields consistently with validation and save.
-lib/exam-timing.js | Written exam setup and mock paper use the exam clock rules used by the host.
 lib/focus-points.js | Focus intake uses the existing topic matching and cleanup rules.
 lib/generation-path.js | The local path planner stays isolated to keep the Host workspace within six dependency waves.
 lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds the host records.
@@ -53,7 +53,6 @@ lib/job-contract.js | Task actions and summaries consume the job projection used
 lib/job-timing.js | Task usage shows time to first token and output speed with the shared timing projection.
 lib/learner.js | Coach settings display the available learner preference vocabulary.
 lib/leech.js | Practice and Wrong Book show misses using the same leech rule as review.
-lib/limits.js | Forms use the limits enforced by the host for generated questions and other requests.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
 lib/recommend-text.js | Wrong Book shows the same recommendation text interpreted by study logic.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.

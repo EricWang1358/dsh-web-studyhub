@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { Button, Field, InlineMessage, NumberInput } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
-import { EXAM_LIMIT_MS } from '../../lib/exam-timing.js';
-import { EXAM_QUESTION_COUNT } from '../../lib/limits.js';
+import { EXAM_LIMIT_MS, EXAM_QUESTION_COUNT } from '../../lib/contracts/exam-run.js';
 import { leftOutText } from './crunch-words.js';
 
 /* 「用这些知识点出一套模拟卷」 (M7): the same control on the book page and on the home's 期末一周 card. A click asks what the paper would take (book.mock.plan:
