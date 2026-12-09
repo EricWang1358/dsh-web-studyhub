@@ -111,23 +111,35 @@ async function measureManageDepth(page, cdp) {
   const rowSelector = ".manage-cards .manage-card";
   const rows = page.locator(rowSelector);
   const marker = page.locator(".manage-cards [data-chunk-end]");
-  const sample = async (drawnCards) => ({
-    drawnCards,
+  const group = index => page.locator(`.manage-cards [data-manage-window-chunk="${index}"] .manage-card`);
+  const sample = async (reachedCards) => ({
+    reachedCards, drawnCards: await rows.count(),
     domNodes: await page.evaluate(() => document.getElementsByTagName("*").length),
     heapMb: round(await settledHeapMb(cdp)),
   });
   const checkpoints = new Set([1200, 3000, 6000, 10000]);
-  let drawn = await rows.count();
-  const samples = [await sample(drawn)];
+  let reached = await rows.count();
+  const samples = [await sample(reached)];
   const longBefore = await page.evaluate(() => window.__perf.longTasks.length);
   const started = performance.now();
-  while (await marker.count()) {
-    await marker.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
-    await page.waitForFunction(([selector, previous]) => document.querySelectorAll(selector).length > previous, [rowSelector, drawn]);
-    drawn = await rows.count();
-    if (checkpoints.has(drawn)) samples.push(await sample(drawn));
+  const firstGroup = await group(0).count();
+  if (firstGroup) {
+    for (let index = 0; reached < 10000; index++) {
+      await group(index).last().evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
+      const next = group(index + 1);
+      await next.first().waitFor();
+      reached += await next.count();
+      if (checkpoints.has(reached)) samples.push(await sample(reached));
+    }
+  } else {
+    while (await marker.count()) {
+      await marker.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
+      await page.waitForFunction(([selector, previous]) => document.querySelectorAll(selector).length > previous, [rowSelector, reached]);
+      reached = await rows.count();
+      if (checkpoints.has(reached)) samples.push(await sample(reached));
+    }
   }
-  assert.equal(drawn, 10000, "The depth probe reached all 10,000 cards");
+  assert.equal(reached, 10000, "The depth probe reached all 10,000 cards");
   const elapsedMs = round(performance.now() - started, 0);
   const longTasks = await page.evaluate((from) => window.__perf.longTasks.slice(from), longBefore);
   return { samples, elapsedMs, longTasks: longTasks.length, longTaskMs: round(longTasks.reduce((sum, task) => sum + task.ms, 0), 0),
@@ -329,7 +341,7 @@ export function printBrowserTables(result) {
     const draw = result.pages.find(page => page.page === 'manage')?.drawnCards;
     lines.push("Manage draws " + draw + " cards. Headless scroll: " + result.manageScroll.fps + " callbacks/s, worst frame " + result.manageScroll.worstFrameMs + " ms");
     if (result.manageDepth) {
-      lines.push(table("Manage depth", result.manageDepth.samples, [["drawn", x => x.drawnCards], ["DOM nodes", x => x.domNodes], ["heap MiB", x => x.heapMb]]));
+      lines.push(table("Manage depth", result.manageDepth.samples, [["reached", x => x.reachedCards], ["drawn", x => x.drawnCards], ["DOM nodes", x => x.domNodes], ["heap MiB", x => x.heapMb]]));
       lines.push(`Accelerated traversal: ${result.manageDepth.elapsedMs} ms, ${result.manageDepth.longTasks} long tasks, worst ${result.manageDepth.worstLongTaskMs} ms`);
     }
     lines.push("Console errors " + result.consoleErrors.length + ", page errors " + result.pageErrors.length);

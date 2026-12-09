@@ -11,12 +11,12 @@ const m = await loadUi(`
   export { StudyServicesContext } from './ui/study-context.jsx';
 `);
 
-test('a 10,000-question Manage page draws only its first chunk and an end marker', () => {
+function renderManage(count) {
   const managedDeck = {
     id: 'scale',
     title: 'Scale deck',
     course: 'Scale',
-    cards: Array.from({ length: 10_000 }, (_, index) => ({
+    cards: Array.from({ length: count }, (_, index) => ({
       id: `card-${index}`,
       kind: 'flashcard',
       topic: `Topic ${index}`,
@@ -24,7 +24,7 @@ test('a 10,000-question Manage page draws only its first chunk and an end marker
       answer: `Answer ${index}`,
     })),
   };
-  const html = renderToStaticMarkup(inApp(m, React.createElement(m.Manage, {
+  return renderToStaticMarkup(inApp(m, React.createElement(m.Manage, {
     openDraft: () => {},
     setPage: () => {},
     managedDeck,
@@ -35,9 +35,20 @@ test('a 10,000-question Manage page draws only its first chunk and an end marker
     setFolderDraft: () => {},
     onRemoveDeck: () => {},
   }), { data: {} }));
+}
 
+test('a 10,000-question Manage page draws only the first window', () => {
+  const html = renderManage(10_000);
   const drawnCards = (html.match(/class="[^"]*\bmanage-card\b/g) || []).length;
   assert.equal(drawnCards, 120);
+  assert.match(html, /data-manage-window-chunk="0"/);
+  assert.doesNotMatch(html, /data-manage-window-chunk="[1-9]/);
+  assert.doesNotMatch(html, /Question 120\?/, 'the next card is drawn when scrolling to its chunk');
+});
+
+test('an ordinary Manage page keeps the progressive end marker', () => {
+  const html = renderManage(252);
+  assert.equal((html.match(/class="[^"]*\bmanage-card\b/g) || []).length, 120);
   assert.match(html, /data-chunk-end/);
-  assert.doesNotMatch(html, /Question 120\?/, 'the next card is not drawn until the list grows');
+  assert.doesNotMatch(html, /data-manage-window-chunk/);
 });
