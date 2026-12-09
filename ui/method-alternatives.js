@@ -11,7 +11,7 @@ import { PAGES } from './pages.js';
 import { useStudy } from './study-context.jsx';
 import { useHandOff } from './hand-off/use-hand-off.js';
 import { AppContext } from './app/app-context.js';
-import { ACTIVITIES, ALTERNATIVES_MAX, atLeast, courseMethod, gateRule, stageScope } from '../lib/course-method.js';
+import { ACTIVITIES, ALTERNATIVES_MAX, atLeast, courseMethod, gateRule, stageScope } from '../lib/contracts/course-method-contract.js';
 import { isLibraryListSource } from '../lib/exam-point-list.js';
 
 /* 「也可以」 (#775, 4.5 S1): maps a stage's alternative activities onto StudyHub's single-source feature index (ui/finder/entries.js, read through ui/finder/entries-base.js so the index itself stays out of the first load), host capability check
