@@ -256,6 +256,27 @@ The browser regression opens a seeded 252-card deck at 1440 px in Chinese dark m
 
 Both browser layouts and all nine local checks passed. In the negative control, setting the chunk size to infinity caused the render test to report 10,000 rows against the 120-row budget. Restoring the chunk passed again; the standalone NFR and Manage test command completed together in 1.30 s.
 
+### Current build and deep scrolling
+
+At `632aa4ad3d42563bf58f1141d0fae899d2ac4de8`, Chromium 151.0.7922.34 on the same Windows machine and viewport still drew 120 cards at entry. Three single-deck runs reached the first Manage question in 734–768 ms, with 1,538 DOM nodes and 41.3 MiB of heap after GC. Two 20-deck runs repeated the same fixture counts and reached Manage in 468–474 ms. Cold sidebar readiness took 3,155–3,335 ms for the single deck. Its first snapshot consumed 1,584–1,664 ms on the host and 3.3–3.4 ms in serialization. Opening Manage and building the cold snapshot have separate costs.
+
+The optional depth probe uses the same 10,000-card deck and repeatedly scrolls the current end marker into view. It records growth after the ordinary 600 px sample. The elapsed time includes the automation and measurement steps. The DOM and heap samples show the accumulated cost of keeping the drawn rows.
+
+    npm run build
+    node scripts/qa/perf-browser.mjs --manage-only --manage-depth --out output/perf/browser/2511-depth --json output/perf/browser/2511-depth/result.json
+
+| Drawn cards | DOM nodes | Heap after GC |
+| ---: | ---: | ---: |
+| 120 | 1,538 | 41.3 MiB |
+| 1,200 | 12,338 | 65.2 MiB |
+| 3,000 | 30,338 | 86.5 MiB |
+| 6,000 | 60,338 | 137.7 MiB |
+| 10,000 | 100,337 | 205.4 MiB |
+
+The accelerated run recorded 151 long tasks and a longest task of 937 ms. In a separate wheel-input check, the first three chunk appends moved the prior boundary row by less than 0.01 px within the scroll content. Keyboard focus stayed on the previous action during append, and the next Tab entered the new row. An exact search found the final card and suspending it with the keyboard persisted the change while retaining the search.
+
+Keep the 120-row entry budget and the current chunking. Deep traversal can reach the same DOM size as eager rendering. If that path becomes frequent, compare a bounded window that preserves focus and position with the current direct search and incremental rendering. Address cold-start targets separately using the host snapshot measurements.
+
 ## Production host startup bundle (#2512-C)
 
 Run `node --test tests/bundle-heavy-deps-budget.test.mjs tests/client-bundle.test.mjs`. The guard uses the production DSH host build, follows static ES module edges from the host entry and workspace, and sums the level-9 gzip size of each individual chunk. The combined total counts shared chunks once.
