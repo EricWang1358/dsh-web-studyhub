@@ -3,7 +3,6 @@
 # To add a path, first add its reviewed reason here. The generator keeps reasons and removes stale paths.
 # New and removed paths are checked against all tracked UI sources. Stage new files before running the check.
 # Refresh the list and report with `npm run lib-graph`.
-lib/answer-card.js | Book HTML exports answer-card vocabulary shared with host generation.
 lib/application-messages-en.js | The English client catalogue loads translated backend messages on demand.
 lib/application-messages.js | The UI translates the same error and status messages the host emits.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
@@ -26,7 +25,7 @@ lib/contracts/jev-contract.js | Experimental Jev controls share provider choices
 lib/contracts/job-contract.js | Browser jobs share status, stages, archive identity and usage. The task console loads the timing projection when it opens.
 lib/contracts/live-transcript.js | Live Class shares transcript excerpt selection and Chinese-display rules with the host.
 lib/contracts/local-tool-progress.js | The local transcription, loopback and PDF converter cards use the stage names reported by their installers.
-lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
+lib/contracts/markdown-contract.js | Markdown rendering and Book exports share fence and citation syntax with the writers.
 lib/contracts/materials/document-file.js | Import, the source picker and document viewer share host file types, converted JSON detection, limits and rejection codes.
 lib/contracts/materials/document-groups.js | Sources and Reader share document identity, page grouping and unread visual markers.
 lib/contracts/materials/linked-card-projection.js | Reader and review share linked-card identities and mastery summaries.

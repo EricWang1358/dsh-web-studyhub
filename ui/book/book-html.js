@@ -1,7 +1,6 @@
 import { BASE_CSS, esc, staticPage } from '../static-page.js';
 import { MARKDOWN_CSS, contentsList, renderMarkdown } from '../markdown-page.js';
-import { DEFINITION, QUOTE_PAIRS, fenceMask, isLabelLine } from '../../lib/contracts/markdown-contract.js';
-import { answerCardWords } from '../../lib/answer-card.js';
+import { DEFINITION, QUOTE_PAIRS, answerCardQuoteWords, fenceMask, isLabelLine } from '../../lib/contracts/markdown-contract.js';
 
 /* The 复习全书 as ONE self-contained HTML page (#896): the Markdown of the export (lib/course-book-export.js, the text the dialog already holds) made into a
    page that opens offline and prints cleanly, with no Pandoc. Everything general (footnotes at the end of their chapter, heading anchors, maths, links that
@@ -31,7 +30,7 @@ const LINE_PREFIX = /^(?:[ \t]*>[ \t]?|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*
 const CONTINUATION = /^(?:[ \t]*>)*(?: {4}|\t)\s*(\S.*)$/;
 const SOURCE_LINK = /^\[(.*)\]\(studyhub:\/\/source\/[^)\s]*\)(.*)$/;
 const PLACE = /^\s*·\s*(\S[\s\S]*)$/;
-const CONCEPT_LABELS = new Set(['zh', 'en'].map(language => `**${answerCardWords(language).concepts}**`));
+const CONCEPT_LABELS = new Set(['zh', 'en'].map(language => `**${answerCardQuoteWords(language).concepts}**`));
 const CONCEPT_BULLET = /^- /;
 
 /** A footnote's text with its quote replaced by `left`: the quote runs from its opening mark to the LAST closing mark of the text (a closing mark inside the
@@ -47,7 +46,7 @@ function footnoteWithout(body, left) {
 /** An answer card's concept line with the quote replaced: `- **name**（资料：title）：「quote」（未核实）` -> `- **name**（资料：title）：left（未核实）`. */
 function conceptWithout(line, left) {
   for (const language of ['zh', 'en']) {
-    const w = answerCardWords(language), start = line.indexOf(`${w.sep}${w.open}`), close = line.lastIndexOf(w.close);
+    const w = answerCardQuoteWords(language), start = line.indexOf(`${w.sep}${w.open}`), close = line.lastIndexOf(w.close);
     if (start > 0 && close > start) return `${line.slice(0, start + w.sep.length)}${left}${line.slice(close + w.close.length)}`;
   }
   return line;
