@@ -8,7 +8,6 @@ lib/application-messages-en.js | The English client catalogue loads translated b
 lib/application-messages.js | The UI translates the same error and status messages the host emits.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
-lib/contexts/materials/material-practice.js | Sources filters and orders material practice using the host's review urgency rules.
 lib/contexts/notes/note-links.js | Notes resolves the shared links and automatic titles written by the host.
 lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
 lib/contracts/board.js | Study Board and its launch controls use the same task projections, optimistic actions and link eligibility as the host.
@@ -29,10 +28,10 @@ lib/contracts/job-contract.js | The UI reads the job status and stage vocabulary
 lib/contracts/live-transcript.js | Live Class shares transcript excerpt selection and Chinese-display rules with the host.
 lib/contracts/local-tool-progress.js | The local transcription, loopback and PDF converter cards use the stage names reported by their installers.
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
-lib/contracts/materials/document-file.js | Import, the source picker and document viewer share the host file types, limits and import rejection codes.
+lib/contracts/materials/document-file.js | Import, the source picker and document viewer share host file types, converted JSON detection, limits and rejection codes.
 lib/contracts/materials/document-groups.js | Sources and Reader share document identity, page grouping and unread visual markers.
 lib/contracts/materials/linked-card-projection.js | Reader and review share linked-card identities and mastery summaries.
-lib/contracts/materials/organization.js | Sources browses folder structures and prepares typed pin requests through this contract.
+lib/contracts/materials/organization.js | Sources browses folders, prepares typed pin requests and orders material practice using the host projections.
 lib/contracts/model-options.js | Settings, generation tasks and diagnostics share the model key format and display the effort levels reported by the host.
 lib/contracts/page-footnotes-contract.js | The document reader uses typed converted-footnote text slices through its own lazy contract.
 lib/contracts/question-presentation.js | Browser question kinds, cloze markers, assistance evidence and wording follow the host's definitions.
@@ -40,7 +39,6 @@ lib/contracts/reader-passage-contract.js | The document reader locates stored qu
 lib/contracts/store-contract.js | Practice preferences use a browser contract for saved values and update payloads.
 lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
 lib/contracts/wrong-book-read.js | Wrong Book and host recommendations share topic and deck grouping and saved retell signals.
-lib/converted-document.js | The import dialog recognizes converted document formats using the host's metadata rules.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
 lib/deck-format.js | The import prompt describes the deck format the host accepts.
 lib/draft-fields.js | The draft editor normalizes editable fields consistently with validation and save.

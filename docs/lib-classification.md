@@ -9,19 +9,18 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 23 |
-| Used by several contexts | 108 |
+| Used by ui | 22 |
+| Used by several contexts | 109 |
 | Used by exactly one context | 160 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 128 |
 
-## Used by ui (23)
+## Used by ui (22)
 
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
 - `lib/application-messages.js`: 3 ui files; 9 other lib files
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
-- `lib/converted-document.js`: 1 ui file; contexts audio, materials; 4 other lib files
 - `lib/courses.js`: 16 ui files; contexts authoring, coach, courses, generation, library, study; 17 other lib files
 - `lib/deck-format.js`: 1 ui file; 1 other lib file
 - `lib/draft-fields.js`: 1 ui file; contexts authoring, bank, generation; 4 other lib files
@@ -40,7 +39,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/symbolic-proof.js`: 1 ui file
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (108)
+## Used by several contexts (109)
 
 - `lib/ask-prompt.js`: contexts generation, materials; 1 other lib file
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
@@ -58,6 +57,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/cloze-text.js`: contexts authoring, bank, courses, generation, library, materials, notes, recording, study; 36 other lib files
 - `lib/coach-daily.js`: contexts coach, jobs, library
 - `lib/coach.js`: contexts coach, generation, library, study; 11 other lib files
+- `lib/converted-document.js`: contexts audio, materials; 4 other lib files
 - `lib/converted-edit.js`: contexts audio, materials; 1 other lib file
 - `lib/course-active.js`: contexts generation, library, study, system; 12 other lib files
 - `lib/course-book-card-numbers.js`: contexts generation, study; 6 other lib files
