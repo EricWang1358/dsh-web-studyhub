@@ -79,6 +79,12 @@ The sources stay JavaScript. `tsconfig.json` parses the root project and checks 
 The strict project currently checks:
 
 - [lib/card-kinds.js](../lib/card-kinds.js) for card kind lookup, selection predicates and public task rubric projection.
+- [lib/notation.js](../lib/notation.js) for notation choices, source text and conversion ranges.
+- [lib/draft-fields.js](../lib/draft-fields.js) for draft fields, option values and cloze values.
+- [lib/cloze-text.js](../lib/cloze-text.js) for cloze runs, options and stored answers.
+- [lib/math-scan.js](../lib/math-scan.js) for formula boundaries and raw and display text.
+- [lib/quote-match.js](../lib/quote-match.js) for citation validation, page attribution and structured failure diagnostics.
+- [lib/quote-locate.js](../lib/quote-locate.js) for citation spans, match statuses and approximate-match scores.
 
 The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
