@@ -1,4 +1,4 @@
-import { ANNOTATION_LIMITS } from '../../lib/annotation.js';
+import { ANNOTATION_LIMITS } from '../../lib/contracts/reader-passage-contract.js';
 
 /**
  * The questions-within-an-answer ("问中问") of one selection, as plain data: the nodes, the limits and the rules for

@@ -1,5 +1,5 @@
 import { getUiLanguage } from '../i18n.js';
-import { PAGE_EVIDENCE_MAX, PAGE_RANGE_EVIDENCE_MAX } from '../../lib/ask-prompt.js';
+import { PAGE_EVIDENCE_MAX, PAGE_RANGE_EVIDENCE_MAX } from '../../lib/contracts/reader-passage-contract.js';
 import { isSlideFormat } from '../../lib/contracts/materials/document-file.js';
 import { listText } from './message.js';
 import { nameData, say } from './say.js';
