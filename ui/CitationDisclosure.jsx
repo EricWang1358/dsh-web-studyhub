@@ -1,7 +1,7 @@
 import { ui, uiFormat } from "./i18n.js";
 import React from "react";
 import { Badge, Button, Hint } from "./components/index.js";
-import { aiDraftedCitedCardCount, isAiDraftedSource, isJsonCardSource, selfCitedCardCount } from "../lib/source-provenance.js";
+import { aiDraftedCitedCardCount, isAiDraftedSource, isJsonCardSource, selfCitedCardCount } from "../lib/contracts/materials/document-groups.js";
 
 export default function CitationDisclosure({ card, sources = [], onOpenSource, defaultOpen = false }) {
   const [open, setOpen] = React.useState(Boolean(defaultOpen));

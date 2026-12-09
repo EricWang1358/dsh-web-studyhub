@@ -1,5 +1,5 @@
 import { ui, uiFormat } from './i18n.js';
-import { displayTitle } from '../lib/document-title.js';
+import { displayTitle } from '../lib/contracts/materials/document-groups.js';
 import { offerRestore } from './undoable.js';
 
 /* 归档 of the two valuable assets, a deck (题组) and a material (资料): what the learner sees once it has happened. Archive-first stays: permanent delete is

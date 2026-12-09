@@ -137,6 +137,10 @@ The checked form request builder in `ui/generate-form.js` prepares the payload f
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
 
+## Browser document contracts
+
+The [document groups contract](../lib/contracts/materials/document-groups.js) exposes title and source provenance rules for material rows, citations and readers. The [file contract](../lib/contracts/materials/document-file.js) supplies the size advice and import rejection codes used by uploads, settings and generation. The upload dialog reads the converted-document classifier when the learner opens the import flow.
+
 ## Browser failure diagnostics
 
 [lib/contracts/failure-contract.js](../lib/contracts/failure-contract.js) exposes the read-only helpers used by generation failure summaries, model action reports and copied diagnostics. Generation failure codes, model error metadata and redaction still come from their original modules. The retry loop stays behind its host entry. The legacy snapshot adapter keeps its own entry to preserve the six-wave workspace load. Task timing also retains its separate import so it loads with TaskConsole.

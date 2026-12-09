@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../../i18n.js';
 import { Button, Dialog, InlineMessage } from '../../components/index.js';
 import OutlineAssist from './OutlineAssist.jsx';
 import { useStudy } from '../../study-context.jsx';
-import { displayTitle } from '../../../lib/document-title.js';
+import { displayTitle } from '../../../lib/contracts/materials/document-groups.js';
 
 /* "AI 重新分段…" on a row of the 资料 page: the same flow as under the reader's outline (OutlineAssist), for the whole
    document the row stands for (all the pages or files of one document, in reading order), in a dialog. The chapters it
