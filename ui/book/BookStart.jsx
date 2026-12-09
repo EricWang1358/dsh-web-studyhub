@@ -8,7 +8,7 @@ import { modelReadiness } from '../generation-status.js';
 import ModelSetupGate from '../ModelSetupGate.jsx';
 import { gateScaleOf } from '../outline/CustomGate.jsx';
 import { bookScalePointsText, bookScaleTokensText, runningText, writingText } from '../outline/words.js';
-import { BOOK_BUILD_KIND } from '../outline/model.js';
+import { BOOK_BUILD_KIND } from '../outline/running-build.js';
 import { hasBookMaterials } from './first-read.js';
 import { startBookBuild } from './use-book-actions.js';
 

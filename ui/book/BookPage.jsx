@@ -11,7 +11,7 @@ import { useRescueExperiments } from '../companions/use-rescue-experiments.js';
 import { useInjectCss } from '../shared.js';
 import { useNarrow } from '../use-narrow.js';
 import { modelReadiness } from '../generation-status.js';
-import { BOOK_BUILD_KIND, runningBuild } from '../outline/model.js';
+import { BOOK_BUILD_KIND, runningBuild } from '../outline/running-build.js';
 import BookStart from './BookStart.jsx';
 import { bookBuildOutcome } from './first-read.js';
 import { ReadingBlock } from '../reading-settings/ReadingSettings.jsx';

@@ -133,6 +133,10 @@ The local path planner remains a direct UI dependency in [lib/generation-path.js
 
 [lib/contracts/audio-setup-contract.js](../lib/contracts/audio-setup-contract.js) exposes the shared audio file rules, provider registry, text preflight messages and concurrency limits, and local Live Class model choices. Audio Settings, Import and Live Class use those values before starting a job. The original modules still own the values and the host reads them directly. Capture selection, language handling and installation stages keep their own entries.
 
+## Browser Exam Prep contract
+
+Exam Prep, the course outline and exam-prep settings use [lib/contracts/exam-prep-contract.js](../lib/contracts/exam-prep-contract.js) for document role suggestions and personal defaults. The role classifier still owns its typed suggestion, and the settings module still validates and preserves saved preferences. The first-load UI imports only the outline target cache and build status helpers. The outline model and exam-prep defaults stay in the deferred pages.
+
 ## Browser Markdown reading contract
 
 The note, document and Review Book readers use [lib/contracts/markdown-contract.js](../lib/contracts/markdown-contract.js) for fences and citation marks. The document and math readers use [lib/contracts/page-footnotes-contract.js](../lib/contracts/page-footnotes-contract.js) for converted page footnotes. The document reader uses the typed slices to draw the footnote while retaining the stored text for passage selection. Host callers keep using the same parser implementations for quote matching and evidence extraction. The two browser entry points preserve the page-footnote parser's lazy loading.

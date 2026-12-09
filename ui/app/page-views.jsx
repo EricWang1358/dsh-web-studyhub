@@ -23,7 +23,7 @@ import { refKey } from '../card-ref.js';
 import { RelatedTasks } from '../DailyPlan.jsx';
 import { keepBook } from '../book/reading-place.js';
 import { hasBookMaterials } from '../book/first-read.js';
-import { keepOutline } from '../outline/model.js';
+import { keepOutline } from '../outline/navigation-target.js';
 import HomeBookPlans from '../book/HomeBookPlans.jsx';
 import { backupFileName, restoredNotice } from '../settings/backup-name.js';
 import { Button, PageHeader } from '../components/index.js';
