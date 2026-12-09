@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, Tooltip } from '../components/index.js';
 import Markdown from '../Markdown.jsx';
 import { useStudy } from '../study-context.jsx';
-import { displayTitle } from '../../lib/document-title.js';
+import { displayTitle } from '../../lib/contracts/materials/document-groups.js';
 import { conceptsText, coverageText, fillGapsTip, partHeadingText, readMoreTip, shortText } from './words.js';
 
 /* 复习全书 under an opened knowledge point of the 总纲 (course.outline's `open[key].notes`, lib/course-book-view.js), read-only: 考情 (only when the outline rests on

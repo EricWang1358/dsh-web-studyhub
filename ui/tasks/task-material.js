@@ -1,5 +1,4 @@
-import { groupSourcesByDocument } from '../../lib/contracts/materials/document-groups.js';
-import { displayTitle } from '../../lib/document-title.js';
+import { groupSourcesByDocument, displayTitle } from '../../lib/contracts/materials/document-groups.js';
 import { contractOf } from './task-model.js';
 
 /* Which ONE material a task concerns, for 打开资料 in the header of the 任务 console. "One material" is one row of the 资料 list (lib/source-groups.js): a PDF's pages,

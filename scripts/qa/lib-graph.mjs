@@ -15,7 +15,7 @@ export const REPORT_FILE = join(ROOT, 'docs/lib-classification.md');
 export const REFRESH_COMMAND = 'npm run lib-graph';
 export const ALLOW_LIST_PATH = 'tests/fixtures/ui-lib-allow-list.txt';
 /* Ratchet during #2516 Stage 2. Lower this as direct paths are removed until the issue's ceiling of 40 is reached. */
-const MAX_UI_LIB_PATHS = 79;
+const MAX_UI_LIB_PATHS = 74;
 const REASON_SEPARATOR = ' | ';
 // Every extension the bundler reads as code (js, jsx, mjs, cjs, ts, tsx, mts, cts). A tracked file of a shape this lets through but the bundler has no loader for
 // makes the scan throw instead of skipping the file: the scan fails closed.

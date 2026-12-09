@@ -75,6 +75,8 @@ Release packaging stamps the DSH search bundle with the main release version. De
 
 The first #2516 Stage 2 batch uses [`lib/contracts/job-contract.js`](../lib/contracts/job-contract.js) for job status and type vocabulary, legacy status predicates, and stage codes and arguments. The generation UI uses the checked `ui/job-stage-code.js` reader to resolve a missing API stage code through this entry. [`lib/job-status.js`](../lib/job-status.js) owns the status predicates and input shape, and [`lib/contexts/jobs/contracts.js`](../lib/contexts/jobs/contracts.js) owns the stage input, output, and interpretation. Both source paths remain available to their existing host callers. The browser contract re-exports their named functions and types.
 
+The same browser contract exposes recorded token and cache usage and the breakdown by job stage. `lib/token-usage.js` owns the counters and formatting, and `lib/stage-usage.js` groups saved steps using those counters. Their host and Node callers keep the original paths. The task console loads its separate timing calculation with the call details.
+
 The Jobs batch retains these browser imports in the generated allow-list:
 
 | Direct import | Current reason |
@@ -134,6 +136,10 @@ The generation form, draft, materials view and task console use [lib/contracts/c
 The checked form request builder in `ui/generate-form.js` prepares the payload for `generate`. The form prices its own estimate through `usage.estimate`. Exam Coach sends its calibrated request to `generate.preview`, which resolves plan and stage rules without enqueuing a job or calling a model. The host retains its existing continuation and case-paper inputs.
 
 The local path planner remains a direct UI dependency in [lib/generation-path.js](../lib/generation-path.js). Grouping its exports into the request facade made the production workspace loader take seven dependency waves. With the planner kept at its own entry, the request and settings migration preserves six waves and the baseline shipped JavaScript size.
+
+## Browser document contracts
+
+The [document groups contract](../lib/contracts/materials/document-groups.js) exposes title and source provenance rules for material rows, citations and readers. The [file contract](../lib/contracts/materials/document-file.js) supplies the size advice and import rejection codes used by uploads, settings and generation. The upload dialog reads the converted-document classifier when the learner opens the import flow.
 
 ## Browser failure diagnostics
 

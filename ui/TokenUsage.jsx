@@ -6,7 +6,7 @@ import { useStudy } from './study-context.jsx';
 import { hasChatHost } from './host-copy.js';
 import { Button, Dialog, IconButton, LoadingState, Panel, ProgressBar, SegmentedControl } from './components/index.js';
 import css from './token-usage.css';
-import { totalTokens } from '../lib/token-usage.js';
+import { totalTokens } from '../lib/contracts/job-contract.js';
 import { useLiveEffect } from './use-async.js';
 import { formatDuration } from './format.js';
 import {
