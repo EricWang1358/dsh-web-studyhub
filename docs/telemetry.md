@@ -1,6 +1,12 @@
 # Pipeline telemetry
 
-This work records the field contract, local archive behavior and offline aggregation for issue #2518. The report reuses the StudyHub token accounting fields. Generation integration and a real cache comparison are separate acceptance steps.
+This work records the field contract, local archive behavior, opt-in generation integration and offline aggregation for issue #2518. The report reuses the StudyHub token accounting fields. The real cache comparison remains a separate acceptance step.
+
+## Enable the generation recorder
+
+Set `runtime.pilot.generation` and `runtime.pilot.generationTrace` to `true` in the host configuration. The latter defaults to `false`. This records only managed generation jobs. Enable the existing `generationPublish` pilot to route standalone draft publication review through the same gateway. Publication within a supplement also needs `generationRestart` for that route and for receipt recovery. Standalone legacy jobs, rejection before gateway dispatch, and unexecuted stages have no generated trace. When opted out, new jobs create no telemetry directory.
+
+The managed job ID is the trace ID and remains stable across attempts. Each attempt is the implicit root of its calls. Publication review calls point to the publication gate inside the same attempt. Individual calls use the existing gateway call ID. Each committed publication uses the stable logical step key, so a recovered receipt does not add approved cards a second time. Failed and canceled attempts remain distinguishable. A recovered receipt has no observed execution latency. The recorder submits writes asynchronously and a job can settle before its archive is written.
 
 ## Field contract and local archive
 
@@ -8,19 +14,20 @@ A span records opaque trace, job and attempt identifiers, optional span and pare
 
 Archives live at `<library>/telemetry/traces-YYYY-MM.jsonl`, grouped by span end month in UTC. A dedicated lock serializes append, cleanup and report reads among StudyHub processes. The store checks the telemetry directory and accepts only regular, singly linked archives. On the first successful append of each UTC day it removes records more than 30 days old. Damaged or undated lines use their archive month for retention. Append failures are diagnostic and do not change the caller's generation result.
 
-Trace records omit prompts, source text, model replies and arbitrary metadata. String fields accept only bounded identifier forms, excluding path-like values and values caught by the diagnostic secret filter. The caller supplies an opaque 32-character hex course digest for grouping. Raw course titles are omitted. Model grouping accepts a model identifier or provider/model pair. Reports remain local and write to standard output.
+Trace records omit prompts, source text, model replies and arbitrary metadata. String fields accept only bounded identifier forms, excluding path-like values and values caught by the diagnostic secret filter. Course grouping uses a 32-character digest of the raw course title keyed by a random local secret in `<library>/telemetry/course-key`. The secret is stable across host restarts and stored separately from the JSONL. The key uses the same directory and file checks as the archive. Raw course titles are omitted. Model grouping accepts a model identifier or provider/model pair. Reports remain local and write to standard output.
 
 Run the offline checks:
 
     node --test tests/pipeline-tracer.test.mjs tests/pipeline-tracer-store.test.mjs tests/telemetry-report.test.mjs
+    node --test tests/pipeline-trace-generation.test.mjs tests/unified-runtime-publish.test.mjs
     node scripts/qa/trace-store-perf.mjs 100
     node scripts/telemetry-report.mjs --help
 
-Run `node scripts/telemetry-report.mjs <library>` against a library directory. The report includes observed totals and sample counts for uncached input, cache reads, cache writes and output tokens. Cache hit divides cache reads by cache reads plus uncached input. The StudyHub UI includes cache writes in its separate metric. JSON first pass counts recorded first attempts with repair tier zero. Latency percentiles use observed elapsed values and exclude recovered receipts whose original timing is unavailable.
+Run `node scripts/telemetry-report.mjs <library>` against a library directory. The report includes observed totals and sample counts for uncached input, cache reads, cache writes and output tokens. Cache hit divides cache reads by cache reads plus uncached input. The StudyHub UI includes cache writes in its separate metric. JSON first pass divides strict first replies by observed first replies, including malformed replies. Tier 1 is a stripped fence, an extracted JSON container or direct escape repair, and tier 2 uses the existing JSON repair fallback. An unreadable reply has `jsonReplyObserved: true` and no tier, and a call with no observed reply contributes to the unknown count. Tier counts describe JSON parsing, while blocker and approved-card counts describe the review and publication decisions. Latency percentiles use observed elapsed values and exclude recovered receipts whose original timing is unavailable.
 
 `--prices` accepts a JSON file keyed by provider/model with USD-per-million rates named `uncachedInputTokens`, `cacheReadTokens`, `cacheWriteTokens` and `outputTokens`. An explicit price entry takes precedence over an embedded estimate. Nonzero token buckets require known rates, and missing usage stays unknown. An explicit zero rate is valid. Without an explicit price entry, the report can use an estimate recorded from complete usage and known rates.
 
-The USD per approved card figure divides observed model cost by observed approved cards in the retained archives. It describes the archive window, including costs from jobs that approved no cards. It cannot establish complete lifetime cost for jobs whose earlier spans have expired. The ratio is unavailable if the report sees damaged lines, unpriced calls, no approved cards, or a publication with no recorded calls for its job.
+The USD per approved card figure divides observed model cost by observed approved cards in the retained archives. It describes the archive window, including costs from jobs that approved no cards. It cannot establish complete lifetime cost for jobs whose earlier spans have expired. The ratio is unavailable if the report sees damaged lines, unpriced calls, no approved cards, or a publication with no recorded calls for its job. A fallback publication that can request reviews outside the managed gateway, or a pasted case graded outside it, sets the `costCoverageIncomplete` flag. Any report group containing a flagged job retains its observed subtotals and approved-card counts and omits the unit-cost ratio.
 
 ## Local write overhead
 
@@ -34,4 +41,4 @@ Windows, Node 22.22.3, 2026-12-09, 100 sequential archive writes followed by bat
 | Dedicated lock alone | 2.934 ms | 3.386 ms |
 | Amortized completion per span in a 20-span burst | 0.270 ms | 0.291 ms |
 
-The isolated archive write exceeds the 1 ms/span target. The burst figure measures throughput and cannot stand in for isolated elapsed time. Reproduce both on the actual target host before enabling the recorder in generation. The report was tested against deterministic spans and fake model usage. Real cache A/B remains open.
+The 2026-12-09 integration recheck on Windows with Node 22.22.3 used `node scripts/qa/trace-store-perf.mjs 100`. Queue submission measured 0.029 ms p50 and 0.041 ms p95. Isolated archive append measured 5.845 ms p50 and 7.009 ms p95. The full isolated write exceeds the 1 ms/span target. The 20-span burst amortized to 0.286 ms p50 and 0.323 ms p95 per span. That figure measures throughput. Integration tests used synthetic model calls through the actual job entry point. Real cache A/B remains open.

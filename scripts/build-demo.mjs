@@ -56,6 +56,9 @@ export const browserService = {
   setup(b) {
     b.onResolve({ filter: /(^|\/)store\.js$/ }, args => resolve(args.resolveDir, args.path) === resolve(root, 'lib/store.js')
       ? {path:resolve(root,'web-demo/store.js')} : null);
+    // The static demo cannot start the host's local archive or read its course key.
+    b.onResolve({ filter: /(^|\/)pipeline-trace\.js$/ }, args => resolve(args.resolveDir, args.path) === resolve(root, 'lib/contexts/generation/jobs/pipeline-trace.js')
+      ? {path:resolve(root,'web-demo/unavailable.js')} : null);
     b.onResolve({ filter: /^node:crypto$/ }, () => ({path:resolve(root,'web-demo/crypto.js')}));
     b.onResolve({ filter: /^node:util$/ }, () => ({path:resolve(root,'web-demo/util.js')}));
     b.onResolve({ filter: /^node:fs\/promises$/ }, args => ({path:resolve(root,/[\\/](?:board|store-lock|atomic-json)\.js$/.test(args.importer)?'web-demo/files.js':'web-demo/unavailable.js')}));
@@ -136,7 +139,9 @@ export async function buildDemoClient({ outdir = resolve(target, 'dist'), write 
     define:{...uiBuildDefine(version),'process.env.NODE_ENV':'"production"','process.env.DSH_HOME':'"/demo"','process.uptime':'Number'}, loader:{'.woff': 'file','.woff2':'file','.ttf':'file'}, metafile:true,
   });
   const inputs=Object.keys(result.metafile.inputs);
-  if (inputs.some(p=>/lib\/store\.js|proper-lockfile|pdfjs-dist|pdf-lib|@deepseek-ai\/dsh-llm/.test(p))) throw new Error('Server-only dependency leaked into demo bundle');
+  if (inputs.some(p=>/lib\/store\.js|proper-lockfile|pdfjs-dist|pdf-lib|@deepseek-ai\/dsh-llm|(?:^|\/)pipeline-trac(?:e|er(?:-store)?)\.js$/.test(p))) {
+    throw new Error('Server-only dependency leaked into demo bundle');
+  }
   return result;
 }
 

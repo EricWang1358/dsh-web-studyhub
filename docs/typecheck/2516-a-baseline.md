@@ -94,7 +94,9 @@ The counts below bin compiler codes to triage the 3,131 diagnostics before the p
 
 After the pilot the trial still has 3,110 diagnostics. The 21 diagnostics removed were all in `lib/card-kinds.js`. This trial config stays separate so the full dependency graph remains reproducible while the checked subset stays green.
 
-## B. First strict gate
+## B. Strict gate
+
+### Card-kind pilot
 
 `tsconfig.strict-core.json` has a single JavaScript root, `lib/card-kinds.js`. `--listFilesOnly` confirms it is the only repository JavaScript file in the strict pilot Program. Its annotations check the shared card kind predicates, the runtime lookup of arbitrary input IDs and the task rubric projection. The JavaScript behavior and fixture data are unchanged.
 
@@ -104,4 +106,24 @@ After the pilot the trial still has 3,110 diagnostics. The 21 diagnostics remove
 
 Both commands returned 0. `verify` and `verify:fast` call the core check first. CI runs the core and original typecheck on the full, DSH and UI CSS routes. In an isolated code copy, changing the exam selector from `kind.exam` to numeric `kind.cost` caused `npm run verify` to stop at TS2322 before lint or tests. The original pilot passes the core command.
 
-Extend from this leaf to the remaining domain dependencies, starting with notation, draft fields and cloze text, then address the domain and course boundary errors. Once that closure is green, add `lib/store.js`, then job and generation boundary modules incrementally. B is partial while those roots remain outside the strict gate. The Stage 2 contract migration and UI allow-list reduction are separate work.
+### Domain leaf modules
+
+The follow-up from `e247bbf8af0001b4004d74e245aa4abcb023ff87` adds the real notation, draft-field and cloze modules as roots. The cloze import of the shared formula scanner adds the scanner to the checked graph.
+
+| Repository JavaScript file | What the strict gate checks |
+| --- | --- |
+| `lib/card-kinds.js` | Card-kind predicates, lookup and task rubric projection |
+| `lib/notation.js` | Notation choices, source text, conversion inputs and output ranges |
+| `lib/draft-fields.js` | Preserved draft fields, removable nulls and nested option and cloze inputs |
+| `lib/cloze-text.js` | Typed prose, code and blank runs, current and legacy stored answers and options |
+| `lib/math-scan.js` | Formula boundaries and the source, display and raw text returned to callers |
+
+Windows, Node 22.22.3 and TypeScript 5.9.3. Both `npm run typecheck:core` and `npm run typecheck` exited 0. `--listFilesOnly` listed exactly the five repository JavaScript files above. The full `lib/domain.js` trial still exits 2. Counting formatted diagnostic headers, it has 2,980 diagnostics against 3,110 at the follow-up base. The four newly checked files contributed 129 of the previous diagnostics and now contribute zero.
+
+In the notation module, temporarily changing the fallback from `'auto'` to `42` made `npm run verify` stop with TS2322 at the strict gate. Independently changing the formula scanner to return a numeric `display` produced TS2322 in `npm run typecheck:core`. The core check returned 0 after restoring both files.
+
+    node --test tests/notation.test.mjs tests/cloze-formulas.test.mjs tests/cloze-older-shapes.test.mjs tests/cloze-stem-mask-blanks.test.mjs tests/cloze-stem-visibility.test.mjs tests/card-current-answers.test.mjs tests/json-import.test.mjs tests/task-card-s4.test.mjs tests/code-in-questions.test.mjs tests/code-reading-strategy-1294.test.mjs tests/prompt-cache-prefix.test.mjs
+
+All 126 tests passed. These cover formula and code notation, legacy and current cloze shapes, import normalization and stable prompt prefixes.
+
+B remains partial. The domain root still reaches unchecked dependencies including `answer-card.js`, `focus-points.js`, `quote-match.js`, `sm2.js`, `translation-source.js` and the course closure. After those boundaries are checked, add `lib/domain.js`, then `lib/store.js` and the job and generation boundaries incrementally. Stage 2 covers the UI contract and allow-list work.

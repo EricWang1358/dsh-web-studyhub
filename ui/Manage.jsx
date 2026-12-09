@@ -1,5 +1,5 @@
 import { ui, uiFormat } from "./i18n.js";
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import Markdown from "./Markdown.jsx";
 import { kinds, useInjectCss } from "./shared.js";
 import css from "./manage.css";
@@ -8,7 +8,7 @@ import { AppContext, useOptionalAppSelector } from "./app/app-context.js";
 import PaceMeta from "./pace/PaceMeta.jsx";
 import { cardMatchesReview, reviewedCardStatus } from "../lib/review-integrity.js";
 import { aiDraftedCitedCardCount, selfCitedCardCount } from "../lib/source-provenance.js";
-import { Badge, Banner, Button, CheckboxInput, Combobox, ConfirmDialog, InlineConfirm, PageHeader, Panel, SegmentedControl, Tooltip, useToast } from "./components/index.js";
+import { Badge, Banner, Button, CheckboxInput, ChunkedRows, Combobox, ConfirmDialog, InlineConfirm, PageHeader, Panel, SegmentedControl, Tooltip, useToast } from "./components/index.js";
 import { suggestDeckOrder } from "./deck-order-suggest.js";
 import { partOf, partsOf } from "../lib/deck-parts.js";
 import { partLabel, partsLine } from "./deck-parts.js";
@@ -71,6 +71,18 @@ export default function Manage({
   const [splitTopics, setSplitTopics] = useState([]);
   const [query, setQuery] = useState("");
   const [cardFilter, setCardFilter] = useState("all");
+  const searchInput = useRef(null);
+  const suspendButton = useRef(null);
+  useEffect(() => {
+    if (busy || !suspendButton.current) return;
+    const button = suspendButton.current;
+    suspendButton.current = null;
+    // The shared Button temporarily disables the control. Restore it if the browser dropped
+    // focus, or give the search back focus if the updated card left the current filter.
+    if (document.activeElement === document.body) {
+      (button.isConnected ? button : searchInput.current)?.focus({ preventScroll: true });
+    }
+  }, [busy]);
   // The parts of the deck (lib/deck-parts.js): 「第一部分 12 题 · 第二部分 9 题」 and one part at a time on screen. Practice and mastery read the whole deck.
   const parts = partsOf(managedDeck), [shownPart, setShownPart] = useState(0);
   const showing = parts.length > 1 && parts.some((part) => part.n === shownPart) ? shownPart : 0;
@@ -265,7 +277,7 @@ export default function Manage({
       {parts.length > 1 && <SegmentedControl size="sm" className="manage-part-filter" label={ui("按部分查看")} value={showing} onChange={setShownPart} data-part-filter
         options={[{ value: 0, label: ui("全部") }, ...parts.map((part) => ({ value: part.n, label: partLabel(part.n) }))]} />}
       {managedDeck.cards.length > 0 && <div className="manage-filter-bar" data-manage-filter>
-        <input type="search" className="manage-search" value={query} onChange={(e) => setQuery(e.target.value)}
+        <input ref={searchInput} type="search" className="manage-search" value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder={ui("搜索题目或主题")} aria-label={ui("搜索题目")} />
         {hasFilterPills && <SegmentedControl size="sm" className="manage-status-filter" label={ui("筛选题目")} value={cardFilter} onChange={setCardFilter}
           options={[
@@ -279,7 +291,7 @@ export default function Manage({
         <Button size="sm" variant="link" onClick={() => { setQuery(""); setCardFilter("all"); }}>{ui("清除筛选")}</Button>
       </div>}
       <div className="manage-cards">
-        {filteredCards.map((card) => {
+        <ChunkedRows key={JSON.stringify([managedDeck.id, query, cardFilter, showing])} items={filteredCards} render={(card) => {
           const companionTarget = resolveCompanionTarget({
             card,
             courses,
@@ -319,20 +331,15 @@ export default function Manage({
               <Button
                 className="manage-card__action"
                 disabled={slainView} lock={busy}
-                onClick={() =>
-                  act(
-                    "card.suspend",
-                    {
-                      deckId: managedDeck.id,
-                      cardId: card.id,
-                      suspended: !card.suspended,
-                    },
-                    async () =>
-                      setManagedDeck(
-                        await call("deck.get", { id: managedDeck.id }),
-                      ),
-                  )
-                }
+                onClick={(event) => {
+                  const button = event.currentTarget;
+                  if (document.activeElement === button) suspendButton.current = button;
+                  return act("card.suspend", {
+                    deckId: managedDeck.id,
+                    cardId: card.id,
+                    suspended: !card.suspended,
+                  }, async () => setManagedDeck(await call("deck.get", { id: managedDeck.id })));
+                }}
               >
                 {card.suspended ? ui("恢复学习") : ui("暂停此题")}
               </Button>
@@ -361,7 +368,7 @@ export default function Manage({
             </div>
           </Panel>
           );
-        })}
+        }} />
       </div>
     </section>
   );

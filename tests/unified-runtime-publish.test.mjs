@@ -6,6 +6,8 @@ import { qualityReview } from './helpers/assessment.mjs';
 import { card } from './helpers/supplement-fixtures.mjs';
 import { gate, openLibrary, restartedOver, jobsOf, soon, stagedModel } from './helpers/generation-baseline.mjs';
 import { requestData } from './helpers/request-data.mjs';
+import { readPipelineTraces, readTraceFile } from '../lib/runtime/pipeline-tracer-store.js';
+import { join } from 'node:path';
 
 /* S3-6: the publication of a draft (`draft.publish.start`) is a job of the unified runtime behind `runtime.pilot.generationPublish`: its check asks its reviews through the
    gateway, and its one write is a commit of the runtime. Behind `generationRestart` as well, a publication that was cut short is looked at again, never done twice: the
@@ -84,7 +86,7 @@ function holdWrite(service, { where, hold }) {
 
 test('a publication on the runtime waits in the library queue, reviews through the gateway, writes once, and tells the session once', async t => {
   const hold = gate(), blocker = stagedModel({ holdAt: 'plan', hold });
-  const { service, args, notices } = await library(t, blocker, RUNTIME, { hold });
+  const { service, root, args, notices } = await library(t, blocker, [...RUNTIME, 'generationTrace'], { hold });
   const first = await service.call('generate', { sourceIds: ['s'], count: 1, kind: 'flashcard' });
   await soon(() => hold.entered, 'the generation job to be at the model');
   const started = await service.call('draft.publish.start', args);
@@ -100,12 +102,25 @@ test('a publication on the runtime waits in the library queue, reviews through t
   const calls = (await rowOf(service, started.jobId)).contract.calls;
   assert.ok(calls.length >= 1 && calls.every(call => call.kind === 'review' && call.observation.boundary === 'host-attempt'), 'the reviews of the check went through the gateway');
   assert.equal(new Set(calls.map(call => call.stepKey)).size, calls.length);
+  const tracePath = join(root, 'telemetry', `traces-${new Date().toISOString().slice(0, 7)}.jsonl`);
+  let traced;
+  await soon(async () => {
+    traced = await readTraceFile(tracePath);
+    return traced.spans.some(span => span.stage === 'publish_gate' && span.approvedCards === 2);
+  }, 'the committed publication trace to reach the archive');
+  assert.ok(traced.spans.some(span => span.stage === 'plan'), 'generation calls reached the trace sink');
+  const publish = traced.spans.find(span => span.stage === 'publish_gate');
+  assert.equal(publish.approvedCards, 2);
+  const reviews = traced.spans.filter(span => span.jobId === publish.jobId && span.stage === 'review');
+  assert.equal(reviews.length, calls.length);
+  assert.ok(reviews.every(span => span.parentId === publish.spanId && span.attemptId === publish.attemptId));
+  assert.equal(traced.damagedLines, 0);
   assert.equal(notices.filter(notice => /发布任务/.test(notice.text)).length, 1, 'one notice for the session');
 });
 
 /** A library whose publication is held at `where`, with the restart switch on; the process "dies" there. */
-async function dying(t, where, { model = stagedModel(), draft } = {}) {
-  const hold = gate(), first = await library(t, model, RESTART, { hold, draft });
+async function dying(t, where, { model = stagedModel(), draft, paths = RESTART } = {}) {
+  const hold = gate(), first = await library(t, model, paths, { hold, draft });
   if (where === 'before' || where === 'after') holdWrite(first.service, { where, hold });
   const started = await first.service.call('draft.publish.start', first.args);
   await soon(() => hold.entered, `the publication to be held ${where} its write`);
@@ -143,10 +158,12 @@ test('restart, cut short in the reviews: the retry asks them again and writes on
 });
 
 test('restart, the write happened and its receipt was lost: the retry finds it by looking, writes nothing, asks nothing, and the session hears of it once', async t => {
-  const first = await dying(t, 'after'), logical = (await rowOf(first.service, first.started.jobId)).contract.jobId;
+  const paths = [...RESTART, 'generationTrace'];
+  const first = await dying(t, 'after', { paths }), logical = (await rowOf(first.service, first.started.jobId)).contract.jobId;
   const written = await deckOf(first.service);
   assert.deepEqual(written.cards.map(item => item.id), ['old', 'a', 'b'], 'the library holds the publication');
-  const after = await afterRestart(t, first.root, RESTART), [job] = await jobsOf(after.service);
+  await soon(async () => (await readPipelineTraces(first.root)).spans.some(span => span.stage === 'review'), 'the original review archive');
+  const after = await afterRestart(t, first.root, paths), [job] = await jobsOf(after.service);
   assert.equal(job.contract.status, 'interrupted');
   assert.deepEqual((await deckOf(after.service)).cards, written.cards);
   const done = await retry(after.service, job);
@@ -157,6 +174,16 @@ test('restart, the write happened and its receipt was lost: the retry finds it b
   assert.match(done.stage, /没有重复写入/, 'the console says it was found by looking');
   const row = (await jobsOf(after.service)).find(item => item.contract.jobId === logical);
   assert.ok(row.contract.events.some(event => event.code === 'publish-recovered'), 'a domain event on the record, not a log line');
+  let gate;
+  await soon(async () => {
+    gate = (await readPipelineTraces(after.root)).spans.find(span => span.stage === 'publish_gate');
+    return gate?.recovered;
+  }, 'the recovered receipt to reach the archive');
+  const earlier = (await readPipelineTraces(after.root)).spans.filter(span => span.stage === 'review');
+  assert.ok(earlier.length);
+  assert.equal(gate.approvedCards, 2);
+  assert.equal(gate.durationMs, 0);
+  assert.ok(earlier.every(span => span.jobId === gate.jobId && span.attemptId !== gate.attemptId && span.courseKey === gate.courseKey));
   assert.equal(after.notices.filter(notice => /发布任务/.test(notice.text)).length, 1, 'one notice, from the Attempt that settled');
   first.hold.open();
 });
