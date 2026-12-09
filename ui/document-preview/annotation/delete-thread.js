@@ -1,5 +1,5 @@
 import { ui, uiFormat } from '../../i18n.js';
-import { ANNOTATION_LIMITS } from '../../../lib/annotation.js';
+import { ANNOTATION_LIMITS } from '../../../lib/contracts/reader-passage-contract.js';
 
 /* 删除这组批注 and its 撤销, as host calls (ui/document-preview/DocumentLearning.jsx draws them). The thread is deleted AT ONCE, by the ids of the answers that were
    kept when the learner pressed 删除 (never "everything on this passage" later: an answer kept on the same passage meanwhile must survive), and 撤销 puts the very

@@ -13,7 +13,7 @@ import AskThread from './AskThread.jsx';
 import QuickIntents, { PAGE_INTENTS, PAGE_RANGE_INTENTS } from './QuickIntents.jsx';
 import PageRange from './PageRange.jsx';
 import { pagesLabel } from './page-scope.js';
-import { PAGE_EVIDENCE_MAX, PAGE_RANGE_EVIDENCE_MAX } from '../../lib/ask-prompt.js';
+import { PAGE_EVIDENCE_MAX, PAGE_RANGE_EVIDENCE_MAX } from '../../lib/contracts/reader-passage-contract.js';
 import PagePresets from './PagePresets.jsx';
 import ReaderModelGate from './ReaderModelGate.jsx';
 
