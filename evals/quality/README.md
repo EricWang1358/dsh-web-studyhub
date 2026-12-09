@@ -51,7 +51,7 @@ Offline verification:
 
     node --test tests/quality-runner.test.mjs tests/quality-judge.test.mjs
 
-See the [first matched live pilot](report-2026-12-09.md). Human calibration on 30 outputs and a larger real comparison remain pending.
+See the [first matched live pilot](report-2026-12-09.md) and the [20-target live smoke](report-2026-12-09-smoke20.md). Human calibration on 30 outputs remains open.
 
 ## Nightly smoke and archive
 
