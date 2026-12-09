@@ -105,7 +105,20 @@ On 2026-12-10 local time, six runs of `node scripts/qa/trace-store-perf.mjs 320`
 | Append to an open descriptor | 0.032 | 0.075 | 0.065–0.089 |
 | Append and sync an open descriptor | 0.406 | 0.552 | 0.543–0.588 |
 
-The store write clock starts after span sanitization. The descriptor probes measure file IO in isolation. The shared monthly archive also needs lease acquisition, path and descriptor validation, and tail recovery. The lease alone exceeded 1 ms p95 in all six runs. A writer-owned durable journal is a candidate to measure next, with cross-process reads, recovery, retention, and old monthly archives covered before any change ships.
+The store write clock starts after span sanitization. The descriptor probes measure file IO in isolation. The shared monthly archive also needs lease acquisition, path and descriptor validation, and tail recovery. The lease alone exceeded 1 ms p95 in all six runs.
+
+### Per-writer journal experiment
+
+On 2026-12-10, Windows x64 with Node 22.22.3, `node scripts/qa/trace-journal-perf.mjs 320 6` ran six alternating pairs on fresh temporary libraries. Both arms timed the caller from validation through completed write. The monthly arm uses its existing append contract. The journal arm opens an exclusive UTC-day file for each writer and calls `datasync()` before it resolves a write. The first write is recorded separately. Output JSON contains every sample and the recovery check. A separate repetition of all six pairs measured median run p95s of 3.848 ms for the monthly store and 0.653 ms for the warm journal.
+
+| Isolated writes | Median run p50 | Median run p95 | Range of run p95s | First-write range |
+| --- | ---: | ---: | ---: | ---: |
+| Current monthly store | 2.734 ms | 3.206 ms | 3.006–3.749 ms | 6.298–50.103 ms |
+| Warm per-writer journal with sync | 0.427 ms | 0.561 ms | 0.548–0.646 ms | 2.008–3.139 ms |
+
+A parallel scenario read 21 valid spans while two writers paused, including one record written through the existing monthly store. One process then exited after appending a partial JSON line. After both processes stopped and a fresh writer opened its own file, the reader returned all 40 acknowledged spans from the two writers in each writer's order, one damaged tail, and three more retained records. A separate retention check excludes records before the exact cutoff, removes one entire expired segment and preserves an unrelated file.
+
+The application and report still use the monthly store. The scratch reader combines its monthly files with its writer segments. Older readers see only monthly files. A production change needs a policy for older readers, concurrent reclamation, alias validation and reuse or closure of idle descriptors. First writes exceeded 1 ms in every run. Forced power-loss durability was outside this process-exit check.
 
 ### Cache-layout pilot
 
