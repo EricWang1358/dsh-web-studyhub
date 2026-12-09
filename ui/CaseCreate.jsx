@@ -14,7 +14,7 @@ import { modelReadiness, generationFormDefaults, syncGenerationDefaults } from "
 import { TokenEstimate } from "./TokenUsage.jsx";
 import { courseProfileFromState, DEFAULT_MINUTES_PER_MARK, countWords, caseStyleLimit } from "../lib/case-study.js";
 import { courseKey } from "../lib/courses.js";
-import { QUESTION_REFERENCE_LIMITS, QUESTION_REFERENCE_HARD_LIMITS } from "../lib/question-references.js";
+import { QUESTION_REFERENCE_LIMITS, QUESTION_REFERENCE_HARD_LIMITS } from "../lib/contracts/generation-contract.js";
 import { formatNumber } from "./format.js";
 import css from "./case-study.css";
 import { useStudy } from "./study-context.jsx";

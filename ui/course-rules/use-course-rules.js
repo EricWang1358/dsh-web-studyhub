@@ -3,7 +3,7 @@ import { uiFormat } from '../i18n.js';
 import { useToast } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { generationRulesOf, ownGenerationRulesOf } from '../../lib/courses.js';
-import { addGenerationRule } from '../../lib/course-rules.js';
+import { addGenerationRule } from '../../lib/contracts/generation-contract.js';
 
 /* The 出题守则 of one course (#889) as the practice page needs them: `rules` are the effective rules (inheriting from parent courses) and `add(texts)` writes
    only this course's own rules (`ownGenerationRulesOf`) plus the new ones through `course.save` so parent rules are never copied dirty into child courses. */

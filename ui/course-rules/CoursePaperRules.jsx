@@ -5,7 +5,7 @@ import { estimateSummary } from '../token-usage.js';
 import { ui, uiFormat } from '../i18n.js';
 import { useAsyncAction } from '../use-async.js';
 import { coursePaperDocuments } from '../../lib/contexts/generation/paper-selection.js';
-import { GENERATION_RULE_LIMITS, addGenerationRule, canAddGenerationRule } from '../../lib/course-rules.js';
+import { GENERATION_RULE_LIMITS, addGenerationRule, canAddGenerationRule } from '../../lib/contracts/generation-contract.js';
 import { displayTitle } from '../../lib/document-title.js';
 import { useInjectCss } from '../shared.js';
 import css from './course-rules.css';
