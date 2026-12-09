@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { errorMessage, ui, uiFormat } from '../i18n.js';
-import { Button, Dialog, EmptyState, ErrorState, LoadingState } from '../components/index.js';
+import { Button, Dialog, EmptyState, ErrorState, LoadingState, addSourceAction } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { useLiveEffect } from '../use-async.js';
 import { callsText } from '../token-usage.js';
@@ -63,7 +63,7 @@ export default function BookStart({ data, course, writing, organising, outcome, 
     {onOpenTask && <Button iconEnd="arrow-right" variant="link" size="sm" onClick={() => onOpenTask(run.jobId)}>{ui('看进度')}</Button>}</p>;
   if (!hasBookMaterials(data, course)) return <EmptyState icon="book" title={ui('这门课还没有可读资料')}
     description={ui('给这门课添加讲义、课件或笔记，就能从一小段讲解开始。')}
-    primary={onAddMaterial && { label: ui('添加资料'), icon: 'plus', onClick: onAddMaterial }} />;
+    primary={onAddMaterial && addSourceAction(onAddMaterial)} />;
   const model = modelReadiness(data);
   const failed = outcome?.kind === BOOK_BUILD_KIND && outcome.status === 'failed';
   return <>
