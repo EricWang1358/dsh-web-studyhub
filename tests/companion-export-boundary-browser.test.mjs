@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
@@ -15,10 +15,12 @@ const fixtures = [
   { name: 'linked', mode: 'linked' },
   { name: 'managed', mode: 'managed' },
   { name: 'linked with BOM', mode: 'linked', bom: true },
-].map(({ name, mode, bom }) => ({
+  { name: 'linked with a text extension', mode: 'linked', extension: 'txt' },
+].map(({ name, mode, bom, extension = 'html' }) => ({
   name,
   mode,
   bom,
+  extension,
   title: `Standalone ${name} fixture`,
   html: [
     '<!doctype html>',
@@ -33,14 +35,19 @@ async function seed(root) {
   try {
     await mkdir(root, { recursive: true });
     await service.call('source.add', { id: 'fixture-source', title: 'Fixture course source', course, text: 'A temporary source for the test course.' });
-    for (const { name, mode, title, html, bom } of fixtures) {
-      const file = join(root, `${name}.html`);
+    for (const { name, mode, title, html, bom, extension } of fixtures) {
+      const file = join(root, `${name}.${extension}`);
       await writeFile(file, bom ? `\uFEFF${html}` : html);
       const result = await service.call('companion.attach', { course, path: file, mode });
       assert.equal(result.companion.title, title);
       assert.equal(result.companion.mode, mode);
       const opened = await service.call('companion.get', { course, id: result.companion.id });
-      assert.deepEqual(await readFile(opened.htmlFile), Buffer.from(bom ? `\uFEFF${html}` : html, 'utf8'));
+      if (extension === 'html') {
+        assert.deepEqual(await readFile(opened.htmlFile), Buffer.from(bom ? `\uFEFF${html}` : html, 'utf8'));
+      } else {
+        assert.equal(opened.htmlFile, null);
+        assert.equal(opened.file, await realpath(file));
+      }
     }
     await service.call('focus.set', { course });
   } finally {

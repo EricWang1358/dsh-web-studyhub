@@ -1,5 +1,5 @@
 import { createElement, memo, useMemo } from 'react';
-import { parse, serialize } from 'parse5';
+import { parse } from 'parse5';
 
 /* The one place an HTML diagram or interactive companion that StudyHub did not write is put on screen (docs/companions.md, "Threat note").
 
@@ -162,6 +162,7 @@ function safeBootJson(value) {
 export function framedDocument(html, companion, scriptNonce) {
   let text = String(html ?? '');
   let headInsert = metaCspTag(FRAME_CSP) + GUARD;
+  const nonce = /^[\w+/=-]+$/.test(scriptNonce || '') ? scriptNonce : '';
   if (companion && typeof companion === 'object' && companion.channelToken) {
     text = text.replace(/<script\b[^>]*\bsrc=["'][^"']*study-notes\.js["'][^>]*>\s*<\/script>/gi, '');
     const slideNum = Math.floor(Number(companion.initialSlide) || 0);
@@ -185,25 +186,36 @@ export function framedDocument(html, companion, scriptNonce) {
     if (!found) continue;
     const end = found.index + found[0].length;
     const framed = text.slice(0, end) + headInsert + text.slice(end);
-    return scriptNonce ? nonceInlineScripts(framed, scriptNonce) : framed;
+    return nonce ? nonceInlineScripts(framed, nonce) : framed;
   }
   const framed = headInsert + text;
-  return scriptNonce ? nonceInlineScripts(framed, scriptNonce) : framed;
+  return nonce ? nonceInlineScripts(framed, nonce) : framed;
 }
 
 function nonceInlineScripts(html, nonce) {
-  // Parse as data. In particular, a script-like string in a comment or JSON block
-  // must stay text, and imported HTML must never be mounted in the parent document.
-  const doc = parse(html);
-  function visit(node) {
-    if (node.tagName === 'script' && !node.attrs.some(attr => attr.name === 'src' || attr.name === 'href')) {
-      node.attrs = node.attrs.filter(attr => attr.name !== 'nonce');
-      node.attrs.push({ name: 'nonce', value: nonce });
-    }
-    node.childNodes?.forEach(visit);
+  // Use the parser's offsets to preserve the imported document, including deeply
+  // nested markup and script-like strings in comments or JSON.
+  const pending = [parse(html, { sourceCodeLocationInfo: true })];
+  const edits = [];
+  while (pending.length) {
+    const node = pending.pop();
+    for (const child of node.childNodes || []) pending.push(child);
+    if (node.tagName !== 'script' || node.attrs.some(attr => attr.name === 'src' || attr.name === 'href')) continue;
+    const { startTag, attrs } = node.sourceCodeLocation;
+    const prior = attrs?.nonce;
+    const insertAt = startTag.startOffset + '<script'.length;
+    edits.push({
+      start: prior?.startOffset ?? insertAt,
+      end: prior?.endOffset ?? insertAt,
+      text: `${prior ? '' : ' '}nonce="${nonce}"`,
+    });
   }
-  visit(doc);
-  return serialize(doc);
+  let result = '', cursor = 0;
+  for (const edit of edits.sort((a, b) => a.start - b.start)) {
+    result += html.slice(cursor, edit.start) + edit.text;
+    cursor = edit.end;
+  }
+  return result + html.slice(cursor);
 }
 
 /** The isolated frame. `title` names it for assistive technology; `className` is for the layout only. */

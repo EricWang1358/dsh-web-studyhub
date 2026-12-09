@@ -230,7 +230,7 @@ fn companion_file_path(path: &Path, reveal: bool) -> Result<&Path, String> {
         .and_then(|ext| ext.to_str())
         .unwrap_or_default();
     let is_html = ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm");
-    if !path.is_absolute() || !(is_html || reveal && ext.eq_ignore_ascii_case("json")) {
+    if !path.is_absolute() || (!reveal && !is_html) {
         return Err("invalid companion file path".to_string());
     }
     if !path.is_file() {
