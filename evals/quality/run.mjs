@@ -65,7 +65,8 @@ if (!args.live) {
   printable({ ...manifest, status: 'skipped', reason: 'OPENCODE_GO_API_KEY_2 is not set.' });
   process.exitCode = 2;
 } else {
-  const client = createGoClient({ apiKey: process.env.OPENCODE_GO_API_KEY_2.trim(), resume: checkpoint?.resume, ...limits });
+  const client = createGoClient({ apiKey: process.env.OPENCODE_GO_API_KEY_2.trim(),
+    smoke: args.subset === 'smoke', resume: checkpoint?.resume, ...limits });
   const release = checkpoint && await claimResume(checkpoint);
   process.once('SIGINT', client.cancel);
   const result = await compare(inputs, { ...client, arms, initialRuns: checkpoint?.runs, onSample: id => console.error(`Completed ${id}`) })

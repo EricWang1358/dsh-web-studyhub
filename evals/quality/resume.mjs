@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath, unlink, writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { ARMS, startComparison } from './compare.mjs';
-import { goBudget, MICROS_PER_USD } from './go-client.mjs';
+import { goBudget, isGoReasoningLengthStop, MICROS_PER_USD } from './go-client.mjs';
 
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const amount = value => Number.isFinite(value) && value >= 0;
@@ -75,8 +75,7 @@ export function resumeFrom(report, manifest, samples, limits) {
   }));
   const resume = validateUsage(report.usage, manifest.planned, index, limits);
   const last = resume.records.at(-1);
-  if (last?.id !== report.stopped.id || last.arm !== 'one-pass' || last.finish !== 'length'
-    || last.outputTokens !== limits.maxOutputTokens || last.reasoningTokens !== last.outputTokens) {
+  if (last?.id !== report.stopped.id || !isGoReasoningLengthStop(last, limits.maxOutputTokens)) {
     throw new Error('The terminal one-pass receipt does not establish a reasoning-length stop.');
   }
   const unresolved = { id: last.id, cards: [], outcome: 'unresolved', wallMs: last.wallMs,

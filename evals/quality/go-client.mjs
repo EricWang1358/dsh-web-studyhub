@@ -10,6 +10,11 @@ export const MICROS_PER_USD = 1_000_000;
 const value = number => typeof number === 'number' && Number.isFinite(number) && number >= 0;
 const tokens = number => Number.isSafeInteger(number) && number >= 0;
 
+export function isGoReasoningLengthStop(receipt, maxOutputTokens) {
+  return receipt?.arm === 'one-pass' && receipt.billingSource === 'go' && receipt.reportedCostUsd === 0
+    && receipt.finish === 'length' && receipt.outputTokens === maxOutputTokens && receipt.reasoningTokens === maxOutputTokens;
+}
+
 export function goBudget({ budgetUsd, inputRate, outputRate, maxInputTokens, maxOutputTokens, requestCap }) {
   if (![budgetUsd, inputRate, outputRate].every(number => value(number) && number > 0)
       || ![maxInputTokens, maxOutputTokens, requestCap].every(number => tokens(number) && number > 0))
@@ -23,7 +28,7 @@ export function goBudget({ budgetUsd, inputRate, outputRate, maxInputTokens, max
   return { limit, reserve, price };
 }
 
-export function createGoClient({ apiKey, resume, fetchImpl = fetch, timeoutMs = 90_000, ...limits }) {
+export function createGoClient({ apiKey, resume, smoke = false, fetchImpl = fetch, timeoutMs = 90_000, ...limits }) {
   if (!apiKey) throw new Error('Missing live credential.');
   const { limit, reserve, price } = goBudget(limits);
   const { maxInputTokens, maxOutputTokens, requestCap } = limits;
@@ -94,20 +99,22 @@ export function createGoClient({ apiKey, resume, fetchImpl = fetch, timeoutMs = 
       if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(spent + amount)) stop('go-inference-usage-unavailable');
       spent += amount;
       unknownLiability = 0;
-      records.push({
+      const receipt = {
         ...context, inputTokens, outputTokens,
         reasoningTokens: tokens(go.tokens?.reasoning) ? go.tokens.reasoning : null,
         billingSource: 'go', listCostUsd: go.list_cost, allowanceUsd: go.allowance, reportedCostUsd: reportedCost,
         shadowUsd: amount / MICROS_PER_USD, wallMs: performance.now() - started,
         finish: result?.choices?.[0]?.finish_reason ?? null,
-      });
+      };
+      records.push(receipt);
       if (amount > reserve || inputTokens > maxInputTokens || outputTokens > maxOutputTokens || spent > limit)
         stop('go-reserve-exceeded');
       if (reportedCost !== null && reportedCost > 0) stop('go-reported-charge');
       if (resume && reportedCost !== 0) stop('go-reported-charge-unavailable');
       const answer = result?.choices?.[0]?.message?.content;
       if (typeof answer !== 'string' || !answer.trim()) {
-        if (resume && context.arm === 'one-pass' && result?.choices?.[0]?.finish_reason === 'length' && outputTokens === maxOutputTokens) return '';
+        const empty = answer == null || typeof answer === 'string';
+        if (empty && (smoke || resume) && isGoReasoningLengthStop(receipt, maxOutputTokens)) return '';
         stop('go-no-text');
       }
       return answer;
