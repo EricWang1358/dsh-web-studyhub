@@ -260,7 +260,7 @@ Both browser layouts and all nine local checks passed. In the negative control, 
 
 At `632aa4ad3d42563bf58f1141d0fae899d2ac4de8`, Chromium 151.0.7922.34 on the same Windows machine and viewport still drew 120 cards at entry. Three single-deck runs reached the first Manage question in 734–768 ms, with 1,538 DOM nodes and 41.3 MiB of heap after GC. Two 20-deck runs repeated the same fixture counts and reached Manage in 468–474 ms. Cold sidebar readiness took 3,155–3,335 ms for the single deck. Its first snapshot consumed 1,584–1,664 ms on the host and 3.3–3.4 ms in serialization. Opening Manage and building the cold snapshot have separate costs.
 
-The optional depth probe uses the same 10,000-card deck and repeatedly scrolls the current end marker into view. It records growth after the ordinary 600 px sample. The elapsed time includes the automation and measurement steps. The DOM and heap samples show the accumulated cost of keeping the drawn rows.
+The optional depth probe uses the same 10,000-card deck and repeatedly scrolls the current end marker into view. It records growth after the ordinary 600 px sample. The elapsed time includes the automation and measurement steps. The DOM and heap samples show the accumulated cost of keeping the drawn rows. The [raw run](evidence/2026-12-10-manage-depth-windows.json) used a byte-identical copy of the seeded library. The runner labels all copied inputs as real libraries, including synthetic copies.
 
     npm run build
     node scripts/qa/perf-browser.mjs --manage-only --manage-depth --out output/perf/browser/2511-depth --json output/perf/browser/2511-depth/result.json

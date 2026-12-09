@@ -1,0 +1,81 @@
+{
+  "lang": "zh",
+  "theme": "dark",
+  "width": 1440,
+  "node": "v22.22.3",
+  "platform": "win32",
+  "library": {
+    "copiedFrom": "real library"
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "chromium": "151.0.7922.34",
+  "firstRenderMs": 3521,
+  "firstSnapshot": {
+    "bytes": 615128,
+    "parseMs": 1.8999999985098839,
+    "roundTripMs": 1855.8000000044703,
+    "snapshotHostMs": 1842.99,
+    "serializeMs": 3.56,
+    "httpRemainderMs": 9.250000004470339,
+    "unchanged": false,
+    "afterParseToFirstInteractiveMs": 176.5
+  },
+  "afterFirstRender": {
+    "heapMb": 17.3,
+    "domNodes": 645
+  },
+  "pages": [
+    {
+      "page": "manage",
+      "openMs": 728,
+      "drawnCards": 120,
+      "domNodes": 1538,
+      "heapMb": 41.3,
+      "longTasks": 2,
+      "longTaskMs": 175,
+      "scriptMs": 207,
+      "layoutMs": 21,
+      "styleMs": 80
+    }
+  ],
+  "manageScroll": {
+    "frames": 144,
+    "fps": 240,
+    "worstFrameMs": 4,
+    "scrollPx": 600
+  },
+  "manageDepth": {
+    "samples": [
+      {
+        "drawnCards": 120,
+        "domNodes": 1538,
+        "heapMb": 41.3
+      },
+      {
+        "drawnCards": 1200,
+        "domNodes": 12338,
+        "heapMb": 65.2
+      },
+      {
+        "drawnCards": 3000,
+        "domNodes": 30338,
+        "heapMb": 86.5
+      },
+      {
+        "drawnCards": 6000,
+        "domNodes": 60338,
+        "heapMb": 137.7
+      },
+      {
+        "drawnCards": 10000,
+        "domNodes": 100337,
+        "heapMb": 205.4
+      }
+    ],
+    "elapsedMs": 57605,
+    "longTasks": 151,
+    "longTaskMs": 37126,
+    "worstLongTaskMs": 937
+  }
+}
