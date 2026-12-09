@@ -244,11 +244,10 @@ function DeckBody({ step, on, jobs, plan }) {
     <>
       <p className="frl-body__text">{ui('出题时会逐题核对原文、审阅，出好的题先放进草稿。')}</p>
       {plan && !blocked && <DeckPlan plan={plan} />}
-      {(on.generate || on.tune || on.readBook) && <div className="frl-body__actions">
+      {(on.generate || on.tune) && <div className="frl-body__actions">
         {on.generate && <Button variant="primary" iconEnd="arrow-right" disabled={!!blocked} lock={busy} data-first-run="generate" data-usage="first-run.generate"
           onClick={() => on.generate(step.sourceIds)}>{ui('出第一组题')}</Button>}
         {on.tune && <Button variant="link" className="first-run__link" iconEnd="arrow-right" lock={busy} data-first-run="tune" onClick={() => on.tune(step.sourceIds)}>{ui('改题型和题数')}</Button>}
-        <ReadFirstLink onRead={on.readBook} />
       </div>}
       {blocked && on.generate && <Hint data-first-run="blocked">{blocked}</Hint>}
     </>
@@ -365,7 +364,7 @@ export default function FirstRunLine({ line, form = 'page', sample, sampleBusy =
       </header>
       <Steps line={line} on={on} jobs={jobs} plan={plan} />
       <footer className="first-run__footer">
-        {(line.step !== 2 || line.steps[2].status !== 'ready') && <ReadFirstLink onRead={on.readBook} />}
+        <ReadFirstLink onRead={on.readBook} />
         {offerSample && <span className="first-run__sample">
           <span>{ui('想先看看效果？')}</span>
           <Tooltip layer content={uiFormat('一门示例课程（设计模式）：一份讲义、九道带出处的题和三周练习记录，导览 {0} 步、一两分钟；示例数据随时一键移除。', [CORE_TOUR_LENGTH])}>
