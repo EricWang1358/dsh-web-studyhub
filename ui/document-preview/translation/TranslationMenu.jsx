@@ -3,8 +3,7 @@ import { ui, uiFormat } from '../../i18n.js';
 import { Button, Dialog, HelpTip, Icon, InlineMessage, Popover, ProgressBar, SegmentedControl } from '../../components/index.js';
 import { TokenEstimateView } from '../../TokenUsage.jsx';
 import { expectedText, rangeTok } from '../../token-usage.js';
-import { totalTokens } from '../../../lib/token-usage.js';
-import { isCancellable, JOB_STATUS } from '../../../lib/contracts/job-contract.js';
+import { isCancellable, JOB_STATUS, totalTokens } from '../../../lib/contracts/job-contract.js';
 import { DISPLAY_MODES, jobActive, jobClock } from './model.js';
 import ReaderModelGate from '../ReaderModelGate.jsx';
 

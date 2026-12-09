@@ -1,6 +1,6 @@
 import { ui, uiFormat } from '../i18n.js';
 import { META_DOT, joinMeta, formatElapsed } from '../format.js';
-import { formatCompactTokens } from '../../lib/token-usage.js';
+import { formatCompactTokens } from '../../lib/contracts/job-contract.js';
 import { COVERAGE_PLAN_LIMITS, ROUND_LIMIT } from '../../lib/contracts/generation-contract.js';
 import { classifyFailure, shortCauseOf, THIN_CHARS } from '../../lib/contracts/failure-contract.js';
 

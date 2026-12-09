@@ -15,7 +15,7 @@
    harness's own 会话统计. Nothing is shown when the calls cannot say it. */
 import { ui, uiFormat } from './i18n.js';
 import { hostWords } from './host-copy.js';
-import { cacheHitPercent, formatCompactTokens, formatExactTokens, promptTokens, totalTokens } from '../lib/token-usage.js';
+import { cacheHitPercent, formatCompactTokens, formatExactTokens, promptTokens, totalTokens } from '../lib/contracts/job-contract.js';
 
 const tok = (formatted) => `${formatted} tok`;
 /** An exact count in DSH's unit: "6,700 tok". */

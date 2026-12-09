@@ -33,6 +33,7 @@ const SHARED_MUST_EXCLUDE = [
   'lib/course-method-schedule.js',
   'lib/exam-prep-settings.js',
   'lib/import-errors.js',
+  'lib/job-timing.js',
   'lib/office/index.js',
   'lib/pdf-runtime.js',
   'lib/pdf-text.js',
