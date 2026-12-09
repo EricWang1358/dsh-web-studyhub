@@ -32,7 +32,7 @@ lib/contracts/course-method-contract.js | Course methods and guided practice sha
 lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material role suggestions and personal defaults.
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
-lib/contracts/job-contract.js | The UI reads job status, type and stage fields through the browser job contract.
+lib/contracts/job-contract.js | The UI reads the job status and stage vocabulary and displays recorded model token and cache usage.
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
 lib/contracts/materials/document-file.js | Import, the source picker and document viewer share the host file types, limits and import rejection codes.
 lib/contracts/materials/document-groups.js | The browser uses the host document identities and page grouping through this read contract.
@@ -93,10 +93,8 @@ lib/sections.js | Reader outlines and coverage forms use the same sections as ho
 lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
 lib/shortfall.js | Coverage shows and resumes shortfalls recorded by generation.
 lib/source-provenance.js | Source and citation views report provenance written by the material library.
-lib/stage-usage.js | Generation status groups persisted usage records by their shared stage keys.
 lib/study-image-markdown.js | Draft previews read the saved local image markers used by the host.
 lib/study-image-policy.js | Reader image previews apply the local path policy shared with the host.
 lib/study-progress.js | Guided Study and practice read progress in the format the host records.
 lib/symbolic-proof.js | Science Settings loads the local symbolic calculator on demand.
-lib/token-usage.js | Task and translation views show the same counts and stage totals recorded by the ledger.
 lib/usage-registry.js | Usage surfaces label the stable operation names written to usage entries.
