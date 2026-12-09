@@ -1,6 +1,6 @@
 import { ui, uiFormat, errorMessage } from "./i18n.js";
 import React, { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
-import { asksWhatTheSourceSays } from "../lib/question-voice.js";
+import { asksWhatTheSourceSays } from "../lib/contracts/question-presentation.js";
 import { Button, Chip, IconButton, InlineMessage, useDismiss, useToast } from "./components/index.js";
 import { feedbackOutcome } from "./card-fix.js";
 import { useComponentCss } from "./components/css.js";

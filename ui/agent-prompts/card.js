@@ -1,6 +1,6 @@
 import { getUiLanguage } from '../i18n.js';
 import { fenceData, nameData, say } from './say.js';
-import { SOURCE_VOICE_FIX } from '../../lib/question-voice.js';
+import { SOURCE_VOICE_FIX } from '../../lib/contracts/question-presentation.js';
 
 /* The prompts that hand an open practice question to the conversation (ui-consistency #124; #1193). They are the contract with
    the agent: the tool names (study_workspace, card.get, source.search, capture, card.link, card.update) and the
