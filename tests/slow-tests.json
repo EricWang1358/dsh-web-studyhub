@@ -125,6 +125,7 @@
     "tests/live-audio-bar-narrow-browser.test.mjs",
     "tests/live-capture-browser.test.mjs",
     "tests/local-study-image.test.mjs",
+    "tests/manage-scale-browser.test.mjs",
     "tests/marks-reread-browser.test.mjs",
     "tests/material-classify-jobs-ui.test.mjs",
     "tests/material-classify-ui.test.mjs",
