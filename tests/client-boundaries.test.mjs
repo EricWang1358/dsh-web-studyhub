@@ -187,13 +187,15 @@ test('generated native modules resolve through classic chunk factories and share
   assert.equal(diagramMod.renderStudyDiagramView('flowchart LR\n  A[Start] --> B[End]'), null,
     'a partial browser DOM shows the code fallback when sanitization is unavailable');
   for (const [input, verify] of [
-    ['lib/chemistry-balance.js', module => assert.equal(module.balanceEquation('H2 + O2 -> H2O').equation, '2 H2 + O2 -> 2 H2O')],
-    ['lib/symbolic-proof.js', module => assert.equal(module.proveIdentity('(x+1)^2', 'x^2+2*x+1').status, 'proved')],
+    ['ui/settings/chemistry-balance.js', module => assert.equal(module.balanceEquation('H2 + O2 -> H2O').equation, '2 H2 + O2 -> 2 H2O')],
+    ['ui/settings/symbolic-proof.js', module => assert.equal(module.proveIdentity('(x+1)^2', 'x^2+2*x+1').status, 'proved')],
   ]) {
     const output = Object.entries(result.metafile.outputs).find(([, record]) => record.entryPoint === input);
     assert.ok(output, `missing optional local tool boundary for ${input}`);
     const name = basename(output[0]);
     assert.ok(!loadedAtBoot.includes(`${packageId}/${name}`), `${input} stays optional at activation`);
+    assert.ok(Object.values(result.metafile.outputs).every(record => !record.imports.some(edge => edge.kind !== 'dynamic-import' && basename(edge.path) === name)),
+      `only a dynamic import reaches ${input}`);
     verify(await asyncModule(`./${name}`));
   }
   // Optional artistic/tactile libraries load on demand via dynamic import() only when the learner opens the
