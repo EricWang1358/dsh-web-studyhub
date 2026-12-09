@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ui, errorMessage } from '../i18n.js';
 import { friendlyErrorMessage } from '../use-async.js';
 import { usePolling } from '../use-polling.js';
-import { aiBlocks } from '../../lib/course-book-ai-text.js';
+import { aiBlocks } from '../../lib/contracts/book/content.js';
 import { showBlock } from './ai-anchors.js';
 import { deletedLine } from './ai-lines.js';
 import { BOOK_AI_POLL_INTERVAL_MS, pollBookAiJobs } from './book-ai-poll.js';

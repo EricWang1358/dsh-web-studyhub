@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { copyTextToClipboard } from '../clipboard.js';
 import { ui } from '../i18n.js';
-import { aiBlocks } from '../../lib/course-book-ai-text.js';
+import { aiBlocks } from '../../lib/contracts/book/content.js';
 import { foldsByDefault } from './point-parts.js';
 import { pointCode, pointGenerationArgs } from './model.js';
 import { useSendToChat } from './send-to-chat.js';
