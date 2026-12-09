@@ -170,8 +170,10 @@ test('#1288-3: diagram renderer stays in its own lazy chunk and is excluded from
   const inputs = [...closure].flatMap(name => Object.keys(outputs.get(name).inputs).map(input => input.replaceAll('\\', '/')));
   assert.ok(!inputs.includes('ui/study-diagram-render.js'), 'diagram renderer must stay behind a dynamic import so non-diagram views never load it');
 
-  const diagramChunk = [...outputs].find(([, output]) => output.entryPoint === 'ui/study-diagram-render.js');
-  assert.ok(diagramChunk, 'ui/study-diagram-render.js must have its own lazy chunk');
+  assert.ok(!inputs.includes('ui/study-diagram-view.js'), 'the SVG boundary must stay off the static workspace path');
+  assert.ok(!inputs.some(input => input.includes('/dompurify/')), 'DOMPurify must stay off the static workspace path');
+  const diagramChunk = [...outputs].find(([, output]) => output.entryPoint === 'ui/study-diagram-view.js');
+  assert.ok(diagramChunk, 'the browser diagram renderer must have its own lazy chunk');
   assert.ok([...outputs.values()].some(output => output.imports.some(edge => edge.kind === 'dynamic-import' && basename(edge.path) === diagramChunk[0])));
 });
 

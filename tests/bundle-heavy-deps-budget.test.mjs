@@ -393,6 +393,7 @@ test('workspace and desktop static closures exclude UpdateCenter, ExtensionPanel
     'ui/UpdateCenter.jsx',
     'ui/ExtensionPanel.jsx',
     'ui/Markdown.jsx',
+    'ui/study-diagram-view.js',
     'ui/large-documents.css',
     'ui/update.css',
     'lib/release-notes.js',
@@ -405,6 +406,7 @@ test('workspace and desktop static closures exclude UpdateCenter, ExtensionPanel
     for (const target of forbidden) {
       assert.equal(inputs.has(target), false, `${label} static closure must exclude ${target}`);
     }
+    assert.ok(![...inputs].some(input => input.includes('/dompurify/')), `${label} static closure must exclude DOMPurify`);
     assert.ok(inputs.has('ui/update-watch.jsx'), `${label} static closure must include ui/update-watch.jsx`);
     assert.ok(inputs.has('ui/update-chip.css'), `${label} static closure must include ui/update-chip.css`);
     assert.ok(hasDynamicChunk(outputs, 'ui/UpdateCenter.jsx'), `${label}: ui/UpdateCenter.jsx must have a dynamic chunk`);

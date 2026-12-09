@@ -8,6 +8,8 @@ Free and open source, your sources stay on your computer; pick your own model an
 
 StudyHub is a plugin for [DeepSeek Harness (DSH)](https://www.deepseek.com/en/harness/), an AI agent app. DSH runs as a desktop app or as a web page served from your own computer, and StudyHub opens inside it. From 5.0.0 there is also **StudyHub Desktop** for Windows — shipping a zero-UAC `Setup.exe` with signed one-click in-app auto-updates, built-in voice input, and standalone large-document retrieval without DSH: see the [desktop guide](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/desktop.md).
 
+The terminal client and Spring are [experimental clients](#experimental-clients).
+
 [Try the demo](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [Install guide](docs/install.md) · [Release 5.7.0](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.7.0) · [Changelog](CHANGELOG.md)
 
 The demo runs in your browser with sample questions, playable **Interactive Companions**, and prepared AI replies. It needs no install and no key, and your progress there stays in that browser.
@@ -34,8 +36,15 @@ The demo runs in your browser with sample questions, playable **Interactive Comp
 - **Cost:** StudyHub is free and open source (MIT). Browsing sources, answering questions and review scheduling are free, with no model calls. Generating questions and AI help are billed by your model provider. StudyHub shows the estimated tokens before a generation run and the actual tokens after it, and **Statistics** totals the last 7 or 30 days.
 - **Network and cost:** supported regions, free allowances and pricing depend on each provider’s current terms. If installing from the GitHub address fails, see the notes under [Quick start](#quick-start).
 - **Computers:** the install links below cover Windows x64 and macOS on Apple silicon. For other systems, check current DSH support or use the web version with Node.js 22.19 or later.
-- **Requires:** DSH 0.2 (0.2.0-rc.2 or later, below 0.3).
+- **Main clients:** the plugin needs DSH 0.2 (0.2.0-rc.2 or later, below 0.3). StudyHub Desktop runs as a standalone Windows x64 app.
 - **Your data:** the library is a folder on your computer. [Data and privacy](#data-and-privacy) lists what is sent where.
+
+### Experimental clients
+
+- **StudyHub TUI** is a terminal preview for Windows and Linux. The terminal disables live microphone recording. The Preview 4 notes report that library startup did not settle in the tested WSL raw terminal. [TUI guide](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/packages/studyhub-tui/README.md) · [Preview 4](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/studyhub-tui-v1.0.0-preview.4)
+- **StudyHub Spring** is a Java desktop and sync beta for development and verification. Its data formats and features can change. [Spring guide](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/packages/studyhub-spring/README.md) · [Beta 1](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/spring-v0.1.1-beta.1)
+
+The optional search extension follows the release of the main client that installs it. [Runtime and release matrix](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/package-inventory.md)
 
 ## What you can do
 
