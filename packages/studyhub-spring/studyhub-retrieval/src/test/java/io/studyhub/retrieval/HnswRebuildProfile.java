@@ -80,7 +80,9 @@ public final class HnswRebuildProfile {
             double rss = RetrievalBenchmarkTest.residentBytes(path) / 1048576.0;
             Runtime runtime = Runtime.getRuntime();
             double heap = (runtime.totalMemory() - runtime.freeMemory()) / 1048576.0;
-            System.out.printf(Locale.ROOT, "%s ms=%.3f rssMiB=%.1f heapUsedMiB=%.1f%n", phase, millis, rss, heap);
+            System.out.printf(Locale.ROOT,
+                    "%s ms=%.3f rssMiB=%.1f heapUsedMiB=%.1f heapCommittedMiB=%.1f heapMaxMiB=%.1f%n",
+                    phase, millis, rss, heap, runtime.totalMemory() / 1048576.0, runtime.maxMemory() / 1048576.0);
         } finally { Files.deleteIfExists(path); }
     }
 
@@ -289,24 +291,48 @@ public final class HnswRebuildProfile {
     }
 
     private void integrated(Path database, Path model) throws Exception {
-        var queries = CandidatePoolBenchmarkTest.profileQueries();
+        var probes = CandidatePoolBenchmarkTest.profileProbes();
         var scope = new HybridIndex.Scope(LIBRARY, COURSE);
         long start = System.nanoTime();
         try (var encoder = MiniLmEncoder.open(model); var index = new HybridIndex(database, encoder)) {
-            sample("onnx-sqlite-open", elapsed(start));
+            double openMs = elapsed(start);
+            sample("onnx-sqlite-open", openMs);
             start = System.nanoTime();
-            var first = index.search(scope, queries.getFirst(), LIMIT);
+            var first = index.search(scope, probes.getFirst().query(), LIMIT);
+            double firstMs = elapsed(start);
             if (first.size() != LIMIT) throw new IllegalStateException("Incomplete candidate fixture");
-            sample("integrated-first", elapsed(start));
-            for (String query : queries) index.search(scope, query, LIMIT);
+            sample("integrated-first", firstMs);
+            System.out.printf(Locale.ROOT, "integrated-open-and-first ms=%.3f%n", openMs + firstMs);
+            for (var probe : probes) index.search(scope, probe.query(), LIMIT);
             var latencies = new ArrayList<Double>();
-            for (String query : queries) {
+            var orderedHits = new ArrayList<List<String>>();
+            for (var probe : probes) {
                 start = System.nanoTime();
-                index.search(scope, query, LIMIT);
+                var hits = index.search(scope, probe.query(), LIMIT);
                 latencies.add(elapsed(start));
+                orderedHits.add(hits.stream().map(HybridIndex.Hit::sourceId).toList());
             }
             sample("integrated-warm-p95", p95(latencies));
+            writeIntegratedHits(probes, orderedHits);
         }
+    }
+
+    private void writeIntegratedHits(List<CandidatePoolBenchmarkTest.Probe> probes,
+                                     List<List<String>> orderedHits) throws Exception {
+        var rows = new ArrayList<String>();
+        rows.add("probe\tgroup\torderedHits\tlabeledHits\tlabels");
+        int relevant = 0, matched = 0;
+        for (int i = 0; i < probes.size(); i++) {
+            var probe = probes.get(i);
+            var ids = orderedHits.get(i);
+            int hits = (int) ids.stream().distinct().filter(probe.relevant()::contains).count();
+            relevant += probe.relevant().size();
+            matched += hits;
+            rows.add(probe.id() + "\t" + probe.group() + "\t" + String.join(",", ids) + "\t" + hits + "\t" + probe.relevant().size());
+        }
+        Files.write(reports.resolve("integrated-hits.tsv"), rows);
+        System.out.printf(Locale.ROOT, "integrated-recall-at-10 hits=%d relevant=%d recall=%.4f%n",
+                matched, relevant, (double) matched / relevant);
     }
 
     private static byte[] quantize(float[] source) {

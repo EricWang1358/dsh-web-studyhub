@@ -44,7 +44,7 @@ class CandidatePoolBenchmarkTest {
     };
 
     private record Passage(String id, String text) { }
-    private record Probe(String id, String group, String query, Set<String> relevant) { }
+    record Probe(String id, String group, String query, Set<String> relevant) { }
     private record Fixture(List<Passage> passages, List<Probe> probes) { }
     private record Measurement(Set<String> lexical, Set<String> vector, Set<String> finalHits, double ms) {
         Set<String> union() {
@@ -230,9 +230,15 @@ class CandidatePoolBenchmarkTest {
     }
 
     static List<String> profileQueries() throws Exception {
+        return profileProbes().stream().map(Probe::query).toList();
+    }
+
+    static List<Probe> profileProbes() throws Exception {
         var probes = new ArrayList<Probe>();
         readJudgedCases(new ArrayList<>(), probes);
-        return probes.stream().map(Probe::query).toList();
+        assertEquals(200, probes.size());
+        assertEquals(2_000, probes.stream().mapToInt(probe -> probe.relevant().size()).sum());
+        return List.copyOf(probes);
     }
 
     private static void addBackground(List<Passage> passages, Path archive) throws Exception {

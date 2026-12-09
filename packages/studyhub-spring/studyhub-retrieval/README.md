@@ -119,6 +119,17 @@ Ready time includes SQLite vector reads and graph construction for rebuild, and 
 
 The test profiler loads only the graph bytes emitted by the trial's own save process. The caller passes the digest printed by that process. Reload verifies the exact bytes and a 32 MiB limit before deserialization, and verifies fixture path, scope, revision, model and graph settings. Publication uses an atomic rename in the scratch directory. There is no power-loss durability claim. Negative probes refused an identical database copied to a different path, a stale revision, truncation and an oversized artifact. The source SQLite hash stayed unchanged. Discard a rejected scratch graph and rerun `graph-save` from a fresh valid fixture if needed. Production continues to rebuild from SQLite. Adopting persistence would still need a bounded format suitable for the production trust boundary and a real hybrid A/B with recovery and eviction.
 
+### JVM heap-cap comparison on the full hybrid path
+
+From main `328e636b620f6a75241879054a8d648973f747c4`, we ran two pairs in opposite order on Windows with Oracle JDK 21.0.4 and the same two ONNX threads. Each JVM opened a new copy of the 10,000-passage v1 database and ran the public `HybridIndex.search` on the 200 labeled queries. The OS file cache could be warm. The cap changed the observed initial committed heap from 1,024 to 512 MiB.
+
+| JVM | Open through first search, s | Warm p95, ms | Warm JFR RSS, MiB | OS peak RSS, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Default heap | 8.812, 9.216 | 37.898, 68.551 | 954.0, 964.5 | 954.9, 965.5 |
+| `-Xmx512m` | 8.844, 9.083 | 40.604, 38.889 | 995.5, 996.4 | 996.6, 997.4 |
+
+Open-through-first sums model and database open and first-search durations, excluding the JFR sampling pause between them. JFR measured warm RSS after one unmeasured pass and one timed pass of the 200 queries. The OS process watcher sampled peak working set every 100 ms. The four ordered result files were byte-identical. Each run retrieved 285 of 2,000 labels for Recall@10 of 0.1425. The English, Chinese and mixed-language groups found 105/800, 118/800 and 62/400 labels respectively. All 2,000 labels were present in the frozen database, with ten per query, so the label ceiling is 1.0. The cap lowered heap commitment but increased measured full-process RSS in both pairs, and the warm timings varied by pair. Keep the current JVM default. This workload remains above the 2.0 s cold, 30 ms warm p95 and 650 MiB limits, and below Recall@10 of 0.75.
+
 ### Reproduce on Windows with cached dependencies and model
 
 Run from `packages/studyhub-spring` with Maven 3.9.16 and `JAVA_HOME` set to JDK 21. Set `$model` to the directory holding the pinned artifacts. The seed option expects a new SQLite path. The commands reproduce the timed and JFR phases as text receipts and calculate same-pass overlap. The separate Windows process watcher used for the supplemental peak column is outside this snippet.
@@ -156,6 +167,25 @@ foreach ($pass in 1,2) {
     $overlap += @($int8[$i].Split([char]9) | Where-Object { $baseline -ccontains $_ }).Count
   }
   "pass $pass vectorTop10Overlap=$overlap/2000"
+}
+Pop-Location
+```
+
+Run the heap-cap pairs from the retrieval module with the same `$java`, `$classpath`, `$database`, `$model` and `$reports`. Keep each run's `integrated-hits.tsv` and timing output.
+
+```powershell
+Push-Location studyhub-retrieval
+$env:DJL_OFFLINE = 'true'
+$trialNumber = 0
+foreach ($mode in 'default','cap','cap','default') {
+  $trialNumber++
+  $trial = New-Item -ItemType Directory (Join-Path $reports "heap-$trialNumber-$mode")
+  $copy = Join-Path $trial.FullName 'candidate.sqlite'
+  Copy-Item -LiteralPath $database -Destination $copy
+  $heapFlags = if ($mode -eq 'cap') { @('-Xmx512m') } else { @() }
+  & $java --enable-preview @heapFlags -cp $classpath io.studyhub.retrieval.HnswRebuildProfile integrated $copy $model $trial.FullName |
+    Tee-Object -FilePath (Join-Path $trial.FullName 'profile.log')
+  if ($LASTEXITCODE -ne 0) { throw "Heap probe failed on trial $trialNumber" }
 }
 Pop-Location
 ```
