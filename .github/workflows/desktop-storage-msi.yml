@@ -1,0 +1,60 @@
+name: Windows Desktop storage across MSI installs
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Successful build-only release-desktop run ID
+        type: string
+        required: true
+        default: '48400005647'
+      candidate_head:
+        description: Exact installer-build Git commit
+        type: string
+        required: true
+        default: '9c917cfe9c246bd091ad078c2475f6932a522374'
+      candidate_msi_sha256:
+        description: Pinned SHA-256 of the candidate MSI
+        type: string
+        required: true
+        default: '3503c3cdc779eaa6cea6fb7c11a6d694fefa6bd18e7a5ddbd2a02f5c1c0edd4b'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  normal-msi:
+    if: github.repository == 'EricWang1358/dsh-web-studyhub'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check MSI registration and JSON across release switches
+        id: probe
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+          CANDIDATE_HEAD: ${{ inputs.candidate_head }}
+          CANDIDATE_MSI_SHA256: ${{ inputs.candidate_msi_sha256 }}
+        run: |
+          ./scripts/qa/desktop-storage-install.ps1 `
+            -CandidateRun $env:CANDIDATE_RUN `
+            -CandidateHead $env:CANDIDATE_HEAD `
+            -CandidateSha256 $env:CANDIDATE_MSI_SHA256
+      - name: Save only installer and storage receipts
+        if: always() && steps.probe.outputs.receipts != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-msi-storage-receipts
+          path: |
+            ${{ steps.probe.outputs.receipts }}/*.msi.log
+            ${{ steps.probe.outputs.receipts }}/*.jsonl
+            ${{ steps.probe.outputs.receipts }}/*.json
+          if-no-files-found: warn
