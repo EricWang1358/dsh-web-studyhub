@@ -1,1 +1,0 @@
-- **The Inbox read/unread control no longer drops into an empty line under each message's metadata.** Long course names keep it beside the metadata on a normal panel; on very narrow panels the action group moves below the message body so controls do not overlap text. Not verified: manual interaction in the running DSH host.

@@ -2,6 +2,42 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.7.1 — 2026-12-10
+
+A deck can have 10,000 cards. You still only need the first one to get started. The same goes for a review book: start with a section, not the whole thing.
+
+### 10,000 cards: from nearly six seconds to under one
+
+StudyHub no longer draws the entire deck before showing the first question. With the same 10,000-card fixture on Windows Chromium, three runs per variant put the median time from entering the library to the first visible question in Manage at **0.73 s, down from 5.80 s (−87%)**. It draws 120 cards first so you can start working.
+
+We also tested what happens when you keep scrolling. The second change keeps nearby cards on screen instead of leaving every visited row in place. Around card 6,000, the page contained **2,742 DOM nodes instead of 60,338**. [Both comparisons and rerun instructions](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#opening-and-scrolling-a-10000-card-deck)
+
+These are deck management measurements, not app cold-start times.
+
+### The review book: try a section first
+
+Open the sample, follow a worked example, then try a question on your own. With your own materials, you can generate just a short explanation to get started. If a passage leaves you stuck, ask for help without leaving it and save what you want to keep.
+
+### Fewer interruptions along the way
+
+- **Interactive Companions on desktop:** the blank-page issue is fixed, with a file entry point.
+- **Reading in a narrow window:** the toolbar wraps instead of crowding controls into one row.
+- **Reviewing by keyboard:** Escape dismisses the overlay and restores focus.
+- **Inbox and tour:** read controls stay by their message, and tour highlights track their targets more reliably.
+
+### Full list of changes
+
+- **Refreshed `tests/test-weights.json` from the latest `main` 12-shard Linux CI timing artifacts so CI test-weight freshness and sharding gates stay green (#2496).** Ran `node scripts/qa/test-weights.mjs --write --sum` across all 12 `durations-ubuntu-latest-*of12` shard artifacts from `main` verify run `47765668466` (`83e5ca231`), raising active weighted coverage from `2022/2038` (`16` unweighted, breaching the `<= 15` concurrent-PR tolerance) to `2038/2038` (`0` unweighted, `0` stale entries) while keeping both 12-shard (`1308.49s`–`1308.50s`) and 16-shard (`981.37s`–`981.38s`) effective worker load spreads at `0.01s` (`0.00%` max above average). Verified with `tests/test-runner-ci-sharding.test.mjs`, `tests/test-runner-shards.test.mjs`, `scripts/qa/lib-graph.mjs --check`, `scripts/changelog.mjs --check`, `scripts/qa/file-size-guardrail.mjs --base origin/main`, and `scripts/qa/replacement-controls.mjs --base=origin/main`. Not verified: full multi-shard CI workflow run locally.
+- **Restored keyboard focus management, layered IME-guarded Escape handling, and conditional `aria-controls` in `ReviewFocusPill` (#2495).** In `ui/review/ReviewFocusPill.jsx`, wired `aria-controls` on the `改时长` toggle to the inline duration form (`#prefsId`, omitted when closed), moved focus into `专注时长` on open and back to `改时长` on `取消`, `保存设置`, or IME-guarded `Escape` (intercepted on `window` capture before `<Popover>`'s `document`-capture `useDismiss` so the first `Escape` closes only the inline form and the second closes the popover, resetting `prefsOpen` on popover close), moved focus to `自定义今日目标题数` when `清除目标` self-unmounts, and unified the idle/active `<Popover>` instance so `放弃这一个` and timer state transitions restore focus to the visible trigger or active timer control instead of dropping to `document.body`. Verified with real DOM and Chromium keyboard/focus regression tests, ESLint, typecheck, and guardrail suites. Not verified: full repository test suite and manual host QA.
+- **Reader toolbar action groups now wrap cleanly on narrow 320px–375px viewports instead of overflowing horizontally (#2485).** Replaced `flex: none` with `flex: 0 1 auto; max-width: 100%;` on `.reader-toolbar__actions`, `.reader-toolbar__group`, and the narrow `@container reader` `.reader-toolbar__group--end` rules so `flex-wrap: wrap` activates when English or expanded action labels exceed the toolbar width, keeping "Make questions", "Mistakes", and "Mind map" inside the viewport while preserving single-row desktop and `zh 420px` layouts. Not verified: live packaged desktop shell on Windows/macOS and full repository test suite.
+- **The Inbox read/unread control no longer drops into an empty line under each message's metadata.** Long course names keep it beside the metadata on a normal panel; on very narrow panels the action group moves below the message body so controls do not overlap text. Not verified: manual interaction in the running DSH host.
+- **Read the review book sample before committing to the rest.** The first available explanation is the main action. At the end of a sample, see the remaining scope and estimated use beside the button that starts generation. Tasks identifies successful samples. Not verified: a live model provider and the embedded desktop host.
+- **Explain a passage while staying on the same page.** Select text in the review book and choose Explain. Read the answer beside the passage, ask for an example, or close it and keep reading. Save to this section keeps the answer in the book with one click. Write a paragraph… opens the writing form. Not verified: a live model, the DSH host, physical touch input or a screen reader.
+- **Review book sections now walk through a source example before giving you a comparable case to try.** The practice answer follows the question so you can work it out first. Not verified: learning gains with real first-time students.
+- **The feature tour's red outline stays on the control it describes.** It follows the control as the page scrolls or shifts and disappears while the control is hidden. Not verified: the native DSH sidebar and packaged desktop app.
+- **Interactive Companion slides now display in StudyHub Desktop.** Open existing lessons as usual. The companion's More menu can open the saved HTML in the default browser or show its location in the file manager. Not verified: opening the files from macOS or Linux.
+- **One deck, 10,000 cards. See the first question in under a second in our benchmark.** From entering the library to seeing the first question in Manage, the median fell from 5.80 to 0.73 seconds (−87%) in matched Windows Chromium runs. The page draws 120 cards first; a separate scrolling test found 2,742 page elements near card 6,000, down from 60,338. [Benchmarks and rerun steps](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#opening-and-scrolling-a-10000-card-deck). Not verified: the same timing on other devices or navigation with an external screen reader.
+
 ## 5.7.0 — 2026-12-08
 
 - **Consolidated five duplicate primitive and async helper families under `lib/shared/` (#2044).** Unified `isPlainObject`, `sleep`, `unique`, `courseKey`, and `sumBy` across 23 `lib/` modules into pure, browser-safe leaf modules `lib/shared/primitives.js` and `lib/shared/async.js` while keeping `lib/courses.js`'s `courseKey` re-export unchanged and preserving behavior.
