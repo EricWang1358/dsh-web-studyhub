@@ -183,6 +183,9 @@ test('1963(b): Inbox uses quiet read-all & undo, popover elevation, snug <=18px 
   assert.equal(countDecls.some((d) => d.prop === 'background' && d.value === 'var(--text)'), false, '.mailbox__count avoids glaring --text solid fill');
 
   assert.equal(declsFor(sheet, '.mailbox__row-actions').length, 0, 'obsolete .mailbox__row-actions CSS is removed');
+  const badgeDecls = declsFor(sheet, '.mailbox__top .mailbox__badge');
+  assert.ok(badgeDecls.some((d) => d.prop === 'flex' && d.value === 'none'), 'inbox kind badge never shrinks: shrinking crushes CJK labels to one character per line');
+  assert.ok(badgeDecls.some((d) => d.prop === 'white-space' && d.value === 'nowrap'), 'inbox kind badge keeps its label on one line; the deck title truncates instead');
   assert.equal(sheet.declarations.some((d) => d.prop === 'background' && d.value === 'var(--warn-solid)'), false, 'unread dot drops clashing --warn-solid fill');
 });
 
