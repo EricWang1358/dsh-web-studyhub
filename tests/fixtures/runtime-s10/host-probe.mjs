@@ -9,6 +9,14 @@ import { pathToFileURL } from 'node:url';
 
 export const name = 'studyhub-s10-host-probe';
 export const inject = [];
+// Cordis 4.0.0-rc.12 (DSH 0.2.3) removed `ctx.root` (reading it throws); DSH 0.2.2 still exposes it.
+// Inline mirror of lib/shared/cordis-root.js: prefer the symbol, fall back to `ctx.root`, else `ctx`.
+function rootOf(ctx) {
+  if (!ctx) return ctx;
+  const viaSymbol = ctx[Symbol.for('cordis.root')];
+  if (viaSymbol) return viaSymbol;
+  try { return ctx.root || ctx; } catch { return ctx; }
+}
 const required = ['llm', 'agents', 'agentLoop', 'sessions', 'jobs', 'subagents', 'tools'];
 const methods = {
   llm: ['stream', 'resolveCallConfig', 'resolveModelInfo', 'listProviders'],
@@ -206,7 +214,7 @@ async function runProbe(ctx, config, report) {
       return probeProviderPermits({ ctx, parent, sourceRoot: config.sourceRoot, until });
     });
     if (config.auditStudyHub) await step('DSH-01/03/09 studyhub-fiber-binding-preflight', async () => {
-      const root = ctx.root || ctx;
+      const root = rootOf(ctx);
       const host = root[Symbol.for('studyhub.workbench.host.v1')];
       assert.ok(host?.fiber?.ctx, 'installed production StudyHub workbench fiber is missing');
       const api = service(root, 'studyRuntime');
@@ -258,7 +266,7 @@ async function runProbe(ctx, config, report) {
     });
     let runtimeProbe;
     if (config.auditRuntime) await step('S1-2 actual-lifecycle-cancel-and-owner-fence', async () => {
-      const api = service(ctx.root || ctx, 'studyRuntime');
+      const api = service(rootOf(ctx), 'studyRuntime');
       const request = await api.requestServices({ agent: parent });
       const libraryRoot = await api.resolveWorkspace({ agent: parent });
       const runtime = api.runtimeForLibrary(libraryRoot);
@@ -266,7 +274,7 @@ async function runProbe(ctx, config, report) {
       const held = new Promise(resolve => { release = resolve; });
       producers.push(release);
       runtime.register({ id: 's12-runtime', operations: { submit: (_args, context) => { port = context.jobs; return port.submit('s12-runtime', {}); } } });
-      const host = (ctx.root || ctx)[Symbol.for('studyhub.workbench.host.v1')];
+      const host = rootOf(ctx)[Symbol.for('studyhub.workbench.host.v1')];
       runtime.registerJob(host.fiber.ctx, 's12-runtime.v1', { kind: 's12-runtime', version: 1,
         run: async context => { running = context; context.output('S1-2 physical output'); await held; return { refs: [{ kind: 'source', id: 'must-not-publish' }] }; } });
       const job = await runtime.call('s12-runtime.submit', {}, request);
@@ -402,7 +410,7 @@ async function runProbe(ctx, config, report) {
         observerTimeoutPreservedProducer: true, transitions: ['running', 'stopping', ended.status], cancelCalls: cancels, settledEvents: 1, awaited: true };
     });
     if (config.auditStudyHub) await step('DSH-01/03 studyhub-unload-host-job-boundary', async () => {
-      const root = ctx.root || ctx;
+      const root = rootOf(ctx);
       const host = root[Symbol.for('studyhub.workbench.host.v1')];
       let release, cancels = 0;
       const done = new Promise(resolve => { release = resolve; });

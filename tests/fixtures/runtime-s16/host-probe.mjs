@@ -5,8 +5,17 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { wav, TEST_KEY } from '../audio-single-characterization-process.mjs';
 
+// Cordis 4.0.0-rc.12 (DSH 0.2.3) removed `ctx.root` (reading it throws); DSH 0.2.2 still exposes it.
+// Inline mirror of lib/shared/cordis-root.js: prefer the symbol, fall back to `ctx.root`, else `ctx`.
+function rootOf(ctx) {
+  if (!ctx) return ctx;
+  const viaSymbol = ctx[Symbol.for('cordis.root')];
+  if (viaSymbol) return viaSymbol;
+  try { return ctx.root || ctx; } catch { return ctx; }
+}
+
 export async function probePublicAudio({ ctx, parent, sibling, until, config }) {
-  const rootContext = ctx.root || ctx;
+  const rootContext = rootOf(ctx);
   const host = await until(() => rootContext[Symbol.for('studyhub.workbench.host.v1')], 'installed StudyHub workbench');
   const api = rootContext.get('studyRuntime');
   assert.ok(api?.requestServices, 'installed runtime API unavailable');
