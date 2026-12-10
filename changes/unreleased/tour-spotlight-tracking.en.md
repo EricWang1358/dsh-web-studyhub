@@ -1,1 +1,0 @@
-- **The feature tour's red outline stays on the control it describes.** It follows the control as the page scrolls or shifts and disappears while the control is hidden. Not verified: the native DSH sidebar and packaged desktop app.

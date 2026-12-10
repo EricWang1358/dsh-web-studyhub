@@ -1,1 +1,0 @@
-- **阅读器工具栏按钮组在 320px–375px 窄屏下不再水平溢出或把“Mind map / 思维导图”挤出可视区域（#2485）。** 将 `.reader-toolbar__actions`、`.reader-toolbar__group` 及窄容器 `@container reader` 下的 `.reader-toolbar__group--end` 从 `flex: none` 调整为 `flex: 0 1 auto; max-width: 100%;`，使英文长标签或额外控件超出工具栏宽度时 `flex-wrap: wrap` 正常生效，所有可见按钮均保持在视口范围内，同时维持桌面端与中文 420px 单行布局不变。未验证：Windows/macOS 打包桌面壳层与全仓库测试套件。

@@ -10,7 +10,7 @@ StudyHub is a plugin for [DeepSeek Harness (DSH)](https://www.deepseek.com/en/ha
 
 The terminal client and Spring are [experimental clients](#experimental-clients).
 
-[Try the demo](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [Install guide](docs/install.md) · [Release 5.7.0](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.7.0) · [Changelog](CHANGELOG.md)
+[Try the demo](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [Install guide](docs/install.md) · [Release 5.7.1](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.7.1) · [Changelog](CHANGELOG.md)
 
 The demo runs in your browser with sample questions, playable **Interactive Companions**, and prepared AI replies. It needs no install and no key, and your progress there stays in that browser.
 
@@ -32,13 +32,10 @@ The demo runs in your browser with sample questions, playable **Interactive Comp
 
 ## Engineering highlights
 
-- On 2026-11-18, total long-task time fell from 1,948 to 996 ms across 21 page switches. [Browser benchmark](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
-- Forced layout time in the same run fell from 1,270 to 340 ms. [Browser benchmark](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
-- The worst frame opening Sources fell from 208 to 125 ms. [Browser benchmark](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
-- The worst frame opening Create deck fell from 325 to 167 ms. [Browser benchmark](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
-- On 2026-12-09, FSRS-6 stayed within 1.1 `Math.pow` calls per card when planning 3,000 overdue cards. [Regression checks](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
-- The fastest of three batches of 50 cached citation lookups used under 100 ms of CPU time. [Regression checks](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
-- A newly mounted child read staged app data before the store notified subscribers. [Regression checks](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#fast-regression-checks)
+- **Open a 10,000-card deck without waiting for every card.** In a matched Windows Chromium benchmark, the median time from entering the library to seeing the first question in Manage fell from **5.80 s to 0.73 s (−87%)**. A separate test shows what changed when scrolling deep into the deck. [Two rounds of testing](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#opening-and-scrolling-a-10000-card-deck)
+- **Reveal an answer without reloading the whole library.** In an earlier same-library comparison, the reveal request fell from **about 180 ms to 25 ms**. The full state response shrank from 8.81 MB to 1.96 MB. [Historical measurement](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#moving-less-data-during-review)
+- **Spend less time stuck between pages.** In a historical browser comparison, total long-task time over 21 page switches fell from **1,948 ms to 996 ms**. [Browser benchmark](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#page-switch-benchmark)
+- **Make writes more durable without slowing the whole review loop.** In a historical synthetic benchmark, stronger disk writes added 19–36 ms to some actions, yet review throughput **rose about 32%** once follow-up refreshes were included. [Trade-off and recovery checks](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/engineering-highlights.md#more-durable-writes-faster-review-loop)
 
 ## At a glance
 
@@ -82,10 +79,10 @@ The optional search extension follows the release of the main client that instal
 2. **Install StudyHub.** In DSH, open **Plugins**, click **Add plugin**, paste this address and click **Enable**:
 
    ```text
-   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.7.0/ericwang1358-dsh-daily-flashcard-5.7.0.tgz
+   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.7.1/ericwang1358-dsh-daily-flashcard-5.7.1.tgz
    ```
 
-   Check that the package is `@ericwang1358/dsh-daily-flashcard`, version **5.7.0**. The [release page](https://github.com/EricWang1358/dsh-web-studyhub/releases) is the newest channel: npm's `latest` tag can lag behind it, so install the `.tgz` from the release page. StudyHub then opens by itself. Later, open it from **StudyHub** in DSH's left sidebar (the session tab and the right sidebar also work); you do not need to send a chat message first.
+   Check that the package is `@ericwang1358/dsh-daily-flashcard`, version **5.7.1**. The [release page](https://github.com/EricWang1358/dsh-web-studyhub/releases) is the newest channel: npm's `latest` tag can lag behind it, so install the `.tgz` from the release page. StudyHub then opens by itself. Later, open it from **StudyHub** in DSH's left sidebar (the session tab and the right sidebar also work); you do not need to send a chat message first.
 3. **Take the tour (optional, a minute or two).** On the welcome page, click **Load the sample and start the tour**. The 7-step tour follows the first-run line's order (where the model is set up, add a source, make questions, check the draft, practise), pointing at the real controls, and ends on the line's step 2. A full tour of every page, Jobs included, is offered at its end. The sample makes no model calls and can be removed with one click.
 4. **Add a model.** Paste a key in DSH **Settings › Models** and choose a model in your session. Until then, StudyHub says so wherever a step needs a model, with a **Go to settings** link, instead of letting the step fail later; **Settings › Library & model** shows **Model connected** or **Model not connected** and the steps.
 5. **Start with your own material.** Click **Add source** and drop several PDFs, slides or notes at once. Then use **Generate from sources**, review the draft, publish it and practise.
@@ -93,9 +90,9 @@ The optional search extension follows the release of the main client that instal
 Notes on installing:
 
 - **Already use DSH?** Install only the plugin. Keep your current desktop app or web server, profile, model settings and workspace.
-- **GitHub address fails, or says `unable to get local issuer certificate`?** Use your browser to [download the complete 5.7.0 package](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.7.0/ericwang1358-dsh-daily-flashcard-5.7.0.tgz). **Keep the original `.tgz` file; do not extract it.** In **Add plugin**, enter the absolute path to the file itself, for example `C:\Users\your-name\Downloads\ericwang1358-dsh-daily-flashcard-5.7.0.tgz`, replacing it with your actual saved path. The file must be on the computer or server that runs DSH. See the [local-file install steps](docs/install.md#if-dsh-cannot-download-from-github).
+- **GitHub address fails, or says `unable to get local issuer certificate`?** Use your browser to [download the complete 5.7.1 package](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.7.1/ericwang1358-dsh-daily-flashcard-5.7.1.tgz). **Keep the original `.tgz` file; do not extract it.** In **Add plugin**, enter the absolute path to the file itself, for example `C:\Users\your-name\Downloads\ericwang1358-dsh-daily-flashcard-5.7.1.tgz`, replacing it with your actual saved path. The file must be on the computer or server that runs DSH. See the [local-file install steps](docs/install.md#if-dsh-cannot-download-from-github).
 - **Which file on the release page?** A standard install needs only that complete package. It includes the main entry and six components, seven entries in total; there is no need to download, extract or merge the separate component packages. StudyHub installs the optional search extension when you click **Install the search extension**. The checksum list and two setup guides are there for reference.
-- More options, including the command line: [installation and model setup guide](docs/install.md). Setup guides you can open in a browser: [English](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.7.0/StudyHub-5.7.0-Setup.html) · [Chinese](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.7.0/StudyHub-5.7.0-Setup.zh-CN.html). DSH itself comes only from the official sources in step 1.
+- More options, including the command line: [installation and model setup guide](docs/install.md). Setup guides you can open in a browser: [English](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.7.1/StudyHub-5.7.1-Setup.html) · [Chinese](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.7.1/StudyHub-5.7.1-Setup.zh-CN.html). DSH itself comes only from the official sources in step 1.
 
 ## Use StudyHub
 
