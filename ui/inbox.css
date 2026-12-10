@@ -181,8 +181,9 @@
       gap: var(--space-half);
       flex: none;
     }
-    /* A long kind label (English) wraps inside its pill instead of pushing the time out of the panel. */
-    .mailbox__top .mailbox__badge { flex: 0 1 auto; white-space: normal; font-weight: var(--fw-medium); }
+    /* The kind label keeps its full width on one line; the deck title beside it is the part that truncates.
+       Shrinking the badge instead crushes CJK labels to one character per line (their min-content is a single character). */
+    .mailbox__top .mailbox__badge { flex: none; white-space: nowrap; font-weight: var(--fw-medium); }
     .mailbox__entry:not(.is-unread) .mailbox__badge { opacity: 0.78; }
     .mailbox__deck {
       flex: 1 1 auto;
