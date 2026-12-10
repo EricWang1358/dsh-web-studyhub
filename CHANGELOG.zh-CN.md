@@ -27,6 +27,10 @@
 - **键盘复习**时，按 Esc 关闭浮层，焦点有明确的返回位置。
 - **收件箱**的已读操作留在对应消息旁，**新手导览**的高亮也更稳定。
 
+### 发布验证
+
+体验通道连续一整天的真实使用仍未验证。
+
 ### 完整改动清单
 
 - **使用最新 `main` 分支 12 分片 Linux CI 耗时产物刷新 `tests/test-weights.json`，恢复 CI 测试权重时效与分片均衡门禁（#2496）。** 基于 `main` 分支验证任务 `47765668466`（`83e5ca231`）的全部 12 个 `durations-ubuntu-latest-*of12` 分片产物运行 `node scripts/qa/test-weights.mjs --write --sum`，将有效测试文件权重覆盖从 `2022/2038`（`16` 个未记录权重，超过 `<= 15` 并发 PR 容差上限）提升至 `2038/2038`（`0` 个未记录权重、`0` 个过期条目），同时保持 12 分片（`1308.49s`–`1308.50s`）与 16 分片（`981.37s`–`981.38s`）有效工作负载极差均为 `0.01s`（最高超出均值 `0.00%`）。已通过 `tests/test-runner-ci-sharding.test.mjs`、`tests/test-runner-shards.test.mjs`、`scripts/qa/lib-graph.mjs --check`、`scripts/changelog.mjs --check`、`scripts/qa/file-size-guardrail.mjs --base origin/main` 与 `scripts/qa/replacement-controls.mjs --base=origin/main` 验证。未验证：本地完整多分片 CI 工作流。

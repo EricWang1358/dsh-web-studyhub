@@ -25,6 +25,10 @@ Open the sample, follow a worked example, then try a question on your own. With 
 - **Reviewing by keyboard:** Escape dismisses the overlay and restores focus.
 - **Inbox and tour:** read controls stay by their message, and tour highlights track their targets more reliably.
 
+### Release verification
+
+A full day of real use on the preview channel is still unverified.
+
 ### Full list of changes
 
 - **Refreshed `tests/test-weights.json` from the latest `main` 12-shard Linux CI timing artifacts so CI test-weight freshness and sharding gates stay green (#2496).** Ran `node scripts/qa/test-weights.mjs --write --sum` across all 12 `durations-ubuntu-latest-*of12` shard artifacts from `main` verify run `47765668466` (`83e5ca231`), raising active weighted coverage from `2022/2038` (`16` unweighted, breaching the `<= 15` concurrent-PR tolerance) to `2038/2038` (`0` unweighted, `0` stale entries) while keeping both 12-shard (`1308.49s`–`1308.50s`) and 16-shard (`981.37s`–`981.38s`) effective worker load spreads at `0.01s` (`0.00%` max above average). Verified with `tests/test-runner-ci-sharding.test.mjs`, `tests/test-runner-shards.test.mjs`, `scripts/qa/lib-graph.mjs --check`, `scripts/changelog.mjs --check`, `scripts/qa/file-size-guardrail.mjs --base origin/main`, and `scripts/qa/replacement-controls.mjs --base=origin/main`. Not verified: full multi-shard CI workflow run locally.
