@@ -525,6 +525,11 @@ test('template-runtime renders @@SHM_ tokens in keyLine/name/inside/schedule, bl
             goals: [{ value: 1, label: 'Reach $\\zeta = 1$' }],
             say: 'Schedule.',
           },
+          {
+            t: 'text',
+            md: 'Plain $\\zeta = 1$; **bold $\\zeta = 1$**; ==highlight $\\omega_n$==; **two $a$ and $b$**; code `$\\zeta$`; fee $100 due.',
+            say: 'Emphasis check.',
+          },
         ],
       },
     ],
@@ -625,6 +630,18 @@ test('template-runtime renders @@SHM_ tokens in keyLine/name/inside/schedule, bl
   // 2. name, inside (code__tag) & schedule must NOT leak raw @@SHM_ tokens
   const stageText = byId.get('stage').textContent;
   assert.doesNotMatch(stageText, /@@SHM_\d+@@/, `stage leaked token: ${stageText}`);
+
+  // 2b. Formulas inside **bold** / ==highlight== mount as <math> (no @@SHM_ leak),
+  // both formulas in one bold span mount, code spans restore raw TeX, $100 stays literal.
+  const boldWithMath = byId.get('stage').querySelectorAll('b').filter(el => el.querySelectorAll('math').length > 0);
+  assert.ok(boldWithMath.some(el => el.textContent.startsWith('bold ')), 'bold span must contain a mounted <math>');
+  const twoMath = boldWithMath.find(el => el.textContent.startsWith('two '));
+  assert.ok(twoMath, 'bold span holding two formulas must exist');
+  assert.equal(twoMath.querySelectorAll('math').length, 2, 'both formulas in one bold span must mount');
+  const markWithMath = byId.get('stage').querySelectorAll('mark').filter(el => el.querySelectorAll('math').length > 0);
+  assert.ok(markWithMath.some(el => el.textContent.startsWith('highlight ')), 'highlight span must contain a mounted <math>');
+  assert.ok(byId.get('stage').querySelectorAll('code').some(el => el.textContent === '\\zeta'), 'code span must restore raw TeX, not the @@SHM_ token');
+  assert.match(stageText, /\$100 due/);
 
   // 3. Prototype-chain AST call `constructor` evaluates to NaN -> rendered as "—", never "[object Object]"
   const metricEls = byId.get('stage').querySelectorAll('.sbox__metric');
