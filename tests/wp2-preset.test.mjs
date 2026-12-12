@@ -115,9 +115,17 @@ test('the plugin bundle ships the study preset next to its component patch', () 
   assert.ok(manifest.files.includes('presets'), 'the preset must be published with the package');
 });
 
-test('DSH peer packages follow the 0.2 line the preset and client store need', () => {
+test('DSH peer packages cover the supported host range (0.2 line and 0.3.0-alpha.1)', async () => {
+  const supported = '>=0.2.0-rc.2 <0.2.1 || >=0.2.1-rc.2 <0.2.2 || >=0.2.2-rc.1 <0.2.3 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-alpha.1 <0.3.0';
   for (const name of ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-tools'])
-    assert.equal(manifest.peerDependencies[name], '>=0.2.0-rc.2 <0.3', name);
+    assert.equal(manifest.peerDependencies[name], supported, name);
+  assert.equal(manifest.engines.dsh, supported, 'the Host gate has the same bounded support');
+  assert.equal(JSON.parse(await read('packages/studyhub-retrieval/package.json')).engines.dsh, supported);
+  assert.equal(JSON.parse(await read('packages/studyhub-retrieval/package.json')).peerDependencies['@deepseek-ai/dsh-mcp-client'], supported);
+  const lock = JSON.parse(await read('package-lock.json'));
+  assert.equal(lock.packages[''].engines.dsh, supported);
+  for (const name of ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-tools'])
+    assert.equal(lock.packages[''].peerDependencies[name], supported, `${name} lock entry`);
 });
 
 test('the study preset row is a valid agent preset', async () => {

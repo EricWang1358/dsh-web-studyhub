@@ -84,3 +84,27 @@ test("a cold panel's audio picker lists the folder the conversation moved to", a
   assert.equal(answer.ok, true, JSON.stringify(answer));
   assert.deepEqual(answer.value.files.map(file => file.name || file.path).map(name => name.split(/[\\/]/).pop()), ['lecture.mp3']);
 });
+
+test('on DSH 0.3 the live folder is read from the session readonly view, not the deprecated registry stateOf', () => {
+  const moved = join(tmpdir(), 'moved-here-03');
+  const session = { header: { cwd: join(tmpdir(), 'started-here') },
+    readonlyView: () => ({ getState: key => key === 'workingDirectory' ? { value: moved, meta: { error: false } } : undefined }) };
+  const ctx = { get: name => name === 'workingDirectory' ? {}
+    : name === 'sessionProjections' ? { stateOf() { throw new Error('deprecated stateOf must not be called'); } } : undefined };
+  assert.equal(effectiveDirectory(ctx, session), moved);
+});
+
+test('on DSH 0.3 a cold panel reads the stored folder through getProjectionsFromCache', async () => {
+  const header = { id: 'learner', cwd: join(tmpdir(), 'started-here') };
+  const moved = join(tmpdir(), 'moved-here-03');
+  const seen = [];
+  const ctx = { sessions: { get: () => undefined }, get: name => name === 'workingDirectory' ? {}
+    : name === 'sessionPersistence' ? { stat: async id => id === header.id ? { header } : undefined }
+    : name === 'sessionProjections' ? { getProjectionsFromCache: (meta, keys, options) => { seen.push([meta, keys, options]); return { values: { workingDirectory: moved } }; } }
+    : undefined };
+  assert.equal(await currentDirectory(ctx, 'learner', header.cwd), moved);
+  assert.deepEqual(seen, [[header, ['workingDirectory'], { acceptLowerFormatVersion: true }]]);
+  const empty = { ...ctx, get: name => name === 'sessionProjections' ? { getProjectionsFromCache: () => undefined } : ctx.get(name) };
+  assert.equal(await currentDirectory(empty, 'learner', header.cwd), header.cwd, 'no stored row on the new face either');
+});
+

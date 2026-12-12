@@ -62,6 +62,28 @@ test("communication is detected in the parent agent scope, not the global tool v
   assert.equal(oneShot, 0, "parent-scoped send_message must enable continuable execution");
 });
 
+test('the 0.3 spawn provider continuable flag admits the native continuable path', async () => {
+  const parent = { id: 'learner' };
+  let listener, continued = 0, oneShot = 0;
+  const subagents = {
+    getProvider: () => ({ capabilities: { toolFilter: true, agentOptions: true }, continuable: true }),
+    startContinuable: async spec => {
+      continued++;
+      listener({ id: spec.childId, stopReason: 'completed', lastAssistantMessage: [{ type: 'text', text: '{"ok":true}' }] });
+    },
+    sendMessage() {}, drainContinuableChildren() {},
+    start: async () => { oneShot++; throw new Error('Unexpected one-shot path'); },
+  };
+  const ctx = { on: (_event, fn) => { listener = fn; return () => {}; },
+    get: name => name === 'subagents' ? subagents : name === 'agents' ? { get: () => parent }
+      : name === 'tools' ? { get: (_tool, scope) => scope === parent ? {} : undefined } : undefined };
+  const result = await runGenerationAgent(ctx, { provider: 'p', model: 'm' }, parent.id, 'system', 'prompt',
+    { jobId: 'job', stage: 'Writing', onEvent() {} }, async () => 'direct');
+  assert.equal(result, '{"ok":true}');
+  assert.equal(continued, 1);
+  assert.equal(oneShot, 0);
+});
+
 test('plugin-owned audio output uses one-shot collection even when continuable is available', async () => {
   const parent = { id: 'learner' }, output = '{"corrections":[{"confidence":"high"}]}';
   let started = 0, continued = 0, disposed = 0, listener;
