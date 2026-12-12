@@ -898,6 +898,8 @@
   "正在读取待巩固题…": "Loading questions to revisit…",
   "待巩固题分页": "Weak-question pagination",
   "题 / 共": "questions / total",
+  "题目分页": "Question pages",
+  "返回题组管理": "Back to deck management",
   "上一页": "Previous page",
   "下一页": "Next page",
   "当前工作区": "Current workspace",

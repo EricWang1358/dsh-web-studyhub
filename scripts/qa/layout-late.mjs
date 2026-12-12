@@ -116,8 +116,8 @@ export async function startLateServer({ distDir, seed, lang = "zh" } = {}) {
     close: async () => { await server.close(); await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } };
 }
 
-export async function openPage(browser, running, { lang = "zh", theme = "dark", width = 1280, height = 900, timezoneId, selfGradeAdvance } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: lang === "en" ? "en-US" : "zh-CN", colorScheme: theme, ...(timezoneId ? { timezoneId } : {}) });
+export async function openPage(browser, running, { lang = "zh", theme = "dark", width = 1280, height = 900, timezoneId, selfGradeAdvance, hasTouch = false } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch, locale: lang === "en" ? "en-US" : "zh-CN", colorScheme: theme, ...(timezoneId ? { timezoneId } : {}) });
   await context.addInitScript(([l, t]) => { try { localStorage.setItem("study-ui-language", l); localStorage.setItem("study-theme", t); } catch { /* blocked */ } }, [lang, theme]);
   if (typeof selfGradeAdvance === "boolean") {
     await context.addInitScript(([key, value]) => localStorage.setItem(key, value), [SELF_GRADE_ADVANCE_KEY, selfGradeAdvance ? "1" : "0"]);

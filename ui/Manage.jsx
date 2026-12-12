@@ -18,7 +18,7 @@ import { offerDeckArchived } from './archive-entries.js';
 import { companionSlideButtonLabel, openCompanionTarget, resolveCompanionTarget } from './companions/companion-ref.js';
 import CourseField from './CourseField.jsx';
 import { deckCourseOf } from './deck-course.js';
-import QuestionWindow, { MANAGE_WINDOW_MIN_ROWS } from './manage/QuestionWindow.jsx';
+import QuestionPages, { MANAGE_PAGINATION_MIN_ROWS } from './manage/QuestionPages.jsx';
 
 /** Pure filter for deck question rows by keyword and card status (flagged / suspended). */
 export function filterManageCards(cards = [], { query = "", filter = "all" } = {}) {
@@ -45,6 +45,8 @@ export default function Manage({
   openDraft,
   setPage,
   managedDeck,
+  returnPosition,
+  onReturnFocused,
   decks = [],
   focus,
   sources,
@@ -69,8 +71,14 @@ export default function Manage({
   const [reordering, setReordering] = useState(false);
   const [splitTitle, setSplitTitle] = useState("");
   const [splitTopics, setSplitTopics] = useState([]);
-  const [query, setQuery] = useState("");
-  const [cardFilter, setCardFilter] = useState("all");
+  const [query, setQuery] = useState(() => returnPosition?.query ?? "");
+  const [cardFilter, setCardFilter] = useState(() => returnPosition?.cardFilter ?? "all");
+  const manageSection = useRef(null);
+  useEffect(() => {
+    if (!returnPosition || busy) return;
+    manageSection.current?.querySelector('[data-manage-edit]')?.focus();
+    onReturnFocused?.();
+  }, [busy, returnPosition, onReturnFocused]);
   const searchInput = useRef(null);
   const suspendButton = useRef(null);
   useEffect(() => {
@@ -84,13 +92,16 @@ export default function Manage({
     }
   }, [busy]);
   // The parts of the deck (lib/deck-parts.js): 「第一部分 12 题 · 第二部分 9 题」 and one part at a time on screen. Practice and mastery read the whole deck.
-  const parts = partsOf(managedDeck), [shownPart, setShownPart] = useState(0);
+  const parts = partsOf(managedDeck), [shownPart, setShownPart] = useState(() => returnPosition?.shownPart ?? 0);
   const showing = parts.length > 1 && parts.some((part) => part.n === shownPart) ? shownPart : 0;
   const shownCards = showing ? managedDeck.cards.filter((card) => partOf(card) === showing) : managedDeck.cards;
   const flaggedCount = shownCards.filter((card) => Boolean(card.flag)).length;
   const suspendedCount = shownCards.filter((card) => Boolean(card.suspended)).length;
   const filteredCards = filterManageCards(shownCards, { query, filter: cardFilter });
-  const QuestionRows = filteredCards.length >= MANAGE_WINDOW_MIN_ROWS ? QuestionWindow : ChunkedRows;
+  const listKey = JSON.stringify([managedDeck.id, query, cardFilter, showing]);
+  const [initialListKey] = useState(listKey);
+  const pagerRef = useRef(null);
+  const QuestionRows = managedDeck.cards.length >= MANAGE_PAGINATION_MIN_ROWS ? QuestionPages : ChunkedRows;
   const hasFilterPills = flaggedCount > 0 || suspendedCount > 0 || cardFilter !== "all";
   const topics = [...new Set(managedDeck.cards.map((c) => c.topic || ui("未分类")))];
   const peers = decks.filter((d) => d.id !== managedDeck.id && !d.systemKind && !d.archived);
@@ -141,12 +152,15 @@ export default function Manage({
       focus: () => document.querySelector(".manage-page [data-manage-archive]"), onRemove: onRemoveDeck, returnFocus: ".manage-page [data-manage-archive]" });
   }
   return (
-    <section className="page manage-page">
+    <section className="page manage-page" ref={manageSection}>
       <PageHeader className="manage-head" back={{ label: ui("返回学习库"), onClick: () => setPage("library") }} title={managedDeck.title}
         description={slainView ? ui("本工作区唯一的斩题组。这里的题不参与复习，作答历史和复习进度保留，可恢复到原题组。")
           : ui("编辑先进入草稿；重新发布时，未改动题目保留复习进度，内容变更的题目重新开始调度。历史作答始终保留。")}
         actions={<>
-          <Button variant="primary" disabled={slainView} lock={busy} onClick={() => act("deck.edit", { id: managedDeck.id }, openDraft)}>{ui("编辑题组")}</Button>
+          <Button data-manage-edit variant="primary" iconEnd="arrow-right" disabled={slainView} lock={busy} onClick={() => {
+            const managePosition = { deckId: managedDeck.id, query, cardFilter, shownPart, index: pagerRef.current?.index ?? 0 };
+            return act("deck.edit", { id: managedDeck.id }, draft => openDraft(draft, { managePosition }));
+          }}>{ui("编辑题组")}</Button>
           <Button data-manage-archive disabled={slainView} lock={busy} onClick={archiveDeck}>
             {managedDeck.archived ? ui("恢复题组") : ui("归档题组并结束练习")}
           </Button>
@@ -292,7 +306,9 @@ export default function Manage({
         <Button size="sm" variant="link" onClick={() => { setQuery(""); setCardFilter("all"); }}>{ui("清除筛选")}</Button>
       </div>}
       <div className="manage-cards">
-        <QuestionRows key={JSON.stringify([managedDeck.id, query, cardFilter, showing])} items={filteredCards} render={(card) => {
+        <QuestionRows key={listKey}
+          {...(QuestionRows === QuestionPages ? { positionRef: pagerRef, initialIndex: listKey === initialListKey ? returnPosition?.index : undefined } : {})}
+          items={filteredCards} render={(card) => {
           const companionTarget = resolveCompanionTarget({
             card,
             courses,
