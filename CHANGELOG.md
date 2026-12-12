@@ -2,6 +2,14 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.7.2 — 2026-12-12
+
+- **Inbox labels stay on one line.** Chinese labels no longer get squeezed into a vertical pill when the row is narrow. Not verified: the layout in a packaged desktop build.
+- **Companion formulas render inside bold, highlighted, and inline-code text.** Not verified: formula rendering in lessons exported from a learner's own materials.
+- **StudyHub supports DSH 0.3.0-alpha.1.** Update StudyHub from Settings › Backup, import and updates › About & updates. If you use the retrieval extension in DSH, update it separately in Settings › Material parsing and retrieval extension, then restart DSH; the old extension keeps searching and indexing until then. Standalone StudyHub Desktop updates its extension automatically. Not verified: the retrieval extension starting in a live session after a DSH restart, and a full day of use on the experience channel.
+
+Previously exported standalone Companion HTML files keep their embedded runtime. To apply the formula fix, re-export the saved `.lesson.json` with 5.7.2; no model call is needed.
+
 ## 5.7.1 — 2026-12-10
 
 A deck can have 10,000 cards. You still only need the first one to get started. The same goes for a review book: start with a section, not the whole thing.
