@@ -2,6 +2,10 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.7.2 — 2026-12-12
+
+- **StudyHub now supports DSH 0.3.0-alpha.1.** Update StudyHub from Settings › Backup, import and updates › About & updates to install the compatible release. The search extension needs a DSH restart before it can be used. Not verified: the search extension starting in a live session after that restart, and a full day of use on the experience channel.
+
 ## 5.7.1 — 2026-12-10
 
 A deck can have 10,000 cards. You still only need the first one to get started. The same goes for a review book: start with a section, not the whole thing.
