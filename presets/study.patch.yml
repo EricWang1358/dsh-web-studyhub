@@ -24,6 +24,8 @@
 #     (the main tool-subagent-control row registers list_agents there). An
 #     enabled row that cannot be imported breaks the whole preset, and the host
 #     then leaves 学习模式 out of the preset picker without saying why.
+#   - DSH 0.3.0-rc.1 adds tool-cordis and moves the Office tools to
+#     tool-document. Prefer the new package if both resolve after an upgrade.
 #   - DSH 0.2.2: five rows take the DSH 0.2.2-rc.5 standard preset's value, so
 #     学习模式 gets the same tools there too: tool-subagent-control
 #     `interrupt: false` (no interrupt_agent), tool-subagent `modelSelection` +
@@ -126,7 +128,7 @@
               # variable, so a {{cwd}} here failed every study-mode turn. The host now names the folder itself
               # in the runtime context ("Current working directory: ...").
               suffix: "Workspace files are not library content; the library's own data folder is managed only through the study_* tools."
-          # ── from here on, the rows of the DSH 0.2.1 standard preset (plus tool-office), changed only as the header says ──
+          # ── from here on, the rows of the DSH 0.2.1 standard preset (plus guarded tools from later releases), changed only as the header says ──
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -244,13 +246,20 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
+          # DSH 0.3.0-rc.1 standard tools. Missing packages must stay disabled on older hosts.
+          - id: tool-cordis
+            name: '@deepseek-ai/dsh-tool-cordis'
+            disabled: !!js "(() => { try { process.getBuiltinModule('node:module').createRequire(new URL('.', baseUrl)).resolve('@deepseek-ai/dsh-tool-cordis/package.json'); return false } catch { return true } })()"
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
+            disabled: !!js "(() => { try { process.getBuiltinModule('node:module').createRequire(new URL('.', baseUrl)).resolve('@deepseek-ai/dsh-tool-document/package.json'); return false } catch { return true } })()"
           - id: tool-office
             name: '@deepseek-ai/dsh-tool-office'
             # DSH 0.2.2 (see the header): enabled where its package resolves. Elsewhere disabled: the 0.2.0 and 0.2.1
             # standard presets compose no such row.
-            disabled: !!js "(() => { try { const req = process.getBuiltinModule('node:module').createRequire(new URL('.', baseUrl)), has = id => { try { req.resolve(id); return true } catch { return false } }, v022 = !has('@deepseek-ai/dsh-tool-subagent-control/list-agents') && has('@deepseek-ai/dsh-tool-subagent-control/package.json'); return !(v022 && has('@deepseek-ai/dsh-tool-office/package.json')) } catch { return true } })()"
+            disabled: !!js "(() => { try { const req = process.getBuiltinModule('node:module').createRequire(new URL('.', baseUrl)), has = id => { try { req.resolve(id); return true } catch { return false } }, v022 = !has('@deepseek-ai/dsh-tool-subagent-control/list-agents') && has('@deepseek-ai/dsh-tool-subagent-control/package.json'); return !(v022 && has('@deepseek-ai/dsh-tool-office/package.json') && !has('@deepseek-ai/dsh-tool-document/package.json')) } catch { return true } })()"
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
             # DSH 0.2.2 (see the header): enabled inside a profile, as in its standard preset. Elsewhere disabled, as
