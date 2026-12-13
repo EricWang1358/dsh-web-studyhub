@@ -26,7 +26,7 @@
       font-weight: var(--fw-medium);
       letter-spacing: 0.06em;
     }
-    .first-run__eyebrow::before { content: ""; width: var(--space-6); height: 2px; background: var(--accent); }
+    .first-run__eyebrow::before { content: ""; width: var(--space-6); height: 2px; background: var(--line-strong); }
     .first-run :is(.first-run__title, .first-run__lead, .first-run__sub, .frl-step__text, .frl-body__text, .frl-plan__line, .frl-setup__text) {
       text-wrap: balance;
     }
@@ -73,7 +73,7 @@
     .frl-step__tip > .frl-step__text { border-radius: var(--radius-sm); }
     .frl-step__tip > .frl-step__text:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; box-shadow: var(--ring); }
     .frl-step[aria-current="step"] .frl-step__text { color: var(--text); font-weight: var(--fw-medium); }
-    .first-run .frl-step[aria-current="step"] .frl-step__text { font-size: var(--fs-lg); font-weight: var(--fw-strong); }
+    .first-run .frl-step[aria-current="step"] .frl-step__text { font-size: var(--fs-lg); }
     .frl-step[data-status="done"] .frl-step__text { color: var(--text-muted); }
     .frl-row-link { flex: none; }
     .frl-mark {
