@@ -2,6 +2,13 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.7.3 — 2026-12-13
+
+- **Study mode now follows the tool changes in DSH 0.3.0-rc.1.** Update the StudyHub plugin to use the host’s Cordis inspection and document tools in study mode. Older hosts can still use their Office tools. Not verified: whether the background worker instructions reach a live model. The RC.1 test saved the answers but could not confirm those instructions. See [#2676](https://github.com/EricWang1358/dsh-web-studyhub/issues/2676).
+- **The welcome page makes the next step easier to spot.** A fine line connects model setup, adding a source and making your first deck. A filled circle marks the current step, and completed steps get a green check. The button explaining the usage estimate now sits beside the numbers. Not verified: line wrapping with custom fonts.
+
+Not verified: a full day of use on the preview channel, updating the packaged desktop app, or the full recovery flow on narrow screens after a model rejects a request.
+
 ## 5.7.2 — 2026-12-12
 
 - **Inbox labels stay on one line.** Chinese labels no longer get squeezed into a vertical pill when the row is narrow. Not verified: the layout in a packaged desktop build.

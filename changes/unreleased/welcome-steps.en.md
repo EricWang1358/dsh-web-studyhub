@@ -1,1 +1,0 @@
-- **The welcome page makes the next step easier to spot.** A fine line connects model setup, adding a source and making your first deck. A filled circle marks the current step, and completed steps get a green check. The button explaining the usage estimate now sits beside the numbers. Not verified: line wrapping with custom fonts.
