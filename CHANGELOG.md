@@ -2,6 +2,12 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.7.4 — 2026-12-14
+
+- **The install guide now covers DSH 0.3.0-rc.2.** The English and Chinese guides show the RC.2 Node.js requirements and the exact command for starting RC.2. Not verified: the complete RC.2 browser flow in a real desktop session.
+
+Not verified: a full day of use on the experience channel.
+
 ## 5.7.3 — 2026-12-13
 
 - **Study mode now follows the tool changes in DSH 0.3.0-rc.1.** Update the StudyHub plugin to use the host’s Cordis inspection and document tools in study mode. Older hosts can still use their Office tools. Not verified: whether the background worker instructions reach a live model. The RC.1 test saved the answers but could not confirm those instructions. See [#2676](https://github.com/EricWang1358/dsh-web-studyhub/issues/2676).
