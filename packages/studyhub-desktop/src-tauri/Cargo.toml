@@ -1,6 +1,6 @@
 [package]
 name = "studyhub-desktop"
-version = "5.7.3"
+version = "5.7.4"
 description = "StudyHub Desktop shell (Tauri v2)"
 authors = ["ericwang1358"]
 license = "MIT"
