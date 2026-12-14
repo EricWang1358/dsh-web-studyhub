@@ -22,8 +22,8 @@ StudyHub is a study plugin for DeepSeek Harness (DSH). DSH runs as a desktop app
 
 - **DSH 0.2–0.3 prereleases.** StudyHub 5.7.3 supports DSH 0.2 releases from `0.2.0-rc.2` and DSH 0.3 prereleases from `0.3.0-alpha.1`; stable DSH `0.3.0` is not in the compatibility range. DSH and StudyHub have separate version numbers.
 - **DSH versions tested.** StudyHub 3.7.3 was tested in isolated DSH hosts 0.2.0-rc.2 and 0.2.1-rc.2. The 4.0.0 release was checked in DSH 0.2.1-rc.2; 4.0.1–4.3.5 were not checked in a DSH host before release; 4.4.4 passed the DSH end-to-end check (`npm run qa:dsh`, fake model) in DSH 0.2.0-rc.2 and 0.2.1-rc.2; 4.4.5–5.4.0 were not checked in a DSH host before release; 5.4.1 and 5.4.2 passed the DSH end-to-end check (`npm run qa:dsh`, fake model) in DSH 0.2.2-rc.5; 5.5.0 was not checked in a DSH host before release; 5.5.1 passed the DSH end-to-end check (`npm run qa:dsh`, fake model) in DSH 0.2.2-rc.5; 5.6.0 passed the DSH end-to-end check (`npm run qa:dsh`, fake model) in DSH 0.2.2-rc.5. 5.6.3 passed the same isolated DSH end-to-end check in 0.2.2-rc.5. On DSH 0.2.1-rc.2 use StudyHub 4.0.1 or later: in 3.5.0–3.5.5 every message in **Study Mode** fails with `unknown prompt variable "{{cwd}}"`.
-- **DSH 0.3.0-rc.1.** Study mode now loads Cordis inspection and document tools when the host provides them. See [#2676](https://github.com/EricWang1358/dsh-web-studyhub/issues/2676) for the open background worker check.
-- **A supported computer.** The desktop installers in this guide are for Windows x64 and Macs with Apple silicon. On any other system, check the official DSH site or use the DSH web version with Node.js 22.19 or later.
+- **DSH 0.3.0-rc.1 and 0.3.0-rc.2.** Study mode now loads Cordis inspection and document tools when the host provides them. See [#2676](https://github.com/EricWang1358/dsh-web-studyhub/issues/2676) for the open background worker check.
+- **A supported computer.** The desktop installers in this guide are for Windows x64 and Macs with Apple silicon. On any other system, check the official DSH site or use the DSH web version.
 - **A model, only for AI features.** Generation and explanations need one; see [Configure a model provider](#configure-a-model-provider). Installing, the sample tour, browsing sources and practising existing decks do not.
 
 ## Install DSH
@@ -34,15 +34,17 @@ Skip this section if DSH already runs on your computer or server.
 | --- | --- |
 | Windows x64 | [Download the .exe installer](https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe), run it and open DeepSeek Harness. |
 | macOS, Apple silicon | [Download the .dmg installer](https://download.deepseek.com/desktop/dsh-latest-macos-arm64.dmg), copy DSH into **Applications** as prompted and open it. |
-| Linux, or browser only on any system | Install Node.js 22.19 or later, then start the web version below. |
+| Linux, or browser only on any system | Install a Node.js version supported by DSH, then start the web version below. |
 
 The desktop installers come from the [official DSH site](https://www.deepseek.com/en/harness/) and include their own runtime, so they need no Node.js. This guide links only these two verified installers. For an Intel Mac or Windows on ARM, check the official site for current support, or use the web version.
 
-To start the web version, run this in a terminal:
+For DSH 0.3.0-rc.2, use Node.js 24.x (24.22.3 or later) or Node.js 26.13.1 or later. To start the default web version, run this in a terminal:
 
 ```sh
 npx @deepseek-ai/dsh web
 ```
+
+To start RC.2 specifically, run `npx @deepseek-ai/dsh@0.3.0-rc.2 web`.
 
 DSH opens at `http://127.0.0.1:3080` by default. Keep the process running while you use DSH. If you already run DSH web, skip this step. The [official run instructions](https://github.com/deepseek-ai/deepseek-harness/blob/master/README.md#run) have the details.
 

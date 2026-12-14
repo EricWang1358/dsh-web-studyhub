@@ -22,8 +22,8 @@ StudyHub 是 DeepSeek Harness（DSH）的学习插件。DSH 可以装成桌面�
 
 - **DSH 0.2 与 0.3 预发布版**：StudyHub 5.7.3 支持从 `0.2.0-rc.2` 开始的 DSH 0.2 发布版，以及从 `0.3.0-alpha.1` 开始的 DSH 0.3 预发布版；当前兼容范围不含 DSH `0.3.0` 正式版。DSH 和 StudyHub 的版本号各自独立。
 - **测试过的 DSH 版本**：StudyHub 3.7.3 在隔离的 DSH 0.2.0-rc.2 和 0.2.1-rc.2 宿主里测试过；4.0.0 在 DSH 0.2.1-rc.2 中复测；4.0.1–4.3.5 发布前没有在 DSH 宿主里复测；4.4.4 发布前在 DSH 0.2.0-rc.2 和 0.2.1-rc.2 里跑过端到端检查（`npm run qa:dsh`，模拟模型）；4.4.5–5.4.0 发布前没有在 DSH 宿主里复测；5.4.1 和 5.4.2 发布前在 DSH 0.2.2-rc.5 里跑过端到端检查（`npm run qa:dsh`，模拟模型）并通过；5.5.0 发布前没有在 DSH 宿主里检查；5.5.1 发布前在 DSH 0.2.2-rc.5 里跑过端到端检查（`npm run qa:dsh`，模拟模型）并通过；5.6.0 发布前在 DSH 0.2.2-rc.5 里跑过端到端检查（`npm run qa:dsh`，模拟模型）并通过。5.6.3 发布前也在隔离的 DSH 0.2.2-rc.5 里通过了同一端到端检查（模拟模型）。DSH 0.2.1-rc.2 请用 StudyHub 4.0.1 或更新版本：3.5.0–3.5.5 在「学习模式」里发任何消息都会报 `unknown prompt variable "{{cwd}}"`。
-- **DSH 0.3.0-rc.1** 上的学习模式会加载宿主提供的 Cordis 检查工具和文档工具。后台子代理的角色提示仍在核查，详见 [#2676](https://github.com/EricWang1358/dsh-web-studyhub/issues/2676)。
-- **能装 DSH 的电脑**：本文提供的桌面安装器适用于 Windows x64 和 Apple 芯片（M 系列）的 Mac。其他电脑先查看 DSH 官网，或用 DSH 网页版（需要 Node.js 22.19 或以上）。
+- **DSH 0.3.0-rc.1 和 0.3.0-rc.2** 上的学习模式会加载宿主提供的 Cordis 检查工具和文档工具。后台子代理的角色提示仍在核查，详见 [#2676](https://github.com/EricWang1358/dsh-web-studyhub/issues/2676)。
+- **能装 DSH 的电脑**：本文提供的桌面安装器适用于 Windows x64 和 Apple 芯片（M 系列）的 Mac。其他电脑先查看 DSH 官网，或用 DSH 网页版。
 - **模型，只在用 AI 功能时需要**：出题和讲解要用模型，见[配置模型服务商](#配置模型服务商)。安装、示例导览、浏览资料和练习已有题组都不需要模型。
 
 ## 安装 DSH
@@ -34,15 +34,17 @@ StudyHub 是 DeepSeek Harness（DSH）的学习插件。DSH 可以装成桌面�
 | --- | --- |
 | Windows 64 位 | [下载 .exe 安装器](https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe)，安装后启动 DeepSeek Harness。 |
 | macOS，Apple 芯片（M 系列） | [下载 .dmg 安装器](https://download.deepseek.com/desktop/dsh-latest-macos-arm64.dmg)，打开磁盘映像，按提示把 DSH 放进「应用程序」，然后启动。 |
-| Linux，或任何电脑只想用网页版 | 安装 Node.js 22.19 或以上，再运行下方命令启动网页版。 |
+| Linux，或任何电脑只想用网页版 | 安装对应 DSH 版本支持的 Node.js，再运行下方命令启动网页版。 |
 
 两个安装器都来自 [DSH 官网](https://www.deepseek.com/en/harness/)，自带运行时，不用另装 Node.js。本文只列出这两个核实过的安装器，不提供 `.deb`、AppImage 等其他安装包。Intel 芯片的 Mac 或 Windows ARM 电脑，请先查看官网的最新支持情况，或改用网页版。
 
-启动网页版，在终端运行：
+DSH 0.3.0-rc.2 需要 Node.js 24.x（至少 24.22.3）或 26.13.1 及以上版本。在终端运行以下命令可启动默认版本的 DSH 网页版。
 
 ```sh
 npx @deepseek-ai/dsh web
 ```
+
+指定 RC.2 时，运行`npx @deepseek-ai/dsh@0.3.0-rc.2 web`。
 
 DSH 默认在 `http://127.0.0.1:3080` 打开。使用期间保持这个进程运行。已经在用网页版的话，跳过这一步。详见 [DSH 官方启动说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/README.zh.md#run)。
 
