@@ -121,6 +121,26 @@ test('G-1 & 2.7.1 rollback: hostExecutor definitions cannot persist or declare e
   assert.deepEqual(refused, ['host-executor-model-forbidden', 'host-executor-model-forbidden', 'host-executor-model-forbidden', 'host-executor-model-forbidden']);
 });
 
+test('a disappearing DSH jobs service rejects model work and starts an opted-in local job once', async () => {
+  const agent = { id: 'live-agent' };
+  const executor = () => {
+    let lookups = 0;
+    return dshJobExecutor({ get(key) {
+      if (key === 'agents') return { get: () => agent };
+      if (key === 'jobs' && ++lookups === 1) return { start: () => assert.fail('stale service used') };
+      return undefined;
+    } }, agent);
+  };
+  let runs = 0;
+  const run = () => { runs++; return { status: 'completed' }; };
+  assert.throws(() => executor().start({ kind: 'model', run }), { code: 'executor-unavailable' });
+  assert.equal(runs, 0);
+  const handle = executor().start({ kind: 'local', allowHost: true, run });
+  assert.equal(handle.service, 'study-host');
+  await Promise.resolve();
+  assert.equal(runs, 1);
+});
+
 test('hostExecutor opt-in falls back to study-host when cold or when jobs.start lacks a native controller, and prefers dsh-jobs when live', async t => {
   const f = await durableFixture(t, async () => ({ refs: [] }));
   let runs = 0;

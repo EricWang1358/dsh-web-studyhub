@@ -1,0 +1,1 @@
+- **StudyHub now reports when the DSH task service goes offline as an AI task starts.** The task stops before the model runs. Tasks that support local execution can still run once on this computer. Not verified: a live DSH service going offline at this exact point.
