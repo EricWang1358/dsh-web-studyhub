@@ -279,6 +279,8 @@ test('generated native modules resolve through classic chunk factories and share
       assert.equal(typeof module.handOffText, 'function');
       assert.equal(typeof module.isHandOff, 'function');
     }],
+    // DSH loads this action on a click in the plugin details, outside React.lazy.
+    ['ui/host/plugin-update.jsx', module => assert.equal(typeof module.PluginUpdate, 'function')],
     // #2354: UpdateDialog, UpdateSettings, ExtensionPanel, Markdown, and release notes load on demand.
     ['ui/UpdateCenter.jsx', module => {
       assert.equal(typeof module.UpdateDialog, 'function');
