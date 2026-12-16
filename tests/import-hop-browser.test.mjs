@@ -114,6 +114,13 @@ test('the add-material dialog, the first import, a PDF the importer cannot use, 
         await page.locator('.sources-page').waitFor();
         await page.locator('[role="status"], .sh-toast').filter({ hasText: /已导入「lecture-notes\.md」/ }).first().waitFor({ timeout: 30000 });
         assert.ok(await page.getByRole('button', { name: '用它出题' }).count() > 0, `${width}px: 用它出题 is offered in the toast`);
+        const badge = page.locator('.source-doc.is-new .source-new').first();
+        await badge.waitFor();
+        assert.equal(await badge.innerText(), '刚导入');
+        assert.ok(await badge.evaluate(element => {
+          const label = element.getBoundingClientRect(), line = element.parentElement.getBoundingClientRect();
+          return label.width > 0 && label.left >= line.left - 1 && label.right <= line.right + 1;
+        }), `${width}px: the imported badge fits on its line`);
         await shot(page, `landing-${width}`);
 
         // a blank course and a file named for one course: filled in, said, and the row is not hidden by the page's course filter
@@ -132,6 +139,31 @@ test('the add-material dialog, the first import, a PDF the importer cannot use, 
       }
     } finally { await library.close(); }
 
+    // The picker stays put while it grows. Clearing a temporary badge must not unwrap the previous title.
+    const successive = await start(dist);
+    try {
+      const { page, errors, context } = await openApp(browser, successive, { width: 420, lang: 'en' });
+      try {
+        await openSources(page);
+        const name = 'Spaced repetition and the forgetting curve';
+        const upload = async (title, content) => {
+          await openAdd(page);
+          await pick(page, { name: title + '.md', mimeType: 'text/markdown', buffer: Buffer.from(content) });
+          await dialog(page).waitFor({ state: 'detached' });
+          await page.locator('.source-doc.is-new').filter({ hasText: title }).first().waitFor();
+          await settleAnimations(page);
+        };
+        await upload(name, 'Keep practising at increasing intervals to space out memory retrieval.');
+        const previous = page.locator('.source-doc').filter({ hasText: name }).first();
+        await previous.getByText('Just imported').waitFor();
+        const before = await previous.boundingBox();
+        await upload('Second', 'A second source about memory, with different content and a new title.');
+        assert.equal(await previous.getByText('Just imported').count(), 0);
+        assert.ok(Math.abs((await previous.boundingBox()).height - before.height) <= 1, 'the previous row keeps its height');
+        assert.deepEqual(errors.filter(error => !/favicon/.test(error)), []);
+      } finally { await context.close(); }
+    } finally { await successive.close(); }
+
     /* ---- PDFs the importer cannot use ---- */
     const converters = await start(dist);
     try {
@@ -141,9 +173,15 @@ test('the add-material dialog, the first import, a PDF the importer cannot use, 
         await openAdd(page);
         const box = dialog(page);
 
+        await settleAnimations(page);
+        const top = (await box.boundingBox()).y;
         // no text: the reason on the row, the converter staged right under it (the start button is its one action)
         await pick(page, scanned);
         await box.locator('.mineru-route-panel').waitFor({ timeout: 60000 });
+        if (width === 420) {
+          await settleAnimations(page);
+          assert.ok(Math.abs((await box.boundingBox()).y - top) <= 1, 'a waiting file and its recovery actions leave the dialog header in place');
+        }
         assert.match(await text(box.locator('.sh-file--error')), /扫描件/);
         assert.match(await text(box.locator('.mineru-file')), /扫描讲义\.pdf/, `${width}px: the file is staged in the panel`);
         assert.equal(await box.getByText('选择 PDF…').count(), 0, `${width}px: no second picker`);

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { loadInteractiveUi, syntheticEvent, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* Importing material in fewer steps (import-hop): the course is one line with its reason; a PDF with no text and a PDF over 8 MB lead into the converter
    with the file staged; the converters are folded and chosen once; recordings and subtitles go to the audio form; the first import hands the file on to
@@ -28,6 +29,41 @@ const data = { root: 'lib', sources: [], decks: [], drafts: [], focus: { course:
 const render = (props = {}) => renderToStaticMarkup(h(ImportHub, { data, course: '操作系统', onCourseChange() {}, ...props }));
 const pdf = (name, size = 10) => ({ name, size, arrayBuffer: async () => new Uint8Array([37, 80, 68, 70]).buffer, text: async () => '' });
 const imported = (sourceIds, format = 'pdf') => ({ documentId: 'd', sourceIds, document: { title: 'x', format } });
+
+test('the file picker stays busy until the refreshed library arrives, then finishes exactly once', async () => {
+  const ui = await loadInteractiveUi(`
+    export { default as ImportHub } from './ui/ImportHub.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+  `);
+  await withBrowserGlobals(async () => {
+    const refresh = Promise.withResolvers(), started = Promise.withResolvers(), completed = [];
+    const services = { host: {}, busy: false, notify() {}, call: async action => {
+      assert.equal(action, 'materials.document.import');
+      return imported(['page1']);
+    } };
+    const el = ui.React.createElement;
+    const mounted = ui.mount(() => el(ui.exports.StudyServicesContext.Provider, { value: services },
+      el(ui.exports.ImportHub, { data, onImported: summary => { started.resolve(summary); return refresh.promise; }, onComplete: summary => completed.push(summary.done) })));
+    const drop = () => mounted.find(node => node.props?.['data-tour'] === 'import-drop' && node.type === 'div');
+    try {
+      const input = mounted.find(node => node.type === 'input' && node.props?.type === 'file');
+      await mounted.act(() => input.props.onChange(syntheticEvent({ target: { files: [pdf('notes.pdf')], value: '' } })));
+      assert.equal((await started.promise).done, 1);
+      await mounted.flush();
+      assert.equal(drop().props['aria-busy'], true);
+      assert.equal(mounted.find(node => node.props?.className?.includes('import-hub__summary')), null);
+      assert.deepEqual(completed, []);
+      await mounted.act(() => refresh.resolve());
+      await mounted.flush();
+      assert.equal(drop().props['aria-busy'], undefined);
+      assert.deepEqual(completed, [1]);
+    } finally {
+      refresh.resolve();
+      await mounted.flush();
+      mounted.unmount();
+    }
+  });
+});
 
 /* ---------- which course ---------- */
 

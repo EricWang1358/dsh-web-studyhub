@@ -48,5 +48,5 @@ export function SourceForm() {
 
 export default function AddSourceDialog({ onClose }) {
   // guardDrops: a file dropped on the dialog's header or margins is refused instead of reaching the browser or the host chat.
-  return <Dialog title={ui('添加资料')} size="md" guardDrops onClose={onClose}><SourceForm /></Dialog>;
+  return <Dialog title={ui('添加资料')} className="add-source-dialog" size="md" guardDrops onClose={onClose}><SourceForm /></Dialog>;
 }
