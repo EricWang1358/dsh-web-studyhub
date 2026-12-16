@@ -227,7 +227,7 @@ Open **Plugins › StudyHub** in DSH settings. Select **Check for updates** next
 
 **No button?** Older installations still show their original description. Open StudyHub’s own **Settings › Backup, import and updates › About & updates › Check for updates**. If that option is missing or StudyHub won’t open, follow the manual steps below.
 
-**StudyHub missing from the sidebar after an npm or dsh-market install?** Look for `@ericwang1358/dsh-daily-flashcard` in DSH’s **Plugins** list. If it says **Not running** and reports a version conflict, follow the manual reinstall steps below.
+**StudyHub missing from the sidebar after an npm or dsh-market install?** Open `@ericwang1358/dsh-daily-flashcard` in DSH’s **Plugins** list. Even if it says **Not running** or reports a version conflict, let DSH finish checking. If you see **Update to 5.9.0** or a later version in the upper right, let background tasks finish, select it and confirm with **Update**. Only reinstall manually if no compatible update appears or the update fails.
 
 A package name alone can resolve to an older release. For npm, enter the name and exact version in **Package name or address**, for example `@ericwang1358/dsh-daily-flashcard@5.9.0`. Replace the version with the one you want from npm. If the catalog or registry is behind, use the full GitHub package.
 
