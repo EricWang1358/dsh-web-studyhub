@@ -30,17 +30,26 @@ try {
     'the isolated production install must contain no DSH peer packages');
 
   const graphPath = join(work, 'imports.json');
+  const reopenPath = join(work, 'reopen-imports.json');
   const stdout = execFileSync(process.execPath, ['--import', './experiments/core/without-dsh.mjs', './experiments/core/example.mjs'],
-    { cwd: app, env: { ...env, STUDYHUB_CORE_GRAPH: graphPath }, encoding: 'utf8' });
+    { cwd: app, env: { ...env, STUDYHUB_CORE_GRAPH: graphPath, STUDYHUB_CORE_REOPEN_GRAPH: reopenPath }, encoding: 'utf8' });
   const { fakeModelCalls, ...result } = JSON.parse(stdout);
-  assert.deepEqual(result, { importedSources: 1, generatedCards: 1, publishedCards: 1, reviewedCards: 1, repetitions: 1 });
+  assert.deepEqual(result, { importedSources: 1, generatedCards: 1, publishedCards: 1, reviewedCards: 1, repetitions: 1, reopenedCards: 1 });
   assert.ok(fakeModelCalls > 0, 'the example must use the injected model');
   const graph = JSON.parse(await readFile(graphPath, 'utf8'));
   const targets = new Set(graph.map(([, , target]) => target));
   for (const required of ['lib/service.js', 'lib/contexts/bank/api.js', 'lib/sm2.js', 'scripts/fake-model.mjs']) {
     assert.ok(targets.has(required), 'the runtime graph must reach ' + required);
   }
-  console.log(JSON.stringify({ ...result, fakeModelCalls, importEdges: graph.length, resolvedModules: targets.size }, null, 2));
+  const reopened = JSON.parse(await readFile(reopenPath, 'utf8'));
+  const readTargets = new Set(reopened.map(([, , target]) => target));
+  for (const required of ['experiments/core/reopen.mjs', 'lib/service.js', 'lib/contexts/bank/api.js', 'lib/store.js']) {
+    assert.ok(readTargets.has(required), 'the fresh process must read through ' + required);
+  }
+  assert.ok(!readTargets.has('scripts/fake-model.mjs'), 'reading the saved review requires no injected model');
+  for (const modules of [targets, readTargets]) assert.ok(!modules.has('lib/host.js'), 'the example must run without the plugin host');
+  console.log(JSON.stringify({ ...result, fakeModelCalls, importEdges: graph.length, resolvedModules: targets.size,
+    reopenEdges: reopened.length, reopenModules: readTargets.size }, null, 2));
 } finally {
   await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
