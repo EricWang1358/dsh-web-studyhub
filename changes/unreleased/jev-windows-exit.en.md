@@ -1,0 +1,1 @@
+- **The Jev connection check now finishes cleanly on Windows.** A successful check could print its last result and then report a failed process. The script now lets Node finish writing before it returns the result. Not verified: live provider connections.
