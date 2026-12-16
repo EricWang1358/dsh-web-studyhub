@@ -5,6 +5,26 @@ import React from "react";
    scripts/build.mjs requires client.js to expose apply(ctx) with zero static
    chunk imports, so client.js must never share a chunk with workspace.jsx. */
 
+/** The manager can show this before StudyHub's own UI and styles have loaded. */
+export function HostUpdateButton({ label, loading, onClick }) {
+  const ref = React.useRef(null);
+  React.useLayoutEffect(() => {
+    // DSH can retain the plugin list's scroll offset when opening the details.
+    // Reveal this row once if it opened above the viewport, without moving focus.
+    const button = ref.current;
+    if (button && button.getBoundingClientRect().top < 0) button.scrollIntoView({ block: "center", inline: "nearest" });
+  }, []);
+  return (
+    <button ref={ref} type="button" onClick={onClick} disabled={loading} aria-busy={loading} aria-haspopup="dialog"
+      style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", whiteSpace: "nowrap",
+        border: "1px solid color-mix(in srgb, currentColor 22%, transparent)", borderRadius: "7px",
+        background: "transparent", color: "inherit", font: "inherit", fontSize: "13px", padding: "0 10px",
+        minHeight: "28px", cursor: loading ? "progress" : "pointer" }}>
+      {label}
+    </button>
+  );
+}
+
 const COMPOSER_FRAME_STYLE = {
   boxSizing: "border-box",
   height: "100%",

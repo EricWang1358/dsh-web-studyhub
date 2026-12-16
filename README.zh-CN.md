@@ -2,6 +2,8 @@
 
 [English](README.md) · 中文
 
+**已装旧版，找不到更新入口？** [查看中文升级步骤](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.zh-CN.md#更新-studyhub) · [下载最新版插件](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest)
+
 把老师的课件变成题，每道题都点得回原页；做完一轮，看得见自己变熟。
 
 开源免费，资料存在你电脑上；模型自己选，按用量付费。
@@ -221,8 +223,12 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 
 DSH 插件不会自动更新，只重启 DSH 也不会换成新版本。
 
+在 DSH 设置中打开 **插件 › StudyHub**，点「卸载」旁的 **检查更新**。看到新版后，点「一键升级到 x.y.z」并确认。
+
+**没有这个按钮？** 已安装的旧包仍显示原来的说明。先打开 StudyHub 自己的 **设置 › 备份导入与更新 › 关于与更新 › 检查更新**。如果也没有这个入口，或 StudyHub 打不开，请按下方步骤手动更新。
+
 - **2.1.2 及以后**：StudyHub 最多每 6 小时向 GitHub 查询一次新版本。有新版本时，侧栏会出现「有新版本 x.y.z」（x.y.z 为新版本号）。点它，再点「一键升级到 x.y.z」和「确认升级」：StudyHub 会下载安装包，按发布页的 `SHA256SUMS-x.y.z.txt` 核对后交给 DSH 插件管理安装。有后台任务在运行时，可以点「停止任务并升级」，已完成的部分会保留。DSH 可能在安装时关掉 StudyHub 页面，过一会儿重新打开即可；新版本第一次打开时提示一次「已升级到 x.y.z」。检查更新不发送任何学习数据，可在「设置 › 备份导入与更新 › 关于与更新」关闭。
-- **更早的版本，或不支持在应用内安装插件的 DSH**：先等后台任务完成或取消，在「插件」里卸载 StudyHub，再点「添加插件」粘贴新版本的安装包地址。
+- **更早的版本，或不支持在应用内安装插件的 DSH**：先从[最新发布页](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest)下载完整主包 `ericwang1358-dsh-daily-flashcard-版本号.tgz`。等后台任务结束，在 DSH 的「插件」里卸载 StudyHub，再点「添加插件」，填入主包的完整路径或下载地址，安装并启用。
 
 有的 DSH 版本（在 0.2.2-rc.5 上实测如此）一键升级后当场换上新版本。升级窗口的标题是「StudyHub x.y.z 等待重启」时（侧栏提示「重启 DSH 完成升级」）需要重启；标题是「StudyHub x.y.z 已升级」就不用。需要重启时，以及手动升级后，请重启 DSH：桌面版完全退出（包括托盘图标）后重新打开；网页版用原来的 profile 重启服务，再刷新页面。只刷新浏览器不会加载新的插件代码。学习库和设置都会保留。
 

@@ -47,6 +47,8 @@
   "桌面版完全退出后重新打开；网页版重启 DSH 服务后刷新页面。": "Desktop: quit fully and reopen. Web: restart the DSH service, then reload the page.",
   "桌面版提示：在插件管理里操作无需退出；若改用命令行安装，请先完全退出桌面版（包括托盘图标）。": "Desktop tip: the Plugins page works while DSH runs; for a command-line install, please quit DSH desktop fully first (including the tray icon).",
   "检查更新": "Check for updates",
+  "正在检查 StudyHub 更新…": "Checking for StudyHub updates…",
+  "在 DSH 打开一个会话，再回来检查更新，即可确认安装。也可以从发布页下载完整主包手动更新。": "Open a session in DSH, then return here and check again to confirm installation. You can also download the complete plugin from Releases and update manually.",
   "正在下载并校验安装包，然后交给 DSH 安装…": "Downloading and verifying the package, then handing it to DSH…",
   "本页被关掉也不影响安装，过一会儿重新打开 StudyHub 即可。": "If this page closes, the install carries on; open StudyHub again after a moment.",
   "已升级到 {0}": "Upgraded to {0}",

@@ -133,6 +133,10 @@ test("never, twice, another version, the wrong side of the restart or a wrong re
 test("--from starts the proof on an already packed release instead of the current code", () => {
   assert.equal(parseArgs(["--from", "old.tgz"]).from, resolve("old.tgz"));
   assert.equal(parseArgs([]).from, undefined);
+  assert.equal(parseArgs([]).pluginDetails, false);
+  const detail = parseArgs(["--plugin-details", "--port", "3221"]);
+  assert.equal(detail.pluginDetails, true);
+  assert.equal(detail.port, 3221);
 });
 
 test("the proof runs on whichever host release it is given; --dsh-version only adds a check when asked for", () => {

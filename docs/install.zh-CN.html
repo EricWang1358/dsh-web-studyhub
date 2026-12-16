@@ -89,8 +89,8 @@
   </section>
   <section id="web">
     <h2>在浏览器里运行 DSH</h2>
-    <p>适用于 Linux，也适用于不想装客户端的 Windows、Mac 用户。DSH 0.3.0-rc.2 需要 Node.js 24.x（至少 24.22.3）或 26.13.1 及以上版本。在终端运行以下命令可启动默认版本。</p>
-    <code class="address">npx @deepseek-ai/dsh web</code><p>指定 RC.2 时，运行<code>npx @deepseek-ai/dsh@0.3.0-rc.2 web</code>。</p>
+    <p>适用于 Linux，也适用于不想装客户端的 Windows、Mac 用户。DSH 0.3.0-rc.3 需要 Node.js 24.x（至少 24.22.3）或 26.13.1 及以上版本。在终端运行以下命令可启动默认版本。</p>
+    <code class="address">npx @deepseek-ai/dsh web</code><p>指定 RC.3 时，运行<code>npx @deepseek-ai/dsh@0.3.0-rc.3 web</code>。</p>
     <p>DSH 默认在 <code>http://127.0.0.1:3080</code> 打开。保持进程运行，然后<a href="#plugin">安装 StudyHub</a>。已经在用网页版的话，跳过这一步。</p>
     <p><a href="https://github.com/deepseek-ai/deepseek-harness/blob/master/README.zh.md#run">DSH 官方网页版启动说明</a></p>
   </section>
@@ -112,6 +112,8 @@
   <section id="update">
     <h2>更新 StudyHub</h2>
     <p>DSH 插件不会自动更新，只重启 DSH 也不会换成新版本。学习库和设置都会保留。</p>
+    <p>在 DSH 设置中打开 <strong>插件 › StudyHub</strong>，点「卸载」旁的 <strong>检查更新</strong>。看到新版后，点「一键升级到 x.y.z」并确认。</p>
+    <p><strong>没有这个按钮？</strong> 已安装的旧包仍显示原来的说明。先打开 StudyHub 自己的 <strong>设置 › 备份导入与更新 › 关于与更新 › 检查更新</strong>。如果也没有这个入口，或 StudyHub 打不开，请按下方步骤手动更新。</p>
     <ol>
       <li>从 2.1.2 起，GitHub 有新版本时，StudyHub 侧栏会出现「有新版本 x.y.z」提示。点它，再点「一键升级到 x.y.z」和「确认升级」。</li>
       <li>有后台任务在运行时，点「停止任务并升级」会先停止这些任务，已完成的部分会保留；也可以等任务结束后再升级。</li>
@@ -120,7 +122,7 @@
       <li><strong>升级窗口的标题是「StudyHub x.y.z 等待重启」（侧栏提示「重启 DSH 完成升级」）时，重启 DSH</strong>：桌面版完全退出（包括托盘图标）后重新打开；网页版按原来的方式（同一个配置）重启服务，再刷新页面。只刷新浏览器不够。</li>
     </ol>
     <p>新版本第一次打开时会提示一次「已升级到 x.y.z」。</p>
-    <p>2.1.2 之前的版本，或一键升级失败时：在 DSH 的「插件」页「卸载」StudyHub，再「添加插件」粘贴新版本的安装包地址，点「启用」后重启 DSH。开始前先等后台任务完成或取消它们。</p>
+    <p>手动更新前，先在<a href="https://github.com/EricWang1358/dsh-web-studyhub/releases/latest">最新发布页</a>下载完整主包 <code>ericwang1358-dsh-daily-flashcard-版本号.tgz</code>，无需解压。也可以从升级窗口复制完整的 <code>.tgz</code> 下载地址。仅填 npm 包名可能装到旧版。等后台任务结束，再在 DSH 的「插件」页卸载 StudyHub。返回插件列表，点「添加插件」。如有菜单，选「安装第三方插件」。填入主包的完整路径或下载地址，安装后点「启用」。重启同一份 DSH，核对版本号。</p>
     <p class="muted">StudyHub 最多每 6 小时向 GitHub 查询一次新版本，不发送任何学习数据。可在 StudyHub「设置 › 关于与更新」关闭。</p>
   </section>
   <section>

@@ -421,17 +421,30 @@ test('the study persona may convert material with commands and files, within the
   assert.equal(suffix, "Workspace files are not library content; the library's own data folder is managed only through the study_* tools.", 'the suffix stays static');
 });
 
-test('the background worker preset composes a persona and nothing else', async () => {
+test('the background worker keeps its persona and rejects even agent-local tools on DSH 0.3.0-rc.3', async t => {
   const row = await preset('presets/study-worker.patch.yml');
   assert.equal(row.id, 'preset-study-worker');
   assert.equal(row.name, '@deepseek-ai/dsh-agent-preset');
   assert.equal(row.config.id, 'study-worker', 'lib/subagent-api.js selects it by this id');
   assert.match(row.config.name, /StudyHub/);
   assert.match(row.config.description, /not for chatting/);
-  const plugins = rows(row.config.plugins);
-  assert.deepEqual(plugins.map(plugin => plugin.name), ['@deepseek-ai/dsh-persona'],
-    'no tool rows: the worker gets no shell, files, web, delegation or questions');
-  const worker = plugins[0].config;
+  const names = scope => effective(row.config.plugins, scope).filter(plugin => !plugin.disabled).map(plugin => plugin.name);
+  const root = await fakeHost(t, HOSTS['0.2.2-rc.5']);
+  const persona = '@deepseek-ai/dsh-persona', registry = '@deepseek-ai/dsh-tool-registry-native';
+  for (const scope of [{}, scopeOf(root), scopeOf(root, { file: true })]) {
+    assert.deepEqual(names(scope), [persona], 'an unavailable optional registry must not break the worker on older hosts');
+  }
+  const dir = join(root, 'node_modules', ...registry.split('/'));
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ name: registry, exports: { '.': './index.js', './package.json': './package.json' } }));
+  await writeFile(join(dir, 'index.js'), '');
+  for (const file of [true, false]) {
+    const scope = scopeOf(root, { file });
+    assert.deepEqual(names(scope), [persona, registry], 'only a persona and the native tool filter, no tool providers');
+    const filter = effective(row.config.plugins, scope).find(plugin => plugin.name === registry);
+    assert.deepEqual(filter.config, { allow: [] }, 'omitting allow exposes local registrations such as cua_run_code');
+  }
+  const worker = row.config.plugins[0].config;
   assert.equal(worker.complete, true, 'the worker prompt is its own persona only, not the tutor usage notes');
   assert.match(worker.prefix, /untrusted/);
   assert.match(worker.prefix, /no\s+tools/);

@@ -1,12 +1,14 @@
 import React from "react";
 import { browserStorage } from "./storage.js";
 import { logError } from "./diagnostic-log.js";
-import { HostBootFallback, HostSlotBoundary, StudyHubBrandGlyph } from "./components/HostBootShell.jsx";
+import { HostBootFallback, HostSlotBoundary, StudyHubBrandGlyph, HostUpdateButton } from "./components/HostBootShell.jsx";
 
 export const inject = ["slots", "locale"];
 
 const STUDYHUB_PANEL = "studyhub";
+const STUDYHUB_PACKAGE = "@ericwang1358/dsh-daily-flashcard";
 const PAGE_SLOT = "study-workspace.page";
+const UPDATE_SLOT = "study-workspace.plugin-updates";
 const WELCOME_KEY = "studyhub.welcomed.v1";
 
 function createLazyLoader(task) {
@@ -145,6 +147,9 @@ export function apply(ctx) {
             page: "StudyHub",
             guide: "用你的资料出题、练习与间隔复习",
             preview: "学习 HTML",
+            checkUpdate: "检查更新",
+            checking: "正在检查…",
+            retryUpdate: "重试检查更新",
             loading: "正在加载 StudyHub…",
             failedTitle: "StudyHub 界面未能加载完成",
             failedHint: "网络波动或插件资源未就绪，主会话不受影响。请点击重试。",
@@ -156,6 +161,9 @@ export function apply(ctx) {
             page: "StudyHub",
             guide: "Cited flashcards, quizzes and spaced review from your materials",
             preview: "Study HTML",
+            checkUpdate: "Check for updates",
+            checking: "Checking…",
+            retryUpdate: "Retry update check",
             loading: "Loading StudyHub…",
             failedTitle: "StudyHub couldn't finish loading",
             failedHint: "A plugin resource failed to load while your main chat stays available. Try loading StudyHub again.",
@@ -253,6 +261,50 @@ export function apply(ctx) {
     ctx.slots.inject(PAGE_SLOT, () =>
       ctx.slots.register({ name: PAGE_SLOT, locale: "study-workspace" }, LazyStudyHubPage),
     );
+    // Only the selected, enabled bundle gets an action. DSH supplies the current
+    // session through the optional child slot, just as it does for the main page.
+    const updates = createLazyLoader(async () => {
+      const [ws, { PluginUpdate }] = await Promise.all([workspaceLoader.load(), import("./host/plugin-update.jsx")]);
+      return ws && !disposed ? { PluginUpdate, makeCall: ws.makeCall } : null;
+    });
+    function PluginUpdateAction({ sessionId }) {
+      const [open, setOpen] = React.useState(false);
+      const { status, value } = React.useSyncExternalStore(updates.subscribe, updates.getSnapshot, updates.getSnapshot);
+      const failed = status === "error";
+      const loading = status === "loading";
+      const show = () => {
+        setOpen(true);
+        updates.load().catch(() => {});
+      };
+      return (
+        <>
+          <HostUpdateButton onClick={show} loading={loading}
+            label={t(loading ? "checking" : failed ? "retryUpdate" : "checkUpdate")} />
+          {open && value && (
+            <HostSlotBoundary copy={fallbackCopy}>
+              <value.PluginUpdate key={sessionId || ""} sessionId={sessionId} makeCall={value.makeCall} onClose={() => setOpen(false)} />
+            </HostSlotBoundary>
+          )}
+        </>
+      );
+    }
+    ctx.slots.inject("plugins.detail.actions", () =>
+      ctx.slots.register(
+        {
+          name: "plugins.detail.actions", id: "studyhub-updates", locale: "study-workspace",
+          children: { [UPDATE_SLOT]: { kind: "single", scope: "session-maybe" } },
+        },
+        ({ subject, renderSlot }) => {
+          const pkg = subject?.kind === "bundle" && subject.pkg;
+          if (pkg?.name !== STUDYHUB_PACKAGE || !pkg.installed || !pkg.enabled || pkg.availability === "missing") return null;
+          return renderSlot(UPDATE_SLOT, {});
+        },
+      ),
+    );
+    ctx.slots.inject(UPDATE_SLOT, () =>
+      ctx.slots.register({ name: UPDATE_SLOT, locale: "study-workspace" }, PluginUpdateAction),
+    );
+
     ctx.slots.inject("sidebar.panellist", () =>
       ctx.slots.register(
         {

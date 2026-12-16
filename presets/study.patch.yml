@@ -48,8 +48,9 @@
 #     no config where standard writes `applyPatch: false`, the 0.2.2 default.
 # The StudyHub tools (study_workspace, study_capabilities, study_bank,
 # study_materials, study_generate_selection, study_practice, study_audio) are
-# registered by the plugin on the host tools registry, so every preset sees
-# them. Keep every persona line free of {{...}} except {{model}}/{{provider}}:
+# registered on the host registry. The built-in Chat preset filters them out
+# from DSH 0.3.0-rc.3. Study and Standard still receive them.
+# Keep every persona line free of {{...}} except {{model}}/{{provider}}:
 # DSH 0.2.1 refuses any other variable (tests/preset-template-vars.test.mjs).
 - insert:
     - id: preset-study

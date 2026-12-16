@@ -34,12 +34,12 @@ export function parseArgs(argv = []) {
   for (let i = 0; i < argv.length; i++) {
     const match = /^--([a-z-]+)(?:=(.*))?$/.exec(argv[i]);
     if (!match) throw new Error(`Unexpected argument ${argv[i]}`);
-    if (match[1] === "offline") { values.offline = true; continue; }
+    if (match[1] === "offline" || match[1] === "plugin-details") { values[match[1]] = true; continue; }
     values[match[1]] = match[2] ?? argv[++i];
   }
   const port = Number(values.port ?? 3220);
   return { dshBin: values["dsh-bin"] || process.env.DSH_QA_BIN || join(repoRoot, "output/qa/dsh-cli/node_modules/@deepseek-ai/dsh/lib/bin.js"),
-    dshVersion: values["dsh-version"], offline: values.offline === true, port, modelPort: port + 1, feedPort: port + 2,
+    dshVersion: values["dsh-version"], offline: values.offline === true, pluginDetails: !!values["plugin-details"], port, modelPort: port + 1, feedPort: port + 2,
     from: values.from ? resolve(values.from) : undefined,
     lang: values.lang === "en" ? "en" : "zh", out: resolve(values.out ?? join(repoRoot, "output/qa/wp15-upgrade")) };
 }

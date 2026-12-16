@@ -174,7 +174,7 @@ function Installed({ phase, host, onGuided }) {
 const NON_RETRYABLE_INSTALL_CODES = new Set(['UPDATE_STALE', 'UPDATE_NO_INSTALLER', 'UPDATE_UNAVAILABLE']);
 
 /** The upgrade dialog: version, release notes, and one-click or guided upgrade. */
-export function UpdateDialog({ update, onClose, initialPhase = null }) {
+export function UpdateDialog({ update, onClose, initialPhase = null, showSnooze = true }) {
   const { call, host } = useStudy();
   const language = useUiLanguage();
   useInjectCss(css, 'study-update');
@@ -228,7 +228,7 @@ export function UpdateDialog({ update, onClose, initialPhase = null }) {
     <div className="update-footer">
       <a className="update-release-link" href={update.url} target="_blank" rel="noreferrer">{ui('查看发布页')}<Icon className="sh-icon--inline" name="external" /></a>
       <span className="update-footer__actions">
-        {phase.phase !== 'installed' && !stuck && <Button variant="quiet" lock={busy} onClick={later}>{ui('稍后提醒')}</Button>}
+        {showSnooze && phase.phase !== 'installed' && !stuck && <Button variant="quiet" lock={busy} onClick={later}>{ui('稍后提醒')}</Button>}
         {primary}
       </span>
     </div>

@@ -32,6 +32,24 @@ test('the plugin presents itself as StudyHub in the DSH plugin manager', () => {
   }
 });
 
+test('DSH can read the update instructions in each language from the installed package', async () => {
+  const own = meta(manifest.name);
+  for (const [language, check, manual] of [
+    ['zh', '检查更新', '安装第三方插件'],
+    ['en', 'Check for updates', 'Install a third-party plugin'],
+  ]) {
+    const { detail } = own[language];
+    assert.ok(manifest.files.includes(detail), language + ' detail must ship in the full plugin');
+    const page = await readFile(new URL('../' + detail, import.meta.url), 'utf8');
+    assert.ok(page.slice(0, 240).includes(check), language + ' update entry is visible before scrolling');
+    assert.ok(page.includes(manual));
+    assert.match(page, /ericwang1358-dsh-daily-flashcard-/);
+    assert.match(page, /https:\/\/github\.com\/EricWang1358\/dsh-web-studyhub\/releases\/latest\)/);
+    assert.doesNotMatch(page, /\]\((?!https:\/\/)/, 'DSH only makes external links clickable');
+    assert.doesNotMatch(page, /releases\/download\/v\d/, 'installed instructions must survive the next release');
+  }
+});
+
 test('every component row has a readable StudyHub title in both languages', () => {
   const titles = new Set();
   for (const row of rows) {

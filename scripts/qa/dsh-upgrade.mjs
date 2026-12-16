@@ -1,5 +1,5 @@
 /* global document, window, MutationObserver -- recordNotices runs in the browser */
-/* node scripts/qa/dsh-upgrade.mjs --dsh-bin <lib/bin.js> [--dsh-version <x>] [--offline] [--port 3220] [--lang zh|en] [--out <dir>] [--from <tgz>]
+/* node scripts/qa/dsh-upgrade.mjs --dsh-bin <lib/bin.js> [--dsh-version <x>] [--offline] [--plugin-details] [--port 3220] [--lang zh|en] [--out <dir>] [--from <tgz>]
    WP15 end-to-end proof of the in-app upgrade inside a real, isolated DSH web host: whichever release --dsh-bin is (never
    ~/.dsh, never the owner's keys, SSH_TTY set). --dsh-version only adds a check that it is that release.
    1. packs this plugin twice: as it is, and as the next major "-test" with every module under lib/ changed. A real release
@@ -14,6 +14,7 @@
    6. restarts DSH and checks that Settings reports the new version;
    7. every 「已升级到」 notice the page showed from the click on is recorded: exactly one, for the new version, before the restart
       when the new code already ran then and after it otherwise, and reported to the host once (noticeVerdict).
+   --plugin-details: check from the installed StudyHub bundle in Plugins, then follow the same confirmation and install path.
    --from <tgz>: the profile starts on that packed release (an earlier published one, say) instead of the current code.
    --offline: pnpm uses only what its store already holds. pnpm 11 reads pnpm_config_offline and ignores npm_config_offline.
    Output: output/qa/wp15-upgrade/*.png, dsh.log, summary.json (also the first 200 failed browser requests and console errors,
@@ -29,7 +30,7 @@ import YAML from "yaml";
 import { scrubSecrets, scrubProcessEnv } from "./env.mjs";
 import { launchChromium } from "./browser.mjs";
 import { createFakeOpenAI } from "./fake-openai.mjs";
-import { dshPatch, FAKE_KEY_ENV, openDsh, stopTree } from "./dsh-e2e.mjs";
+import { dshPatch, FAKE_KEY_ENV, openDsh, dismissDshIntro, stopTree } from "./dsh-e2e.mjs";
 import { REPO, UPGRADE_NOTICE, fakeRelease, hostProblem, installVerdict, noticeVerdict, offlineEnv, parseArgs, relabelRelease, runningBeforeRestart, systemTar,
   upgradeTestVersion } from "./dsh-upgrade-checks.mjs";
 
@@ -112,28 +113,35 @@ async function bootDsh(bin, { env, cwd, patch, port }) {
 
 /** Bring the StudyHub page up: it opens by itself, offers 新建会话 without a session, or sits behind its sidebar entry. */
 async function ensureStudy(page) {
-  const app = page.locator(".study-app .sidebar").first();
-  for (let i = 0; i < 40 && !await app.count(); i++) {
+  const app = page.locator(".study-app .sidebar:visible").first();
+  for (let i = 0; i < 40 && !await app.isVisible(); i++) {
     const start = page.locator(".studyhub-page-empty button");
-    if (await start.count()) { await start.first().click(); await sleep(3000); continue; }
+    if (await start.first().isVisible()) { await start.first().click(); await sleep(3000); continue; }
     const entry = page.getByText("StudyHub", { exact: true });
     if (i % 5 === 2 && await entry.count()) await entry.first().click().catch(() => {});
     await sleep(1000);
   }
   await app.waitFor({ timeout: 60000 });
-  await sleep(2500);
 }
-async function openStudy(page, url) {
+async function openStudy(page, url, fresh = false) {
   await openDsh(page, url);
-  await sleep(1500);
-  for (let i = 0; i < 4; i++) {
-    const next = page.getByRole("button", { name: /^(继续|稍后配置|跳过|Continue|Configure later|Skip)$/ });
-    if (!await next.count()) break;
-    await next.first().click({ timeout: 5000 }).catch(() => {});
-    await sleep(800);
-  }
+  if (fresh) await dismissDshIntro(page);
   await ensureStudy(page);
 }
+
+async function checkFromPluginDetails(page) {
+  const plugins = page.getByText(/^(插件|Plugins)$/).first();
+  await page.getByText("StudyHub", { exact: true }).first().waitFor({ timeout: 60000 });
+  if (!await plugins.isVisible()) await page.getByText(/^(更多|More)$/).first().click();
+  await plugins.click();
+  const card = page.locator(`[data-plugin-package="${PACKAGE}"]`);
+  await card.getByText("StudyHub", { exact: true }).first().click();
+  const detail = page.locator(`[data-plugin-detail="${PACKAGE}"]`);
+  const action = detail.getByRole("button", { name: /^(检查更新|Check for updates)$/ });
+  await detail.locator('a[href$="/releases/latest"]').first().waitFor();
+  await action.click();
+}
+
 /** Settings › 关于与更新, once it has its answer: the section, and the version it names as running (its first fact). */
 async function readSettings(page) {
   await page.locator('[data-tour="nav-settings"]').first().click();
@@ -231,19 +239,30 @@ export async function runUpgradeProof(options) {
       });
       await context.addInitScript(recordNotices, UPGRADE_NOTICE.source);
       const page = await context.newPage();
+      // An upgrade starts in an existing installation. Do not race DSH's first
+      // session with StudyHub's one-time landing on the workspace panel.
+      await page.addInitScript(() => window.localStorage.setItem("studyhub.welcomed.v1", "1"));
       watch(page);
       return { context, page };
     };
     let { context, page } = await newPage();
     const shot = (name) => page.screenshot({ path: join(options.out, `${name}.png`) });
-    await step("open-study", () => openStudy(page, dsh.url));
-    await step("chip-appears", async () => {
-      await page.locator(".update-chip").first().waitFor({ timeout: 60000 });
-      summary.facts.chip = (await page.locator(".update-chip").first().innerText()).trim();
-      await shot("01-chip");
-    });
+    if (options.pluginDetails) {
+      await step("plugin-details", async () => {
+        await openDsh(page, dsh.url);
+        await dismissDshIntro(page);
+        await checkFromPluginDetails(page);
+      });
+    } else {
+      await step("open-study", () => openStudy(page, dsh.url, true));
+      await step("chip-appears", async () => {
+        await page.locator(".update-chip").first().waitFor({ timeout: 60000 });
+        summary.facts.chip = (await page.locator(".update-chip").first().innerText()).trim();
+        await shot("01-chip");
+      });
+    }
     await step("one-click-upgrade", async () => {
-      await page.locator(".update-chip").first().click();
+      if (!options.pluginDetails) await page.locator(".update-chip").first().click();
       await page.locator(".update-dialog").waitFor();
       await sleep(500);
       await shot("02-dialog");

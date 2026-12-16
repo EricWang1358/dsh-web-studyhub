@@ -91,6 +91,11 @@ async function buildBrowserHarness() {
                 connection: {
                   rpc: {
                     async call(_prefix, _method, payload) {
+                      if (payload?.action?.startsWith('update.') && window.__updateCalls) {
+                        const { action, sessionId, args } = payload;
+                        window.__updateCalls.push({ action, sessionId, args });
+                        return { ok: true, value: window.__releaseReply };
+                      }
                       if (payload?.action === 'runtime.capabilities') return { ok: true, value: [{ api: 'materials.v1' }] };
                       if (payload?.action === 'panel.intent.next') return { ok: true, value: { intent: null } };
                       if (payload?.action === 'materials.document.get') return { ok: true, value: { id: 'doc-1', sources: [] } };
@@ -370,4 +375,76 @@ test('DSH chat boot requests zero StudyHub chunks, survives blocked chunks, and 
   const stylesAfter = await disposePage.evaluate(() => document.head.querySelectorAll('style').length);
   assert.equal(stylesAfter, stylesBefore, 'no <style> elements leak when ctx disposes while chunk import is in-flight');
   assert.deepEqual(disposeErrors, []);
+});
+
+test('DSH plugin details check only on demand, require confirmation, and keep a sessionless or failed check read-only', { timeout: 60000 }, async t => {
+  const { files, hostScript } = await buildBrowserHarness();
+  let browser;
+  try { browser = await launchChromium(); }
+  catch (error) {
+    if (!/browserType\.launch: Executable doesn't exist/.test(String(error.message))) throw error;
+    t.skip('Chromium unavailable'); return;
+  }
+  t.after(() => browser.close());
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 420, height: 760 } });
+  const errors = [], chunks = [];
+  page.on('pageerror', err => errors.push(err.message));
+  await page.route('http://dsh.test/**', route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: HTML });
+    const name = basename(pathname);
+    if (pathname.startsWith('/plugin/') && name !== 'client.js') chunks.push(name);
+    const body = pathname === '/harness.js' ? hostScript : files.get(name);
+    return body ? route.fulfill({ contentType: 'application/javascript; charset=utf-8', body }) : route.abort();
+  });
+  const available = {
+    current: '1.0.0', latest: '2.0.0', newer: true, install: { available: true },
+    assetUrl: 'https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v2.0.0/ericwang1358-dsh-daily-flashcard-2.0.0.tgz',
+  };
+  const mount = async (sessionId, reply) => page.evaluate(({ sessionId, reply }) => {
+    window.__updateCalls = [];
+    window.__releaseReply = reply;
+    window.__dshMount('study-workspace.plugin-updates', undefined, { sessionId });
+  }, { sessionId, reply });
+  const calls = () => page.evaluate(() => window.__updateCalls);
+  const check = page.getByRole('button', { name: '检查更新', exact: true });
+  const dialog = page.getByRole('dialog');
+  await page.goto('http://dsh.test/');
+  await page.evaluate(() => window.__dshHarness.boot());
+  // The manager can reuse the scroll position of a long plugin list.
+  await page.evaluate(() => {
+    document.getElementById('dsh-chat').style.height = '1000px';
+    document.getElementById('dsh-slot').style.height = '1400px';
+    window.scrollTo(0, 1300);
+  });
+  await mount('s', available);
+  await check.waitFor();
+  assert.ok((await check.boundingBox()).y >= 0, 'the update action is in view when opening a scrolled list entry');
+  assert.deepEqual(chunks, [], 'opening plugin details still leaves StudyHub off the boot path');
+  assert.deepEqual(await calls(), []);
+  await check.click();
+  await dialog.getByRole('button', { name: /一键升级到 2\.0\.0/ }).click();
+  await dialog.getByRole('button', { name: '确认升级', exact: true }).waitFor();
+  assert.equal(await dialog.getByText('稍后提醒').count(), 0, 'manual checks do not offer to silence other reminders');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  const oneCheck = sessionId => [{ action: 'update.check', sessionId, args: { force: true, uiLanguage: 'zh' } }];
+  assert.deepEqual(await calls(), oneCheck('s'), 'no install before explicit confirmation');
+  await mount(undefined, { ...available, install: { available: false } });
+  await check.click();
+  await dialog.getByText(/打开一个会话/).waitFor();
+  assert.equal(await dialog.getByRole('button', { name: /升级/ }).count(), 0);
+  assert.equal(await dialog.getByRole('link').getAttribute('href'), 'https://github.com/EricWang1358/dsh-web-studyhub/releases/latest');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  assert.deepEqual(await calls(), oneCheck(''));
+  await mount('s', { ...available, error: 'network' });
+  await check.click();
+  await dialog.getByText(/没能连接 GitHub/).waitFor();
+  await page.evaluate(() => { window.__releaseReply = { current: '2.0.0', latest: '2.0.0', newer: false }; });
+  await dialog.getByRole('button', { name: '重试', exact: true }).click();
+  await dialog.getByText('已是最新版本。').waitFor();
+  assert.deepEqual(await calls(), [...oneCheck('s'), ...oneCheck('s')]);
+  await page.evaluate(() => window.__dshDispose());
+  assert.deepEqual(errors, []);
 });

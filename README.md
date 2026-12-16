@@ -2,6 +2,8 @@
 
 English · [简体中文](README.zh-CN.md)
 
+**Already have StudyHub?** [Update an older copy](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.md#update-studyhub) · [中文更新指南](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.zh-CN.md#更新-studyhub)
+
 Turn your lecture slides into questions that each link back to their page; finish a round and see yourself getting it.
 
 Free and open source, your sources stay on your computer; pick your own model and pay for what you use.
@@ -221,8 +223,12 @@ See [audio import](docs/audio-import.md) and [live class](docs/live-class.md).
 
 DSH plugins do not update themselves, and restarting DSH alone keeps the old version.
 
+Open **Plugins › StudyHub** in DSH settings. Select **Check for updates** next to **Uninstall**, then review and confirm the upgrade.
+
+**No button?** Older installations still show their original description. Open StudyHub’s own **Settings › Backup, import and updates › About & updates › Check for updates**. If that option is missing or StudyHub won’t open, follow the manual steps below.
+
 - **2.1.2 and later:** StudyHub asks GitHub for a new release at most every 6 hours. When there is one, a **Version x.y.z available** chip appears in its sidebar, where x.y.z is the new version. Click it, then **Upgrade to x.y.z** and **Upgrade now**. StudyHub downloads the package, checks it against the release's `SHA256SUMS-x.y.z.txt` and hands it to DSH's plugin manager. If background tasks are running, **Stop tasks and upgrade** stops them and keeps their finished parts. DSH may close the StudyHub page while it installs: open StudyHub again after a moment. The first time the new version opens, it says **Upgraded to x.y.z**, once. The check sends no study data; switch it off in **Settings › Backup, import and updates › About & updates**.
-- **Older versions, or a DSH that cannot install from inside the app:** finish or cancel background tasks, open **Plugins**, uninstall StudyHub, then use **Add plugin** with the new release's package address.
+- **Older versions, or a host without in-app installation.** First download the complete `ericwang1358-dsh-daily-flashcard-VERSION.tgz` from the [latest release](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest). Let background tasks finish. Uninstall StudyHub in **Plugins**, then use **Add plugin** with the full package path or download URL. Enable the plugin.
 
 Some DSH versions (as seen on 0.2.2-rc.5) load the new version at once after a one-click upgrade. StudyHub asks for a restart when the upgrade window is titled **StudyHub x.y.z is waiting for a restart** (the sidebar chip then says **Restart DSH to finish the upgrade**); a window titled **StudyHub x.y.z has been upgraded** needs none. After a manual upgrade, and when StudyHub asks, restart DSH: quit the desktop app fully (including the tray icon) and reopen it, or restart the web service with its original profile and reload the page. A browser refresh alone does not load new plugin code. Your library and settings are kept.
 
