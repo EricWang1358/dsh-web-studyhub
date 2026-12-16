@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Citation review</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.55 system-ui, sans-serif; --line: #81908e66; --accent: #126450; --paper: #f8faf7; --ink: #172f2c; --panel: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #15211f; --ink: #e3f1ee; --panel: #192a26; --accent: #9bdece; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: auto; padding: 2rem 4vw; max-width: 1160px; background: var(--paper); color: var(--ink); overflow-wrap: anywhere; }
+  header, nav, footer { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+  h1, h2, h3, p, fieldset { margin: 0; }
+  h1 { font-size: 1.35rem; margin-inline-end: auto; }
+  h2 { font-size: 1.2rem; margin-bottom: .8rem; }
+  h3, legend { color: var(--accent); font-size: .95rem; font-weight: 650; }
+  p { white-space: pre-wrap; margin: .4rem 0 1rem; }
+  button, label { display: inline-flex; align-items: center; cursor: pointer; padding: .55rem .85rem; border-radius: 8px; font: inherit; }
+  button { color: inherit; border: 1px solid var(--line); background: var(--panel); }
+  button:disabled { opacity: .48; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  label { gap: .4rem; padding-inline: .45rem; }
+  label:has(:checked), button:enabled:hover { background: var(--accent); color: var(--paper); }
+  #progress { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
+  progress { width: 100%; accent-color: var(--accent); height: .6rem; margin: .7rem 0; }
+  main { display: grid; grid-template-columns: 1fr 1.2fr; gap: 1.25rem; margin: .7rem 0 1rem; }
+  article { padding: 1.2rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); min-width: 0; }
+  #text { font-family: Georgia, "Songti SC", serif; font-size: 1.1rem; line-height: 1.8; }
+  fieldset { border: 0; border-top: 1px solid var(--line); min-width: 0; padding: .5rem 0; }
+  fieldset p { margin: .2rem 0 .6rem; }
+  footer { border-top: 1px solid var(--line); padding-top: 1rem; }
+  #finish:enabled { background: var(--accent); color: var(--paper); }
+  #hint, #notice, #message { font-size: .94rem; }
+  #message { color: var(--accent); font-weight: 600; }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; gap: .75rem; }
+    body { padding: 1rem; }
+    #progress { flex-basis: 100%; }
+    article { padding: 1rem; }
+  }
+</style>
+<header><h1 id="title"></h1><button id="language"></button></header>
+<p id="hint"></p>
+<nav>
+  <strong id="progress" aria-live="polite"></strong>
+  <button id="back"></button><button id="next"></button><button id="pending"></button>
+</nav>
+<progress id="bar" aria-labelledby="progress"></progress>
+<main>
+  <article><h2 id="passage"></h2><p id="text"></p></article>
+  <article>
+    <h2 id="question" tabindex="-1"></h2>
+    <h3 id="answerLabel"></h3><p id="answer"></p>
+    <h3 id="explanationLabel"></h3><p id="explanation"></p>
+    <div id="choices"></div>
+  </article>
+</main>
+<footer>
+  <button id="save"></button><button id="resume"></button><input id="file" type="file" hidden accept=".json,application/json">
+  <button id="finish"></button>
+</footer>
+<p id="message" role="status"></p>
+<p id="notice"></p>
+<script type="application/json" id="packet">REVIEW_PACKET</script>
+<script>
+'use strict';
+const packet = JSON.parse(document.getElementById('packet').textContent);
+const refs = packet.cards.flatMap(card => card.citations);
+const ids = new Set(refs.map(item => item.id));
+const $ = id => document.getElementById(id);
+const labels = ['supported', 'paraphrase', 'unsupported'];
+const translations = {
+  en: {
+    title: 'Citation review', language: '中文', passage: 'Source excerpt', answerLabel: 'Proposed answer', explanationLabel: 'Explanation',
+    hint: 'Does each citation support the answer and explanation in context? Choose direct support for a faithful quote, paraphrase for a faithful restatement, or unsupported for missing or insufficient evidence.',
+    back: 'Previous', next: 'Next', pending: 'Find unanswered', save: 'Save draft', resume: 'Load decisions', finish: 'Export decisions',
+    notice: 'Offline. Save a draft before closing. To continue, open this same sheet and load your saved JSON.',
+    counts: (n, total, done, all) => 'Card ' + n + ' of ' + total + ' · ' + done + ' of ' + all + ' citations reviewed',
+    citation: 'Citation', empty: 'No citation supplied', supported: 'Direct support', paraphrase: 'Paraphrase', unsupported: 'Unsupported',
+    loaded: 'Decisions loaded.', invalid: 'This file is invalid or belongs to another review. Your decisions are unchanged.',
+    replace: 'Replace your current decisions with those in this file?', saved: 'Download requested. Check the saved file before closing.',
+  },
+  'zh-CN': {
+    title: '引用盲审', language: 'English', passage: '原文片段', answerLabel: '给出的答案', explanationLabel: '解析',
+    hint: '结合原文，逐条判断引文能否支持答案和解析。引文直接支持时选「直接支持」，意思准确但换了说法时选「准确转述」，缺失、无关或证据不够时选「不支持」。',
+    back: '上一题', next: '下一题', pending: '找未审的题', save: '保存草稿', resume: '导入记录', finish: '导出判定',
+    notice: '本页离线工作。关闭前请保存草稿，下次打开同一个审阅页，导入保存的 JSON 就能接着审。',
+    counts: (n, total, done, all) => '第 ' + n + ' / ' + total + ' 题 · 已审 ' + done + ' / ' + all + ' 条引文',
+    citation: '引文', empty: '未提供引文', supported: '直接支持', paraphrase: '准确转述', unsupported: '不支持',
+    loaded: '已导入记录。', invalid: '文件格式有误或不属于这份审阅，当前记录已保留。',
+    replace: '用导入的判定替换当前记录吗？', saved: '已请求下载，关闭前请确认文件已保存。',
+  },
+};
+let locale = navigator.language.startsWith('zh') ? 'zh-CN' : 'en';
+let current = 0;
+let votes = new Map();
+let dirty = false;
+const t = () => translations[locale];
+const unfinished = card => card.citations.some(c => !votes.has(c.id));
+function progress() {
+  $('progress').textContent = t().counts(current + 1, packet.cards.length, votes.size, ids.size);
+  $('bar').max = ids.size;
+  $('bar').value = votes.size;
+  $('back').disabled = current === 0;
+  $('next').disabled = current + 1 === packet.cards.length;
+  $('pending').disabled = votes.size === ids.size;
+  $('finish').disabled = votes.size !== ids.size;
+}
+function element(tag, content) {
+  const node = document.createElement(tag);
+  node.textContent = content;
+  return node;
+}
+function citation({ id, quote }, i) {
+  const group = document.createElement('fieldset');
+  group.append(element('legend', t().citation + ' ' + (i + 1)), element('p', quote || t().empty));
+  for (const value of labels) {
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = id;
+    radio.value = value;
+    radio.checked = votes.get(id) === value;
+    radio.addEventListener('change', () => {
+      votes.set(id, value);
+      dirty = true;
+      $('message').textContent = '';
+      progress();
+    });
+    const label = element('label', t()[value]);
+    label.prepend(radio);
+    group.append(label);
+  }
+  return group;
+}
+function show(index, scroll = true) {
+  current = index;
+  document.documentElement.lang = locale;
+  document.title = t().title;
+  for (const key of Object.keys(t())) {
+    if ($(key)) $(key).textContent = t()[key];
+  }
+  const card = packet.cards[current];
+  $('text').textContent = card.passage;
+  $('question').textContent = card.question;
+  $('answer').textContent = card.answer;
+  $('explanationLabel').hidden = $('explanation').hidden = !card.explanation;
+  $('explanation').textContent = card.explanation;
+  $('choices').replaceChildren(...card.citations.map(citation));
+  $('message').textContent = '';
+  progress();
+  if (scroll) {
+    $('question').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+}
+function download(complete) {
+  if (complete && votes.size !== ids.size) return;
+  const data = {
+    version: packet.version, packetId: packet.packetId,
+    labels: refs.filter(ref => votes.has(ref.id)).map(({ id }) => ({ id, label: votes.get(id) })),
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = (complete ? 'decisions-' : 'draft-') + packet.packetId.slice(0, 10) + '.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  dirty = false;
+  $('message').textContent = t().saved;
+}
+async function resume(file) {
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.version !== packet.version || data.packetId !== packet.packetId || !Array.isArray(data.labels)) throw Error();
+    const next = new Map();
+    for (const { id, label } of data.labels) {
+      if (!ids.has(id) || next.has(id) || !labels.includes(label)) throw Error();
+      next.set(id, label);
+    }
+    if (votes.size && !window.confirm(t().replace)) return;
+    votes = next;
+    dirty = false;
+    show(Math.max(0, packet.cards.findIndex(unfinished)));
+    $('message').textContent = t().loaded;
+  } catch {
+    $('message').textContent = t().invalid;
+  } finally {
+    $('file').value = '';
+  }
+}
+$('language').onclick = () => { locale = locale === 'en' ? 'zh-CN' : 'en'; show(current, false); };
+$('back').onclick = () => show(current - 1);
+$('next').onclick = () => show(current + 1);
+$('pending').onclick = () => show(packet.cards.findIndex(unfinished));
+$('save').onclick = () => download(false);
+$('finish').onclick = () => download(true);
+$('resume').onclick = () => $('file').click();
+$('file').onchange = () => resume($('file').files[0]);
+window.addEventListener('beforeunload', event => {
+  if (dirty) { event.preventDefault(); event.returnValue = true; }
+});
+show(0, false);
+</script>
+</html>

@@ -105,12 +105,18 @@ function inspectOnePass(cards, sample, seenObjectives, seenQuotes) {
   return { accepted, dropped };
 }
 
+/** The same references for offline review and aggregate scoring, including a missing citation. */
+export function cardEvidence(sample, card, onePass) {
+  const refs = onePass ? [{ sourceId: sample.source.id, quote: card?.quote }] : card?.citations;
+  return (Array.isArray(refs) && refs.length ? refs : [null]).map(ref => ({
+    quote: typeof ref?.quote === 'string' ? ref.quote : '',
+    prediction: locatedPrediction(sample, ref),
+  }));
+}
+
 function scoredAttempt(sample, cards, refused, onePass) {
   return cards.length
-    ? cards.flatMap(card => {
-      const refs = onePass ? [{ sourceId: sample.source.id, quote: card?.quote }] : card?.citations;
-      return (refs?.length ? refs : [null]).map(ref => locatedPrediction(sample, ref));
-    })
+    ? cards.flatMap(card => cardEvidence(sample, card, onePass).map(ref => ref.prediction))
     : [{ targetId: sample.target.id, refused }];
 }
 
