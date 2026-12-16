@@ -169,6 +169,28 @@ test('validateStoredJob rejects duplicate keys and dangling attempt, step, or ev
   assert.equal(validateStoredJob(distinctChannels).deliveries.length, 2);
 });
 
+test('a non-object manifest cannot acknowledge a Job that vanishes on reopen', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'job-manifest-shape-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'manifest.json');
+  let projections = 0;
+  const store = createManifestJobStore(file, { projectLegacy: () => { projections++; return {}; } });
+  for (const text of [' [ { "original": true } ]\n', ' [] ', 'null', '"older"', '0', 'true']) {
+    await writeFile(file, text);
+    await assert.rejects(store.save(baseStoredJob(), { expectedRevision: null }), { code: 'invalid-store-shape' });
+    assert.equal(await readFile(file, 'utf8'), text, 'an invalid manifest keeps its original bytes');
+    await assert.rejects(store.load(), { code: 'invalid-store-shape' });
+  }
+  assert.equal(projections, 0);
+  await writeFile(file, '{"legacy":true}');
+  assert.equal(await store.load(), null);
+  const saved = await store.save(baseStoredJob(), { expectedRevision: null });
+  assert.equal(saved.revision, 1);
+  assert.deepEqual(await createManifestJobStore(file).load(), saved);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).legacy, true);
+  assert.equal(projections, 1);
+});
+
 test('createManifestJobStore enforces revision checks and job-identity-conflict without overwriting disk', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'store-contract-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
