@@ -7,7 +7,7 @@
    without whitespace, keep working. Pure helpers, no DOM. */
 import { splitStudyMath } from '../../study-media.js';
 import { findFootnotes, fenceOpenAfter } from '../../../lib/contracts/page-footnotes-contract.js';
-import { sectionsOf, isSectionLabel, isTranscriptFurniture } from '../../../lib/sections.js';
+import { sectionsOf, isSectionLabel, isTranscriptFurniture } from '../../../lib/contracts/coverage-resume.js';
 
 const SENTENCE_END = /[。．.!！?？；;:：,，、…)）”"』」\]]$/;
 const HEADING_MAX = 60;

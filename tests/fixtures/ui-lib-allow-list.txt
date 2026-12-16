@@ -6,7 +6,6 @@
 lib/application-messages-en.js | The English client catalogue loads translated backend messages on demand.
 lib/application-messages.js | The UI translates the same error and status messages the host emits.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
-lib/contexts/notes/note-links.js | Notes resolves the shared links and automatic titles written by the host.
 lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
 lib/contracts/board.js | Study Board and its launch controls use the same task projections, optimistic actions and link eligibility as the host.
 lib/contracts/book/content.js | The book reading view projects saved note blocks, selection anchors and mistakes without write helpers.
@@ -16,7 +15,7 @@ lib/contracts/book/plan.js | Book plans show the shared weekly range, exam hando
 lib/contracts/course-method-card.js | The card requests the host stage view and falls back to the same progress, readiness and schedule for full state.
 lib/contracts/course-method-contract.js | Course methods and guided practice share stage options and grading with the host.
 lib/contracts/course-scope.js | Course pickers and scoped views share hierarchy, source membership, and source-based course selection with the host.
-lib/contracts/coverage-resume.js | Generation, Draft, Manage and the task console share coverage, continuation and saved review state. Draft JSON uses the authoring field rules.
+lib/contracts/coverage-resume.js | Reader and Generation share source sections and evidence exclusions. Draft, Manage and the task console use coverage, continuation and saved review state. Draft JSON uses the authoring field rules.
 lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material roles, defaults, saved point lists and course sample-paper choices.
 lib/contracts/exam-run.js | Written exams and mock papers share the host count range and run clock.
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
@@ -25,7 +24,7 @@ lib/contracts/jev-contract.js | Experimental Jev controls share provider choices
 lib/contracts/job-contract.js | Browser jobs share status, stages, archive identity and usage. The task console loads the timing projection when it opens.
 lib/contracts/live-transcript.js | Live Class shares transcript excerpt selection and Chinese-display rules with the host.
 lib/contracts/local-tool-progress.js | The local transcription, loopback and PDF converter cards use the stage names reported by their installers.
-lib/contracts/markdown-contract.js | Markdown rendering and Book exports share fence and citation syntax with the writers.
+lib/contracts/markdown-contract.js | Notes, Markdown and Book exports share automatic titles, link destinations, fence and citation syntax with the writers.
 lib/contracts/materials/document-file.js | Import, the source picker and document viewer share host file types, converted JSON detection, limits and rejection codes.
 lib/contracts/materials/document-groups.js | Sources and Reader share document identity, page grouping and unread visual markers.
 lib/contracts/materials/linked-card-projection.js | Reader and review share linked-card identities and mastery summaries.
@@ -46,7 +45,6 @@ lib/job-contract.js | The task console adapts legacy snapshots which lack an emb
 lib/learner.js | Coach settings display the available learner preference vocabulary.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
 lib/repair-evidence.js | Draft displays the repair evidence emitted by its review and validation jobs.
-lib/sections.js | Reader outlines and coverage forms use the same sections as host coverage calculations.
 lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
 lib/study-image-markdown.js | Draft previews read the saved local image markers used by the host.
 lib/usage-registry.js | Usage surfaces label the stable operation names written to usage entries.

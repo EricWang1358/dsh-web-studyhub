@@ -19,7 +19,7 @@ import { useStudy } from './study-context.jsx';
 import NoteDraft from './NoteDraft.jsx';
 import { modelReadiness } from './generation-status.js';
 import { useUndoable } from './use-undoable.js';
-import { noteAutoTitle, parseCiteHref } from '../lib/contexts/notes/note-links.js';
+import { noteAutoTitle, parseCiteHref } from '../lib/contracts/markdown-contract.js';
 import { buildNotePracticeScope, countNotesWithCards, filterNotesWithCards } from './notes-practice-bridge.js';
 
 const MarkdownCodeEditor = deferredView(() => import('./editor/MarkdownCodeEditor.jsx'), {
