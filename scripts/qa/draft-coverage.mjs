@@ -122,18 +122,29 @@ export async function runDraftQa(options) {
           if (await fold.count() && !await fold.evaluate((element) => element.open)) await fold.locator("summary").first().click();
           await page.locator(".draft-row .draft-open").first().click();
         }
-        await page.getByRole("button", { name: controlName(t, "发布并开始练") }).first().waitFor({ timeout: 15000 });
+        await page.getByRole("button", { name: controlName((zh) => t(zh, "Publish and practise"), "发布并开始练") }).first().waitFor({ timeout: 15000 });
         if (strict) await page.locator(".draft-page [data-coverage-line]").first().waitFor({ timeout: 15000 });
         await settle();
         const said = (await page.locator(".draft-page").first().innerText()).replace(/\s+/g, " ");
         facts.draftPage = said.slice(0, 700);
-        const top = await page.evaluate(() => { const card = document.querySelector(".draft-card"); return card ? Math.round(card.getBoundingClientRect().top) : null; });
+        const { top, promptBottom, barTop } = await page.evaluate(() => {
+          const card = document.querySelector(".draft-card");
+          const prompt = card?.querySelector(".draft-card__prompt");
+          const bar = document.querySelector("[data-draft-bar]");
+          return {
+            top: card ? Math.round(card.getBoundingClientRect().top) : null,
+            promptBottom: prompt?.getBoundingClientRect().bottom,
+            barTop: bar?.getBoundingClientRect().top,
+          };
+        });
         facts.firstQuestionTop = top; facts.viewport = options.height;
+        facts.firstPrompt = { promptBottom, barTop };
         if (strict) {
           assert.equal(said.split(figure).length - 1, 1, `the coverage ${figure} is written once on the draft page`);
           assert.doesNotMatch(said, /每个小节都有题|Every section has questions/);
           assert.match(said, t(/不在计划里/, /outside the plan/));
           assert.ok(top !== null && top < options.height - 60, `the first question starts at ${top}px of a ${options.height}px screen`);
+          assert.ok(promptBottom <= Math.min(barTop, options.height), `the first prompt must clear the publish bar (prompt bottom ${promptBottom}px, bar top ${barTop}px)`);
         }
         await noOverflow("draft");
       });

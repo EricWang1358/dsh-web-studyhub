@@ -399,6 +399,12 @@
   }
   @container study (max-width:720px) {
     :is(.study-app, .study-seat) {
+      /* Let the review action share the header when both labels fit. Leave flex-wrap in charge at smaller widths. */
+      .draft-page__header { gap: var(--space-2); margin-bottom: var(--space-3); }
+      .draft-page__heading { flex-basis: max-content; }
+      .draft-page__coverage { gap: var(--space-2); }
+      .draft-edit-heading { margin-top: var(--space-4); }
+      .draft-card:not([open]) { padding-block: var(--space-2); }
       .draft-title-field { flex-direction: column; align-items: stretch; gap: var(--space-1-5); }
     }
   }
