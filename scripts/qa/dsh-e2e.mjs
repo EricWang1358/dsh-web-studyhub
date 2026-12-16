@@ -660,11 +660,14 @@ export async function runDshE2e(options) {
         for (const end = Date.now() + 90000; Date.now() < end && task.status === "running"; await sleep(500))
           task = ((await call("snapshot")).assist || []).find((item) => item.id === started.id) || task;
         const saved = await followups() - savedBefore;
-        Object.assign(ask, { status: task.status, message: task.message || "", childId: task.childId || null, reused: task.reused ?? null, saved });
-        const worker = model.log.slice(requestsBefore).filter((entry) => entry.handled);
+        Object.assign(ask, { status: task.status, message: task.message || "", repaired: task.repaired === true, childId: task.childId || null, reused: task.reused ?? null, saved });
+        // A malformed worker reply can trigger a separate direct repair. Count the original request even when the fake missed it.
+        const hasPersona = (entry) => /StudyHub background worker/.test(entry.systemText || "");
+        const worker = model.log.slice(requestsBefore).filter((entry) => entry.handled || hasPersona(entry)
+          || entry.systemText?.includes("Complete only this bounded study task. Return JSON; no tools or delegation."));
         ask.workerRequests = worker.length;
         ask.toolsOffered = [...new Set(worker.flatMap((entry) => entry.tools))].sort();
-        ask.workerPersona = worker.some((entry) => /StudyHub background worker/.test(entry.systemText || ""));
+        ask.workerPersona = worker.some(hasPersona);
         // The host's own record of the child's session: its token usage and the timing its 会话统计 shows (TTFT, decode speed).
         if (ask.childId) {
           const projected = await rpc("session/projections", { args: { request: { sessionId: ask.childId } } }).catch((error) => ({ error: String(error) }));
@@ -685,6 +688,7 @@ export async function runDshE2e(options) {
         const usage = ask.hostUsage, counted = usage && ["uncachedInputTokens", "outputTokens"].some((key) => Number(usage[key]) > 0);
         problems.push(ask.runtime !== "subagent" && `${which}: the helper ran as ${ask.runtime}, not as a DSH sub-agent`,
           ask.status !== "done" && `${which}: the task ended ${ask.status} (${ask.message})`,
+          ask.repaired && `${which}: the worker reply required a direct repair`,
           ask.saved !== 1 && `${which}: ${ask.saved} answers saved on the card, not 1`,
           !ask.childId && `${which}: the task names no child`,
           // a reused child answers through followup(): the request carries the same tools and persona as its first turn

@@ -311,6 +311,16 @@ test('exception: delegation keeps the DSH 0.2.0-rc.2 continuable background mode
   }
 });
 
+test('older DSH installs the Cordis package without enabling it in the standard preset (#2676)', async t => {
+  const plugins = (await preset()).config.plugins;
+  for (const [version, host] of Object.entries(HOSTS)) {
+    const scope = scopeOf(await fakeHost(t, { ...host, cordis: true }));
+    const enabled = effective(plugins, scope).filter(row => !row.disabled).map(row => row.name);
+    assert.ok(!enabled.includes('@deepseek-ai/dsh-tool-cordis'), version);
+    assert.equal(enabled.includes('@deepseek-ai/dsh-tool-office'), host.office, version);
+  }
+});
+
 test('DSH 0.3.0-rc.1 adds Cordis inspection and replaces office with document tools', async t => {
   const plugins = (await preset()).config.plugins;
   for (const [cordis, office] of [[true, false], [false, false], [true, true]]) {
