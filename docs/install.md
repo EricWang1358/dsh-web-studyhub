@@ -156,6 +156,10 @@ Open **Plugins › StudyHub** in DSH settings. Select **Check for updates** next
 
 **No button?** Older installations still show their original description. Open StudyHub’s own **Settings › Backup, import and updates › About & updates › Check for updates**. If that option is missing or StudyHub won’t open, follow the manual steps below.
 
+**StudyHub missing from the sidebar after an npm or dsh-market install?** Open `@ericwang1358/dsh-daily-flashcard` in DSH’s **Plugins** list. Even if it says **Not running** or reports a version conflict, let DSH finish checking. If you see **Update to 5.9.0** or a later version in the upper right, let background tasks finish, select it and confirm with **Update**. Only reinstall manually if no compatible update appears or the update fails.
+
+A package name alone can resolve to an older release. For npm, enter the name and exact version in **Package name or address**, for example `@ericwang1358/dsh-daily-flashcard@5.9.0`. Replace the version with the one you want from npm. If the catalog or registry is behind, use the full GitHub package.
+
 ### Upgrade in one click (2.1.2 and later)
 
 Automatic update checks normally use a 6-hour cache and retry sooner after a failure. **Check for updates** queries immediately, even within that window or with automatic checks off. Checks send no study data and do not install anything. If GitHub's API is rate limited (anonymous requests are capped at 60 an hour per network address, which people sharing one outgoing address can exhaust) or unreachable, StudyHub asks the plain GitHub release page for the newest version instead; that answer carries no release notes, so use the release page link. Only when both routes fail does the page report the failure, and a rate limit is reported as a rate limit with the time it should recover, not as a network problem. When a release is newer than the installed version, a **Version x.y.z available** chip appears in StudyHub's sidebar, where x.y.z is the new version.
@@ -182,9 +186,9 @@ If the sidebar still says **Restart DSH to finish the upgrade** after you restar
 
 Use these steps before 2.1.2, when DSH cannot install plugins from inside the app, or after a failed upgrade (the dialog then offers **Upgrade manually instead**). Finish or cancel background tasks first.
 
-1. First download the complete `ericwang1358-dsh-daily-flashcard-VERSION.tgz` from the [latest release](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest). Keep it packed. You can also copy the full `.tgz` download URL from the upgrade dialog. The npm package name alone may install an older version.
+1. First download the complete `ericwang1358-dsh-daily-flashcard-VERSION.tgz` from the [latest release](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest). Keep it packed. You can also copy the full `.tgz` download URL from the upgrade dialog.
 2. Open DSH's **Plugins** page, find StudyHub and click **Uninstall**.
-3. Return to the plugin list, select **Add plugin**, then **Install a third-party plugin** if prompted. Enter the full file path or download URL and select **Enable** once installed.
+3. Return to the plugin list, select **Add plugin**, then **Install a third-party plugin** if prompted. In **Package name or address**, enter the full file path or download URL. Select **Install**, then **Enable now** or **Enable**.
 4. Restart DSH as in step 5 above.
 
 If you installed the search extension, most upgrades leave it alone: it needs updating only when a release changed the extension itself. Then **Settings › Backup, import and updates › About & updates** says so and offers **Update the search extension**. Whether DSH needs a restart after that update is what the message there says.
