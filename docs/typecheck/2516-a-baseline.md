@@ -406,4 +406,18 @@ Strict core grows from 38 to 39 repository JavaScript files with zero diagnostic
 
 Mutations in the actual round implementation reject a string deadline, an abort controller passed as a timer handle, a substituted preparation argument, and a string stored as a round result. The fake production executor runs completed and stalled rounds, confirms pause time is excluded, and retains approved questions on learner cancellation both before and after the change. The preview tests still assert zero calls. The uncached host emits byte-identical browser assets with six workspace dependency waves.
 
-B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.
+### Jobs contract readers
+
+From `fac7f0293`, adding `lib/jobs/contract.js` to strict core takes the compiler graph from 28 to 29 roots and from 49 to 54 repository JavaScript files. The five new files are the entry, `contract-schema.js`, `validate.js`, `validate-shape.js` and `validate-primitives.js` under `lib/jobs/`. The registry already brought in `constants.js`. No root was removed. The standalone reader check falls from 139 diagnostics to zero.
+
+The v2 projection derives required, required-but-nullable and optional fields from the checks that run when reading. For example, a missing active attempt ID and a missing request count are errors, but null is a valid value for each. The archive projection knows the subset its producer supplies. Reading an unknown value tagged v1 still only establishes its version. Neither reader promotes stored data.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/jobs/contract.js
+    node --test --test-concurrency=4 tests/unified-runtime-*.test.mjs tests/job-contract.test.mjs tests/job-archive*.test.mjs tests/type-weight-ratchet.test.mjs tests/runtime-lazy-boot.test.mjs
+
+For a negative control, temporarily assign `call.observation.requestCount = "one"` in the calls loop in `lib/jobs/validate.js`. The strict check reports TS2322. Removing that line restores the clean check. Other probes rejected an omitted nullable key, an invalid physical status, a misspelled step field, a nested function in plain data, and a v2 field typo through an untyped input. The four runtime fixtures cover queued, running, checkpoint-paused and retried records.
+
+This adds the public readers. Lifecycle execution, persistence and the rest of the Jobs graph still need separate checks.
