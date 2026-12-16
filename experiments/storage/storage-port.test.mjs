@@ -1,15 +1,34 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { StudyRuntime } from '../../lib/runtime.js';
 import { LATEST_VERSION, Store } from '../../lib/store.js';
 import { openDatabase } from './sqlite.mjs';
 import { openStorage, seedSqliteFromJson } from './storage-port.mjs';
+
+test('the offline rollback example keeps a scheduled review and note across two interrupted saves', async () => {
+  const cli = fileURLToPath(new URL('./roundtrip.mjs', import.meta.url));
+  const { stdout } = await promisify(execFile)(process.execPath, [cli], { windowsHide: true, timeout: 90_000 });
+  const report = JSON.parse(stdout);
+  const initial = { revision: 1, cards: 24, reviewed: 12, notes: 3 };
+  const edited = { revision: 2, cards: 24, reviewed: 13, notes: 4 };
+  assert.deepEqual(report.original, initial);
+  assert.deepEqual(report.copied, initial);
+  assert.deepEqual(report.interruptedWrite, initial);
+  assert.deepEqual(report.reviewed, edited);
+  assert.deepEqual(report.interruptedReturn, edited);
+  assert.deepEqual(report.restored, { ...edited, revision: 3 });
+  assert.equal(report.note, '比较中间值后，先判断哪一半可以排除。');
+  assert.equal(report.due, '2026-12-19T08:00:00.000Z');
+  assert.ok(report.unchangedSourceFiles > 1);
+});
 
 const portModule = new URL('./storage-port.mjs', import.meta.url).href;
 const legacy = {
