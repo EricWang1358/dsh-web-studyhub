@@ -39,6 +39,12 @@ The storage-port comparison follows #2509's durability checks. The reader baseli
 | #2519 Spring retrieval | [10,000-passage report](../packages/studyhub-spring/README.md#2519-候选池对照), [candidate depth](https://github.com/EricWang1358/dsh-web-studyhub/pull/2544), [Chinese lexical experiment](https://github.com/EricWang1358/dsh-web-studyhub/pull/2562), [cold HNSW restart](https://github.com/EricWang1358/dsh-web-studyhub/pull/2654) | A verified graph reload took 0.51–0.61 s through its first lookup and preserved all 200 ordered candidate lists. The test uses the graph in isolation. Full hybrid recall, latency and RSS targets remain open, including the ONNX allocation cost. |
 | #2520 Runtime positioning | [Evidence and review](https://github.com/EricWang1358/dsh-web-studyhub/pull/2539), [bilingual first read](https://github.com/EricWang1358/dsh-web-studyhub/pull/2643) | Both first-read checks finished within 20 seconds. The owner retained the current directories, release policy and CI. The [5.8.0 pairing evidence](package-inventory.md#what-ran-against-published-bytes) covers both retrieval archives. [Revisit criteria](package-inventory.md#decision-on-repository-versions-and-checks) cover layout, release and verification changes. |
 
+### Owner decisions on 2026-12-16
+
+- #2510 keeps JSON as the production store. Demonstrate reversible SQLite migration only on a disposable sample library. A production migration requires a separate decision.
+- #2513 keeps the current directories and installation entry points. The [offline regression](core-boundary-inventory.md#reopen-a-saved-review-offline) verifies a saved review in a second process.
+- #2519 pauses Spring performance work in favor of DSH and Windows. On the 10,000-passage sample with 200 queries, raising candidate depth from 10 to 60 increased final Recall@10 from 0.1425 to 0.1550. Keep the existing production depth. The remaining targets are open.
+
 ## Reproduction and review
 
 The English and Chinese engineering highlights point to the same source for four recorded browser figures and the three fast regression cases. On Windows with Node 22.22.3, at `d47517efb`, the following command returned 0 with all three cases passing again. See the [highlight evidence](engineering-highlights.md) for the inputs, result definitions and links.

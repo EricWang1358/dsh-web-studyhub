@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { StudyService } from '../../lib/service.js';
 import { createFakeModel, FAKE_MODEL_ROUTE } from '../../scripts/fake-model.mjs';
 
@@ -43,8 +45,17 @@ export async function runOfflineExample() {
     const review = stored.deck.cards[0]?.review;
     assert.ok(Number.isFinite(Date.parse(review?.due_at)) && review.repetitions > 0);
     assert.ok(modelCalls > 0);
+    await service.dispose();
+    service = null;
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      '--import', new URL('./without-dsh.mjs', import.meta.url).href,
+      fileURLToPath(new URL('./reopen.mjs', import.meta.url)), root, deck.id, card.id,
+    ], { env: { ...process.env, STUDYHUB_CORE_GRAPH: process.env.STUDYHUB_CORE_REOPEN_GRAPH || '' }, encoding: 'utf8' });
+    const reopened = JSON.parse(stdout);
+    assert.equal(reopened.id, card.id);
+    assert.deepEqual(reopened.review, review, 'the full schedule, including due_at, survives reopening');
     return { importedSources: 1, generatedCards: draft.cards.length, publishedCards: result.accepted,
-      reviewedCards: 1, repetitions: review.repetitions, fakeModelCalls: modelCalls };
+      reviewedCards: 1, repetitions: reopened.review.repetitions, reopenedCards: 1, fakeModelCalls: modelCalls };
   } finally {
     try { await service?.dispose(); }
     finally { await rm(root, { recursive: true, force: true }); }

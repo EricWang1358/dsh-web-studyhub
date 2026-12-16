@@ -173,10 +173,23 @@ test('import and ordinary authoring do not read the interview reference, and rol
   assert.equal(JSON.parse(output).attempts, 2, 'retry the failed read once and reuse the successful result');
 });
 
-test('guarded offline example imports, generates, publishes and studies a card', () => {
+test('guarded offline example imports, generates, publishes and reopens a reviewed card in a fresh process', () => {
   const run = execFileSync(process.execPath, ['--import', './experiments/core/without-dsh.mjs', 'experiments/core/example.mjs'],
     { cwd: rootPath, encoding: 'utf8' });
   const { fakeModelCalls, ...expected } = JSON.parse(run);
-  assert.deepEqual(expected, { importedSources: 1, generatedCards: 1, publishedCards: 1, reviewedCards: 1, repetitions: 1 });
+  assert.deepEqual(expected, { importedSources: 1, generatedCards: 1, publishedCards: 1, reviewedCards: 1, repetitions: 1, reopenedCards: 1 });
   assert.ok(fakeModelCalls > 0);
+});
+
+test('offline example refuses a DSH import and network access even when the caller catches the error', () => {
+  const probe = `
+    import assert from 'node:assert/strict';
+    const blocked = /Offline core proof encountered a DSH import/;
+    await assert.rejects(import('@deepseek-ai/dsh'), blocked);
+    assert.throws(() => fetch('data:text/plain,offline'), /Offline core proof attempted a network request/);
+    console.log('blocked');
+  `;
+  const result = execFileSync(process.execPath, ['--import', './experiments/core/without-dsh.mjs', '--input-type=module', '--eval', probe],
+    { cwd: rootPath, encoding: 'utf8', env: { ...process.env, STUDYHUB_CORE_GRAPH: '' } });
+  assert.equal(result.trim(), 'blocked');
 });

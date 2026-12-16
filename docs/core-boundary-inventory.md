@@ -28,7 +28,15 @@ The parity test runs the same Bank reads, append receipts and conflicts through 
 
 Full CI runs the isolated check after the regular install warms the npm cache. The check copies tracked inputs into a temporary directory outside the checkout, installs only locked production dependencies, verifies no DSH peer packages were installed, and records the example's resolved import edges. The Windows run from base `5172fe58dd93e08fdfe881d06057d73a81eb52b4` plus the D changes installed 29 packages, completed one import, generation, publication, review and repetition, and recorded four fake model calls, 3,077 edges and 736 resolved modules. The last two counts describe the observed runtime and can vary with Node and platform.
 
-This graph covers the imports taken by the example, including lazy imports reached in that run. At `589beed7e54bf1c8f6dcba8a0ee6ba8e20c2f79d`, a second Windows run used a physical copy of 29 locked runtime dependencies with the DSH peers omitted. It completed the same flow with four deterministic in-process model replies and recorded 3,130 import edges across 759 resolved modules, including no `lib/host.js`. The experiment calls `StudyService` directly. A separately installable Core package and a portable snapshot contract remain open.
+This graph covers the imports taken by the example, including lazy imports reached in that run. At `589beed7e54bf1c8f6dcba8a0ee6ba8e20c2f79d`, a second Windows run used a physical copy of 29 locked runtime dependencies with the DSH peers omitted. It completed the same flow with four deterministic in-process model replies and recorded 3,130 import edges across 759 resolved modules, including no `lib/host.js`. The experiment calls `StudyService` directly. The 2026-12-16 decision for #2513 keeps the current directories, installation entry points and package boundaries. The offline example stays in the regression suite.
+
+### Reopen a saved review offline
+
+After publishing and reviewing one card, the example disposes its service. A fresh Node process opens the same disposable library and reads the original card by ID through `bank.get`. It must return every saved scheduling field, including `due_at` and `repetitions`. A new process cannot rely on the first process's in-memory Store cache. Both processes install [the offline guard](../experiments/core/without-dsh.mjs). The regression test also attempts a DSH import and a fetch of a local data URL and requires both refusals.
+
+The [clean install check](../experiments/core/check-isolated.mjs) records separate import graphs. The first must reach the service, Bank, FSRS and the injected model. The [reader](../experiments/core/reopen.mjs) must reach the service, Bank and Store without loading the model fixture. Neither graph may load `lib/host.js`.
+
+On Windows with Node 24.15.0, the isolated install used 29 production packages. The run produced one source, one generated and published card, one repetition and one reopened card. The first process used four fake model calls and resolved 768 modules across 3,151 edges. The reader resolved 268 modules across 719 edges. The checks enforce the data and module boundaries without pinning platform-specific graph sizes.
 
 ## Native Host activation
 
