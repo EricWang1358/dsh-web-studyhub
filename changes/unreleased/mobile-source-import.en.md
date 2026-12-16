@@ -1,1 +1,0 @@
-- **Adding materials on a phone** keeps the file picker in place as the list grows. A second import leaves the previous title where it was when its “Just imported” label disappears. Not verified: iOS Safari and Android WebView.

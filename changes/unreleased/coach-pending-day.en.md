@@ -1,1 +1,0 @@
-- **Variant batches stay visible while their results are saved.** A pending batch still counts toward the daily limit, so saving the last batch no longer opens an extra slot. Not verified: a live provider run across midnight.

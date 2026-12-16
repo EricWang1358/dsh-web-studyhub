@@ -2,6 +2,24 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.9.0 — 2026-12-16
+
+**Still seeing only Uninstall?** Open StudyHub and check for updates in **Settings › Backup, import and updates › About & updates**. If StudyHub won’t open, [download the complete 5.9.0 package](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.0/ericwang1358-dsh-daily-flashcard-5.9.0.tgz) and wait for active tasks to finish. In the same DSH profile, uninstall the old copy under **Plugins**, choose **Add plugin**, then **Install third-party plugin** if prompted, and enter the full path to the `.tgz` file. Enable StudyHub and restart DSH. Updating DSH alone leaves the old plugin in place.
+
+- **Check for StudyHub updates from DSH’s Plugins page.** Open the StudyHub entry and select **Check for updates** next to Uninstall. Review and confirm before installation. DSH 0.3.0-rc.3 also displays the guide in Chinese or English. DSH 0.2.0-rc.2 shows the button without the guide. Older copies of StudyHub keep their original page. Use StudyHub’s own update settings or the [manual upgrade guide](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.md#update-studyhub) to get this version. Not verified: the native DSH desktop window.
+- **StudyHub background helpers stay tool-free on DSH 0.3.0-rc.3.** They no longer receive Computer Use. Choose Study mode or Standard for StudyHub tools. The built-in Chat mode only offers available web tools. Not verified: responses from a paid model.
+- **Study mode follows your DSH version's standard tools.** Older installations that include the Cordis package but leave its tools out of standard mode keep them out of study mode too. Not verified: third-party DSH distributions.
+- **The terminal and desktop now use the same language for model labels and error messages.** In English, the default model name and messages about your library, retrieval tools and updates stay in English. Custom model names are kept as entered. Not verified: live model requests and packaged desktop installers.
+- **The home card now suggests activities you can open.** When there is no main chat, the card skips guided study and suggests the next available activity. If none is available, the extra line stays hidden. Not verified: packaged desktop installers.
+- **Copied desktop prompts now tell your outside AI how to save its work.** It writes new questions as drafts for review, keeps existing questions separate and checks what StudyHub actually saved. Not verified: third-party AI clients and packaged installers.
+- **Adding materials on a phone** keeps the file picker in place as the list grows. A second import leaves the previous title where it was when its “Just imported” label disappears. Not verified: iOS Safari and Android WebView.
+- **The Jev connection check now finishes cleanly on Windows.** A successful check could print its last result and then report a failed process. The script now lets Node finish writing before it returns the result. Not verified: live provider connections.
+- **Variant batches stay visible while their results are saved.** A pending batch still counts toward the daily limit, so saving the last batch no longer opens an extra slot. Not verified: a live provider run across midnight.
+- **Saving a task now stops when its manifest has the wrong shape.** A JSON array could be rewritten and reported as a successful save even though the task was missing on reopen. StudyHub now leaves those files untouched. Not verified: recovery of already damaged libraries.
+- **The first question has more room on narrow draft pages.** The review action now sits beside the title when both fit, keeping more of the question above the publish bar. Not verified: large system fonts and physical phones.
+
+**Test coverage.** We ran the DSH web app on Windows with an isolated library and a local mock model on 0.3.0-rc.3, 0.3.0-rc.1 and 0.2.2-rc.5. Not verified: a full day of regular use, native DSH desktop windows, paid models or physical macOS and Linux devices. GitHub carries this release. The npm package may be older.
+
 ## 5.8.0 — 2026-12-16
 
 - **Move review progress between devices with a small file.** In Settings, open Backup & restore to export schedules, optionally include attempt summaries, pair older decks and preview changes before importing. Conflicting schedules are skipped by default. You can undo the import while the page stays open and progress is unchanged. Not verified: physical tablets, real cloud drive transfers or a full day on the preview channel.
