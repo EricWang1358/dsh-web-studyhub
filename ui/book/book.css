@@ -2,10 +2,10 @@
 
 @layer study.features {
   :where(.study-app, .study-seat) {
-    /* 复习全书 (ui/book/): the header and the sticky book bar (book-bar.css), the 目录 and the reading column (book-toc.css), the points (here). Tokens only.
-       A long title or link wraps; nothing is wider than the page. --book-bar-top: where the bar sticks, set by the bar once drawn (under the app's top bar, ui/shell.css
-       .topbar, or 0 once that has scrolled away; it matters only once the bar sticks); --book-bar-h: its row; the 目录 column sticks under both. */
+    /* 复习全书 wraps long titles and links. The sticky bar (book-bar.css) measures its top below .topbar, or zero once it scrolls away.
+       The 目录 column (book-toc.css) sticks below both bars, using --book-bar-top and --book-bar-h. */
     .book-page {
+      position: relative; /* Keep 问 AI and the selection toolbar anchored when page-in drops its transform. */
       --book-bar-top: 0px;
       --book-bar-h: 44px;
       --book-scroll-top: calc(var(--book-bar-top, 0px) + var(--book-bar-h, 44px) + var(--space-5));
