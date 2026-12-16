@@ -54,8 +54,8 @@ test('progress file via Settings: download, preview, apply and undo', { timeout:
   await panel.getByText('Preview pairings (1)').click();
   await panel.locator('summary').filter({ hasText: 'Ready to update' }).waitFor();
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-  await panel.getByText(/Update 1 cards/).click();
-  await panel.getByText('Saved 1 pairings').waitFor();
+  await panel.getByText(/Update 1 card and add 0 attempts/).click();
+  await panel.getByText('Saved 1 pairing').waitFor();
   assert.equal((await new Store(libraryRoot).read()).decks[0].cards[0].syncId, 'remote');
   await panel.getByText('Undo this import').click();
   await panel.getByText('Undo this import').waitFor({ state: 'detached' });

@@ -288,7 +288,18 @@ export async function runDshE2e(options) {
     const shot = (name) => page.screenshot({ path: join(options.out, `${name}.png`) });
     await step("open-dsh", async () => {
       await openDsh(page, dsh.url);
-      // RC.2 can mount its introduction after the plugin tab has started to load.
+      // A fresh RC.2 profile can mount its introduction after the plugin tab is visible.
+      // Only dismiss the host's modal, even when the plugin has its own Continue button.
+      const intro = page.locator('[role="presentation"]').getByRole("button", { name: ONBOARDING }).first();
+      const dismissIntro = async button => {
+        const current = await button.elementHandle();
+        if (!current) return;
+        try {
+          if (await current.isEnabled()) await current.click();
+          await page.waitForFunction(element => !element.isConnected, current);
+        } finally { await current.dispose(); }
+      };
+      // Older hosts can present the wizard before mounting the plugin.
       for (let i = 0; i < 4; i++) {
         const next = page.getByRole("button", { name: ONBOARDING });
         try { await next.first().waitFor({ state: 'visible', timeout: i ? 3000 : 15000 }); }
@@ -299,6 +310,7 @@ export async function runDshE2e(options) {
         await page.waitForFunction((button) => !button.isConnected, clicked);
         await clicked.dispose();
       }
+      await page.addLocatorHandler(intro, dismissIntro, { noWaitAfter: true, times: 5 });
       await shot("01-dsh-home");
     });
     await step("studyhub-presets", async () => {
@@ -345,8 +357,8 @@ export async function runDshE2e(options) {
       await page.setViewportSize({ width: 1440, height: 900 });
       const app = page.locator('.study-app:visible').first();
       await (await revealNavRow(app, "settings")).click();
-      await app.locator('.settings-nav [data-category="data"]').click();
-      const pane = app.locator('.progress-sync');
+      await page.locator('.settings-nav [data-category="data"]:visible').click();
+      const pane = page.locator('.progress-sync:visible');
       const [file] = await Promise.all([page.waitForEvent('download'),
         pane.getByRole('button', { name: /导出学习进度|Export progress/ }).click()]);
       const path = await file.path();
