@@ -12,7 +12,7 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 
 终端客户端和 Spring 是[实验客户端](#实验客户端)。
 
-[在线体验](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [安装指南](docs/install.zh-CN.md) · [发布页](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.9.0) · [更新日志](CHANGELOG.zh-CN.md)
+[在线体验](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [安装指南](docs/install.zh-CN.md) · [发布页](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.9.1) · [更新日志](CHANGELOG.zh-CN.md)
 
 在线体验直接在浏览器里打开，内置示例题、可直接互动体验的跨学科**交互伴学**课和预置的 AI 回复，不用安装，也不用 Key；体验进度只保存在当前浏览器。
 
@@ -45,7 +45,7 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 - **要花钱吗**：StudyHub 本身免费开源（MIT）。浏览资料、做题和安排复习都免费，不调用模型。出题和 AI 讲解按你的模型服务商计费。每次出题前，StudyHub 会显示预计 Token 用量，出题后显示实际用量；「统计」里还能看近 7 天或近 30 天的合计。
 - **网络与费用**：可用地区、免费额度和收费规则以各服务商的当前说明为准。从 GitHub 地址装不上插件时，见[快速上手](#快速上手)后面的备用办法。
 - **什么电脑能用**：下方提供 Windows 64 位和 Apple 芯片 Mac 的 DSH 安装入口。其他系统请查看 DSH 官方支持情况，或使用需要 Node.js 22.19 或以上的网页版。
-- **主线客户端**：StudyHub 5.9.0 支持从 DSH 0.2.0-rc.2 开始的 0.2 发布版，以及从 DSH 0.3.0-alpha.1 开始、低于 0.3.0 正式版的 0.3 预发布版；DSH 0.3.0 正式版当前不在兼容范围内。StudyHub 桌面版是独立的 Windows x64 应用。当前版本为 [5.9.0](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.9.0)。
+- **主线客户端**：StudyHub 5.9.1 支持从 DSH 0.2.0-rc.2 开始的 0.2 发布版，以及从 DSH 0.3.0-alpha.1 开始、低于 0.3.0 正式版的 0.3 预发布版；DSH 0.3.0 正式版当前不在兼容范围内。StudyHub 桌面版是独立的 Windows x64 应用。当前版本为 [5.9.1](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.9.1)。
 - **资料会上传吗**：学习库是你电脑上的一个文件夹。只有用到相应功能时，所选内容才会发给对应的服务，详见[数据与隐私](#数据与隐私)。
 
 ### 实验客户端
@@ -81,10 +81,10 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 2. **安装 StudyHub**：在 DSH 打开「插件」，点「添加插件」，粘贴下面的地址，装好后点「启用」：
 
    ```text
-   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.0/ericwang1358-dsh-daily-flashcard-5.9.0.tgz
+   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.1/ericwang1358-dsh-daily-flashcard-5.9.1.tgz
    ```
 
-   确认包名是 `@ericwang1358/dsh-daily-flashcard`、版本是 5.9.0。[发布页](https://github.com/EricWang1358/dsh-web-studyhub/releases)是最新的渠道：npm 上的 `latest` 可能落后于它，所以请从发布页安装 `.tgz`。启用后 StudyHub 会自动打开；以后从 DSH 左栏的「StudyHub」进入（会话里的「StudyHub」标签和右侧栏也可以），不需要先发消息。
+   确认包名是 `@ericwang1358/dsh-daily-flashcard`、版本是 5.9.1。[发布页](https://github.com/EricWang1358/dsh-web-studyhub/releases)是最新的渠道：npm 上的 `latest` 可能落后于它，所以请从发布页安装 `.tgz`。启用后 StudyHub 会自动打开；以后从 DSH 左栏的「StudyHub」进入（会话里的「StudyHub」标签和右侧栏也可以），不需要先发消息。
 3. **看一遍示例（可选，一两分钟）**：在欢迎页点「载入示例并开始导览」。7 步导览按首页那条线的顺序走：模型在哪里设置、添加资料、出题、检查草稿、练习，直接指向真实的按钮，最后落在那条线的第 2 步；想看全部页面（包括任务），最后可以接着看完整导览。示例不调用模型，可以一键移除。
 4. **配置模型**：在 DSH 的「设置 › 模型」粘贴 API Key，再在会话里选一个模型。配置好之前，凡是需要模型的步骤，StudyHub 都会先提示并带一个「前往设置」链接，不会让你点了之后再失败；「设置 › 学习库与模型」顶部显示「模型已连接」或「模型未连接」和步骤。
 5. **用自己的资料开始**：点「添加资料」，一次拖入多个 PDF、PPT 或笔记，然后「用资料出题」→ 检查草稿 → 发布 → 开始练习。
@@ -92,9 +92,9 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 安装补充说明：
 
 - **已经在用 DSH**：只装插件即可。桌面版或网页版、原来的 profile、模型设置和工作区都不用动。
-- **GitHub 地址装不上，或报 `unable to get local issuer certificate`**：用浏览器[下载 5.9.0 完整主包](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.0/ericwang1358-dsh-daily-flashcard-5.9.0.tgz)，**保留原始 `.tgz`，不用解压**。在「添加插件」里填这个文件本身的绝对路径，例如 `C:\Users\你的用户名\Downloads\ericwang1358-dsh-daily-flashcard-5.9.0.tgz`，请替换为实际保存路径。文件必须放在运行 DSH 的那台电脑或服务器上。详见[本地文件安装步骤](docs/install.zh-CN.md#dsh-无法从-github-下载时)。
+- **GitHub 地址装不上，或报 `unable to get local issuer certificate`**：用浏览器[下载 5.9.1 完整主包](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.1/ericwang1358-dsh-daily-flashcard-5.9.1.tgz)，**保留原始 `.tgz`，不用解压**。在「添加插件」里填这个文件本身的绝对路径，例如 `C:\Users\你的用户名\Downloads\ericwang1358-dsh-daily-flashcard-5.9.1.tgz`，请替换为实际保存路径。文件必须放在运行 DSH 的那台电脑或服务器上。详见[本地文件安装步骤](docs/install.zh-CN.md#dsh-无法从-github-下载时)。
 - **发布页文件很多，下哪个**：常规安装只需要上述完整主包；它已包含主入口和 6 个组件，共 7 项，不用下载、解压或合并其他组件包。检索扩展按需由 StudyHub 的「安装检索扩展」按钮安装；校验值清单和两份安装引导供核对与查阅。
-- 命令行安装等更多方式见[安装与模型配置](docs/install.zh-CN.md)。也可以下载能在浏览器里打开的[安装引导](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.0/StudyHub-5.9.0-Setup.zh-CN.html)（[English](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.0/StudyHub-5.9.0-Setup.html)）。DSH 本身只从第 1 步的官方渠道获取。
+- 命令行安装等更多方式见[安装与模型配置](docs/install.zh-CN.md)。也可以下载能在浏览器里打开的[安装引导](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.1/StudyHub-5.9.1-Setup.zh-CN.html)（[English](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.1/StudyHub-5.9.1-Setup.html)）。DSH 本身只从第 1 步的官方渠道获取。
 
 ## 使用 StudyHub
 
@@ -227,9 +227,9 @@ DSH 插件不会自动更新，只重启 DSH 也不会换成新版本。
 
 **没有这个按钮？** 已安装的旧包仍显示原来的说明。先打开 StudyHub 自己的 **设置 › 备份导入与更新 › 关于与更新 › 检查更新**。如果也没有这个入口，或 StudyHub 打不开，请按下方步骤手动更新。
 
-**从 npm 或 dsh-market 安装后，侧栏里找不到 StudyHub？** 在 DSH「插件」里打开 `@ericwang1358/dsh-daily-flashcard`。即使显示「未运行」或版本不兼容，也先等 DSH 查完版本。如果右上角出现**「更新到 5.9.0」**或更高版本，等后台任务结束，点它再点「更新」。成功后无需卸载。没有可用更新或更新失败时，再按下方步骤手动重装。
+**从 npm 或 dsh-market 安装后，侧栏里找不到 StudyHub？** 在 DSH「插件」里打开 `@ericwang1358/dsh-daily-flashcard`。即使显示「未运行」或版本不兼容，也先等 DSH 查完版本。如果右上角出现**「更新到 5.9.1」**或更高版本，等后台任务结束，点它再点「更新」。成功后无需卸载。没有可用更新或更新失败时，再按下方步骤手动重装。
 
-刚发布时，只填包名可能装到旧版。用 npm 安装请在「包名或地址」填完整包名和版本号，例如 `@ericwang1358/dsh-daily-flashcard@5.9.0`。要装其他版本，请换成 npm 上已发布的版本号。市场或 npm 还没同步时，用 GitHub 完整主包。
+刚发布时，只填包名可能装到旧版。用 npm 安装请在「包名或地址」填完整包名和版本号，例如 `@ericwang1358/dsh-daily-flashcard@5.9.1`。要装其他版本，请换成 npm 上已发布的版本号。市场或 npm 还没同步时，用 GitHub 完整主包。
 
 - **2.1.2 及以后**：StudyHub 最多每 6 小时向 GitHub 查询一次新版本。有新版本时，侧栏会出现「有新版本 x.y.z」（x.y.z 为新版本号）。点它，再点「一键升级到 x.y.z」和「确认升级」：StudyHub 会下载安装包，按发布页的 `SHA256SUMS-x.y.z.txt` 核对后交给 DSH 插件管理安装。有后台任务在运行时，可以点「停止任务并升级」，已完成的部分会保留。DSH 可能在安装时关掉 StudyHub 页面，过一会儿重新打开即可；新版本第一次打开时提示一次「已升级到 x.y.z」。检查更新不发送任何学习数据，可在「设置 › 备份导入与更新 › 关于与更新」关闭。
 - **手动更新**（包括 2.1.2 之前的版本）：先从[最新发布页](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest)下载完整主包 `ericwang1358-dsh-daily-flashcard-版本号.tgz`，无需解压。等后台任务结束，在 DSH 的「插件」里卸载旧版 StudyHub。点「添加插件」，如有菜单就选「安装第三方插件」。在「包名或地址」填入主包的完整路径或下载地址，点「安装」，再点「立即启用」或「启用」。

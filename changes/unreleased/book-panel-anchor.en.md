@@ -1,1 +1,0 @@
-- **The review book's Ask AI panel and selection toolbar stay next to the text as the book opens.** Previously, a control could move out from under the pointer at the end of the page animation. Verified in Chromium at 420 and 1280 px. Not verified: physical touchscreens.
