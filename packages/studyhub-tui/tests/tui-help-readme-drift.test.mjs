@@ -434,17 +434,25 @@ describe('TUI HelpOverlay & README.md Runtime Drift Guard (#2345)', () => {
   });
 
   test('2. HelpOverlay.tsx featureShortcuts & buildInAppGuideLines (EN/ZH) match runtime without EN Han leakage', () => {
+    const zhGlobals = globalShortcuts('zh', true);
+    const enGlobals = globalShortcuts('en', true);
+    for (const hints of [zhGlobals, enGlobals]) {
+      assert.ok(hints.some(hint => hint.key === 'Bksp'), 'ASCII help spells out Backspace in both languages');
+    }
     assertHelpOverlayParity({
       zhShortcuts: featureShortcuts('zh'),
       enShortcuts: featureShortcuts('en'),
-      zhGlobals: globalShortcuts('zh', true),
-      enGlobals: globalShortcuts('en', true),
+      zhGlobals,
+      enGlobals,
       zhGuide: buildInAppGuideLines('zh', 100, false),
       enGuide: buildInAppGuideLines('en', 100, true),
     });
   });
 
   test('3. packages/studyhub-tui/README.md matches CLI flags, env vars, Settings 2: keys & Library overrides', () => {
+    const quickStart = extractH2Section(TUI_README_DOC, '## 快速开始', 'README.md');
+    assert.ok(hasStandaloneToken(quickStart, '-r'), 'Quick Start documents the short library flag');
+    assert.equal(parseCliArgs(['-r', 'my library']).libraryRoot, 'my library');
     assertReadmeParity(TUI_README_DOC);
   });
 

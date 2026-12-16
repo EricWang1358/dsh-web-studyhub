@@ -209,27 +209,30 @@ test('host-query-store: refreshQuery and invalidate immediately supersede slow i
 
 test('host-query-store: evicts oldest idle entries above MAX_CACHED_ENTRIES while preserving LRU, watched, and in-flight entries', async () => {
   resetHostQueries();
-  assert.equal(hostQueryStore.MAX_CACHED_ENTRIES, 128);
 
   const activeGate = deferred();
   const stopWatched = watchQuery('watched.query', { id: 'keep' }, () => {});
   setQueryData('watched.query', { id: 'keep' }, { kept: 'watched' });
   const inFlightPromise = fetchQuery(() => activeGate.promise, 'inflight.query', { id: 'keep' });
 
-  for (let i = 0; i < 40; i += 1) setQueryData('review.lookBack', { runId: i }, { runId: i });
-  assert.deepEqual(peekQuery('review.lookBack', { runId: 1 }), { runId: 1 }, 'touching runId:1 refreshes LRU order');
-  for (let i = 40; i < 160; i += 1) setQueryData('review.lookBack', { runId: i }, { runId: i });
-
-  assert.ok(hostQueryStore.cachedQueryCount() <= hostQueryStore.MAX_CACHED_ENTRIES, `cached count exceeded ${hostQueryStore.MAX_CACHED_ENTRIES}`);
-  assert.equal(peekQuery('review.lookBack', { runId: 0 }), undefined, 'oldest untouched idle entry must be evicted');
-  assert.deepEqual(peekQuery('review.lookBack', { runId: 1 }), { runId: 1 }, 'LRU-touched entry must survive over older untouched entries');
-  assert.deepEqual(peekQuery('watched.query', { id: 'keep' }), { kept: 'watched' }, 'watched entry must never be evicted');
-  assert.equal(entryFor('inflight.query', { id: 'keep' }).promise !== null, true, 'in-flight entry must never be evicted');
-
-  stopWatched();
-  activeGate.resolve({ kept: 'resolved' });
-  await inFlightPromise;
-  for (let i = 160; i < 300; i += 1) setQueryData('review.lookBack', { runId: i }, { runId: i });
+  try {
+    // Two protected entries and 126 idle results fill the cache. Touch the oldest idle result before the first eviction.
+    for (let i = 0; i < 126; i++) setQueryData('review.lookBack', { runId: i }, { runId: i });
+    assert.equal(hostQueryStore.cachedQueryCount(), 128);
+    assert.deepEqual(peekQuery('review.lookBack', { runId: 0 }), { runId: 0 });
+    setQueryData('review.lookBack', { runId: 126 }, { runId: 126 });
+    assert.equal(hostQueryStore.cachedQueryCount(), 128);
+    assert.equal(peekQuery('review.lookBack', { runId: 1 }), undefined, 'evicts the least recently used idle result');
+    assert.deepEqual(peekQuery('review.lookBack', { runId: 0 }), { runId: 0 }, 'the touched result survives');
+    assert.deepEqual(peekQuery('review.lookBack', { runId: 126 }), { runId: 126 });
+    assert.deepEqual(peekQuery('watched.query', { id: 'keep' }), { kept: 'watched' });
+    assert.ok(entryFor('inflight.query', { id: 'keep' }).promise, 'the pending fetch survives');
+  } finally {
+    stopWatched();
+    activeGate.resolve({ kept: 'resolved' });
+    await inFlightPromise;
+  }
+  for (let i = 127; i < 300; i += 1) setQueryData('review.lookBack', { runId: i }, { runId: i });
   assert.ok(hostQueryStore.cachedQueryCount() <= hostQueryStore.MAX_CACHED_ENTRIES);
   assert.equal(peekQuery('watched.query', { id: 'keep' }), undefined, 'unsubscribed idle entry becomes evictable');
   assert.equal(peekQuery('inflight.query', { id: 'keep' }), undefined, 'settled idle entry becomes evictable');

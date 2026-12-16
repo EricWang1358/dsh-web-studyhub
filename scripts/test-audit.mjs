@@ -123,6 +123,9 @@ function testCalls(masked) {
     let open = match.index + match[0].length;
     while (open < masked.length && /\s/.test(masked[open])) open += 1;
     if (masked[open] !== '(') continue;
+    // Only node:test declarations count. An item named it can also have methods like it.label.startsWith().
+    const modifiers = match[2].split('.').map(part => part.trim()).filter(Boolean);
+    if (modifiers.some(name => !['it', 'test', 'only', 'skip', 'todo', 'expectFailure'].includes(name))) continue;
     let depth = 0;
     let close = open;
     for (; close < masked.length; close += 1) {
@@ -130,9 +133,6 @@ function testCalls(masked) {
       else if (masked[close] === ')') { depth -= 1; if (depth === 0) break; }
     }
     if (depth !== 0) continue;
-    const modifiers = match[2].split('.').map(part => part.trim()).filter(Boolean);
-    // test.after/before/describe are hooks and suites, not tests.
-    if (modifiers.some(modifier => ['after', 'before', 'afterEach', 'beforeEach', 'describe', 'mock', 'fn'].includes(modifier))) continue;
     const body = bodyOf(masked, open, close);
     calls.push({ open, close, modifiers, title: null, bodyStart: body.start, bodyEnd: body.end });
   }

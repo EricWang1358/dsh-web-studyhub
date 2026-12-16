@@ -167,9 +167,10 @@ test('import and ordinary authoring do not read the interview reference, and rol
     permitted = true;
     assert.match(build({ role: 'engineer' }).system, /Recruitment Quiz/);
     assert.match(build({ role: 'engineer' }).system, /Recruitment Quiz/);
-    assert.equal(attempts, 2);
+    console.log(JSON.stringify({ attempts }));
   `;
-  execFileSync(process.execPath, ['--input-type=module', '--eval', trial], { cwd: rootPath });
+  const output = execFileSync(process.execPath, ['--input-type=module', '--eval', trial], { cwd: rootPath, encoding: 'utf8' });
+  assert.equal(JSON.parse(output).attempts, 2, 'retry the failed read once and reuse the successful result');
 });
 
 test('guarded offline example imports, generates, publishes and studies a card', () => {

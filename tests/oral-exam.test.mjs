@@ -1,16 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { StudyService } from "../lib/service.js";
+import { oralAction } from "../lib/oral-exam-service.js";
+import { initialReview, schedule } from "../lib/domain.js";
+import { cardScheduleSettings } from "../lib/card-schedule.js";
 
 const COURSE = "笔试 / 面试 · Platform Engineer";
 const card = (id, topic) => ({ id, kind: "flashcard", topic, prompt: `${topic} 是什么？`,
   answer: `${topic} 的参考要点`, citations: [] });
-async function fixture(options = {}) {
+async function fixture(t, options = {}) {
   const root = await mkdtemp(join(tmpdir(), "study-oral-"));
   const service = new StudyService(root, options);
+  t.after(async () => {
+    await service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  });
   await service.store.update((state) => {
     state.decks.push({ id: "d", title: "岗位基础", course: COURSE, cards: [card("a", "架构"), card("b", "性能"), card("c", "安全")] });
   });
@@ -23,8 +30,8 @@ async function fixture(options = {}) {
   return service;
 }
 
-test("oral mock covers target topics, saves answers and follow-ups without mid-run grading", async () => {
-  const service = await fixture();
+test("oral mock covers target topics, saves answers and follow-ups without mid-run grading", async (t) => {
+  const service = await fixture(t);
   await service.store.update((state) => {
     state.decks[0].cards[0].kind = "quiz";
     state.decks[0].cards[0].options = [
@@ -53,11 +60,14 @@ test("oral mock covers target topics, saves answers and follow-ups without mid-r
   assert.equal(report.answered, 1);
   assert.equal((await service.call("export")).attempts.length, 0);
   assert.equal((await service.call("oral.active")), null);
-  assert.equal((await new StudyService(service.store.root).call("oral.report", { runId: run.id })).entries[0].followupAnswer, "边界是资源限制");
+  const reopened = new StudyService(service.store.root);
+  try {
+    assert.equal((await reopened.call("oral.report", { runId: run.id })).entries[0].followupAnswer, "边界是资源限制");
+  } finally { await reopened.dispose(); }
 });
 
-test("oral feedback is recorded separately after submission and updates shared review progress once", async () => {
-  const service = await fixture({
+test("oral feedback is recorded separately after submission and updates shared review progress once", async (t) => {
+  const service = await fixture(t, {
     complete: async () => JSON.stringify({ results: [
       { cardId: "a", band: "strong", reason: "解释了边界" },
       { cardId: "b", band: "weak", reason: "缺少性能指标" },
@@ -84,8 +94,8 @@ test("oral feedback is recorded separately after submission and updates shared r
   assert.equal((await service.call("export")).attempts.length, 2);
 });
 
-test("written mock in an interview course covers course target topics and reserves a small weak-card share", async () => {
-  const service = await fixture();
+test("written mock in an interview course covers course target topics and reserves a small weak-card share", async (t) => {
+  const service = await fixture(t);
   await service.store.update((state) => {
     state.decks[0].cards = [
       ...[1, 2, 3].map((n) => card(`architecture-${n}`, "架构")),
@@ -110,8 +120,8 @@ test("written mock in an interview course covers course target topics and reserv
   assert.deepEqual((await service.call('export')).runs.find(item => item.id === explicit.id).examTargetTopics, []);
 });
 
-test('another course ignores interview course role while explicit card and topic scopes override course targets', async () => {
-  const service = await fixture();
+test('another course ignores interview course role while explicit card and topic scopes override course targets', async (t) => {
+  const service = await fixture(t);
   await service.store.update(state => {
     state.decks.push({ id: 'cls', title: '课堂基础', course: '操作系统', cards: [card('x', '进程'), card('y', '内存'), card('z', '文件')] });
   });
@@ -131,9 +141,9 @@ test('another course ignores interview course role while explicit card and topic
   assert.deepEqual((await service.call('export')).oralRuns.at(-1).scope, []);
 });
 
-test('oral mock passes the course JD to the follow-up and the assessment, and reads the shared correction with the fragments cap', async () => {
+test('oral mock passes the course JD to the follow-up and the assessment, and reads the shared correction with the fragments cap', async (t) => {
   const seenFollowup = [], seenAssess = [];
-  const service = await fixture({
+  const service = await fixture(t, {
     light: async (_system, prompt) => { seenFollowup.push(JSON.parse(prompt)); return '那你在容灾切换时会怎么控制写入不一致？'; },
     complete: async (_system, prompt) => {
       seenAssess.push(JSON.parse(prompt));
@@ -154,4 +164,78 @@ test('oral mock passes the course JD to the follow-up and the assessment, and re
   assert.match(entry.assessment.correction.phrasingUpgrade.professional, /fencing token/);
   const attempt = (await service.call('export')).attempts.find((item) => item.assessment === 'oral');
   assert.equal(attempt.grade, 2);
+});
+
+test("oral answers accept 8000 characters and keep the last saved text on invalid edits", async (t) => {
+  const service = await fixture(t);
+  const run = await oralAction(service, "oral.start", { count: 1 });
+  const target = { runId: run.id, cardId: run.entry.cardId };
+  for (const field of ["main", "followup"]) {
+    if (field === "followup") {
+      const asked = await oralAction(service, "oral.followup", target);
+      assert.match(asked.entry.followup, /边界或反例/);
+    }
+    const answer = (field === "main" ? "主" : "追").repeat(8000);
+    await oralAction(service, "oral.answer", { ...target, field, answer });
+    for (const invalid of [answer + "字", 42]) {
+      await assert.rejects(oralAction(service, "oral.answer", { ...target, field, answer: invalid }), /8000/);
+    }
+    const saved = await oralAction(service, "oral.get", target);
+    assert.equal(saved.entry[field === "main" ? "answer" : "followupAnswer"], answer);
+  }
+});
+
+test("a failed follow-up saves a localized fallback and reopening it does not ask again", async (t) => {
+  const service = await fixture(t, { language: "en" });
+  const run = await oralAction(service, "oral.start", { count: 1 });
+  const target = { runId: run.id, cardId: run.entry.cardId };
+  const requests = [];
+  const worker = { store: service.store, language: service.language, light: async (_system, prompt) => {
+    requests.push(JSON.parse(prompt).candidateAnswer);
+    throw new Error("offline");
+  } };
+  await oralAction(worker, "oral.answer", { ...target, answer: "  Add a replica  " });
+  const asked = await oralAction(worker, "oral.followup", target);
+  assert.match(asked.entry.followup, /boundary or counterexample/);
+  assert.equal((await oralAction(worker, "oral.followup", target)).entry.followup, asked.entry.followup);
+  assert.deepEqual(requests, ["Add a replica"]);
+});
+
+test("oral next and submit accumulate per-card time and schedule normalized grades exactly once", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-29T08:00:00Z") });
+  const service = await fixture(t, {
+    complete: async () => JSON.stringify({ results: [
+      { cardId: "b", band: "developing", grade: 9 },
+      { cardId: "a", band: "strong", grade: 0 },
+    ] }),
+  });
+  const { id: runId } = await oralAction(service, "oral.start", { count: 2 });
+  // Simulate a restored question with time already banked from a previous stay.
+  await service.store.update(state => { state.oralRuns[0].entries[0].elapsedMs = 750; });
+  await oralAction(service, "oral.answer", { runId, cardId: "a", answer: "架构回答" });
+  t.mock.timers.tick(1250);
+  await oralAction(service, "oral.next", { runId });
+  const before = await service.store.read();
+  assert.equal(before.oralRuns[0].entries[0].startedAt, null);
+  assert.equal(before.oralRuns[0].entries[0].elapsedMs, 2000);
+  assert.equal(before.attempts.length, 0);
+  assert.equal((await oralAction(service, "oral.active")).entry.cardId, "b");
+  await oralAction(service, "oral.answer", { runId, cardId: "b", answer: "性能回答" });
+  t.mock.timers.tick(3500);
+  const report = await oralAction(service, "oral.submit", { runId });
+  assert.deepEqual(report.entries.map(({ assessment }) => [assessment.grade, assessment.band]), [[0, "weak"], [3, "developing"]]);
+  t.mock.timers.tick(10000);
+  await oralAction(service, "oral.submit", { runId });
+  const saved = await service.store.read();
+  assert.equal(saved.oralRuns[0].entries[1].startedAt, null);
+  assert.deepEqual(saved.attempts.map(a => [a.quiz_id, a.grade, a.elapsed_ms]), [["a", 0, 2000], ["b", 3, 3500]]);
+  const deck = before.decks[0];
+  for (const attempt of saved.attempts) {
+    const question = deck.cards.find(c => c.id === attempt.quiz_id);
+    const prior = question.review ?? initialReview(before.settings);
+    const expected = schedule(prior, attempt.grade, report.submittedAt, cardScheduleSettings(before, deck, question).settings);
+    assert.deepEqual(attempt.before, prior);
+    assert.deepEqual(attempt.after, expected);
+    assert.deepEqual(saved.decks[0].cards.find(c => c.id === attempt.quiz_id).review, expected);
+  }
 });
