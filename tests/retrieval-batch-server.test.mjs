@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { sourceKey } from '../lib/retrieval.js';
 import { setImmediate } from 'node:timers/promises';
 import {
   BATCH_TOOL,
@@ -464,8 +465,14 @@ test('query_documents fails closed on malformed, over-broad, empty, or non-strin
   assert.deepEqual(seenArgs, [{ query: 'unfiltered' }, { query: 'explicit-undefined' }]);
 
   // Pure parser helpers enforce the exact single-library contract.
-  assert.equal(LEGACY_SOURCE_PREFIX, 'studyhub://source/');
-  assert.equal(SCOPED_SOURCE_PREFIX, 'studyhub://lib/');
+  // Keys written by the host must work with the standalone server and its public prefixes.
+  const id = '笔记/p1';
+  const legacy = sourceKey(id);
+  const scoped = sourceKey(id, 'lib_1-a');
+  assert.equal(legacy, LEGACY_SOURCE_PREFIX + id);
+  assert.equal(scoped, SCOPED_SOURCE_PREFIX + 'lib_1-a/source/' + id);
+  assert.deepEqual(parseSourceUri(legacy), { libraryId: null, sourceId: id, scoped: false });
+  assert.deepEqual(parseSourceUri(scoped), { libraryId: 'lib_1-a', sourceId: id, scoped: true });
   assert.deepEqual(parseSourcePrefix('studyhub://lib/lib_1-a/source/'), { libraryId: 'lib_1-a', prefix: 'studyhub://lib/lib_1-a/source/' });
   assert.equal(parseSourcePrefix('studyhub://lib/lib1'), null);
   assert.deepEqual(parseSourceUri('studyhub://lib/lib1/source/p1'), { libraryId: 'lib1', sourceId: 'p1', scoped: true });

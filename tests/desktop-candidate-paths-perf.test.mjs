@@ -113,8 +113,6 @@ test('listCandidatePaths preserves priority order and deduplicates POSIX and win
 });
 
 test('listCandidatePaths probes candidates with bounded concurrency in <= ceil(N / C) waves', async () => {
-  assert.equal(DEFAULT_STAT_CONCURRENCY, 12);
-
   const dirs = Array.from({ length: 57 }, (_, i) => `/opt/path-${String(i).padStart(2, '0')}`);
   const pending = [];
   const started = [];
@@ -139,7 +137,6 @@ test('listCandidatePaths probes candidates with bounded concurrency in <= ceil(N
   while (pending.length > 0) {
     waves += 1;
     await flushMicrotasks();
-    assert.ok(inFlight <= DEFAULT_STAT_CONCURRENCY, `wave ${waves} exceeded bound: inFlight=${inFlight}`);
     const batch = pending.splice(0, pending.length);
     for (const item of batch) {
       inFlight -= 1;
@@ -151,8 +148,8 @@ test('listCandidatePaths probes candidates with bounded concurrency in <= ceil(N
   const found = await resultPromise;
   const totalCandidates = started.length;
   assert.equal(totalCandidates, 60); // 57 PATH entries + 3 extraInstallDirs
-  assert.equal(peakInFlight, DEFAULT_STAT_CONCURRENCY, 'peak in-flight stat count must reach bounded concurrency (> 1 and <= C)');
-  assert.equal(waves, Math.ceil(totalCandidates / DEFAULT_STAT_CONCURRENCY), 'must finish in ceil(N / C) waves rather than N serial waves');
+  assert.equal(peakInFlight, 12, 'the default probe pool saturates at twelve simultaneous stat calls');
+  assert.equal(waves, 5, 'sixty candidates finish in five full waves');
   assert.deepEqual(found, ['/opt/path-03/codex', '/opt/path-55/codex']);
 });
 

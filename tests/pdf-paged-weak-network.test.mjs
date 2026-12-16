@@ -36,13 +36,11 @@ function createFakeTimers() {
   let now = 0;
   let nextId = 1;
   const timers = new Map();
-  const recordedDelays = [];
 
   performance.now = () => now;
   globalThis.setTimeout = (fn, delay = 0, ...args) => {
     const ms = Math.max(0, Number(delay) || 0);
     const id = nextId++;
-    recordedDelays.push(ms);
     timers.set(id, { id, due: now + ms, delay: ms, fn, args });
     return id;
   };
@@ -85,7 +83,6 @@ function createFakeTimers() {
   return {
     get now() { return now; },
     get size() { return timers.size; },
-    get recordedDelays() { return recordedDelays; },
     advanceTo,
     advanceBy,
     flushMicrotasks,
@@ -344,15 +341,14 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
   try {
     await withBrowserGlobals(async () => {
       const ui = await loadPdfUi();
-      const { PdfOriginal, PdfPageView, pagedFileUrl, IO_STALL_MS, IO_POLL_MS, setUiLanguage } = ui.exports;
+      const { PdfOriginal, PdfPageView, pagedFileUrl, setUiLanguage } = ui.exports;
       setUiLanguage('zh');
-      assert.equal(IO_STALL_MS, 15000);
-      assert.equal(IO_POLL_MS, 250);
 
       // 1. Hung I/O fetch with default IO_STALL_MS: coarse 250ms polling (no 25ms spin!), fails with io-timeout, closes late bitmap.
       const pagedUrl = pagedFileUrl(async () => ({ status: 'ok' }), pagedMeta('doc-io-hang', 5));
 
       const hungRender = deferred();
+      const polls = [];
       let renderAborted = false;
       let slowCalls = 0;
       let lateBitmapClosed = 0;
@@ -362,7 +358,10 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
         openAttempt += 1;
         return makeRenderer({
           numPages: 5,
-          assetStats: () => (openAttempt === 1 ? { totalMs: 0, active: 1 } : { totalMs: 0, active: 0 }),
+          assetStats: () => {
+            polls.push(clock.now);
+            return { totalMs: 0, active: openAttempt === 1 ? 1 : 0 };
+          },
           render: async (_p, { signal }) => {
             if (openAttempt === 1) {
               signal?.addEventListener('abort', () => { renderAborted = true; }, { once: true });
@@ -382,19 +381,14 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
 
       try {
         await mounted.flush(10);
-        const delaysBefore = clock.recordedDelays.length;
-
-        // Advance to 14500ms: still waiting, polled at coarse IO_POLL_MS (250ms), ZERO 25ms timer spin!
-        await clock.advanceBy(14500);
+        polls.length = 0; // Ignore the initial asset samples taken when rendering starts.
+        await clock.advanceBy(14999);
         await mounted.flush(6);
-        const pollDelays = clock.recordedDelays.slice(delaysBefore);
-        assert.equal(pollDelays.filter(d => d === 25).length, 0, `must not spin at 25ms during active I/O (got ${JSON.stringify(pollDelays.slice(0, 10))})`);
-        assert.ok(pollDelays.every(d => d >= IO_POLL_MS), 'active I/O polls at coarse IO_POLL_MS');
-        assert.ok(pollDelays.length <= 65, `expected ~58 coarse polls over 14.5s, got ${pollDelays.length}`);
-        assert.equal(findInlineMessage(mounted), null, 'not timed out before IO_STALL_MS');
+        assert.deepEqual(polls, Array.from({ length: 59 }, (_, i) => (i + 1) * 250), 'active I/O polls four times per second');
+        assert.equal(renderAborted, false, 'still rendering at 14,999 ms');
+        assert.equal(findInlineMessage(mounted), null);
 
-        // Cross IO_STALL_MS (15000ms): times out cleanly!
-        await clock.advanceBy(600);
+        await clock.advanceBy(1);
         await mounted.flush(10);
         assert.equal(renderAborted, true, 'gate.cancelAll() aborts render signal on io-timeout');
         assert.equal(slowCalls, 0, 'hung I/O must not trigger CPU slow-page banner');
@@ -425,6 +419,7 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
         assert.equal(findInlineMessage(mounted), null);
       } finally {
         mounted.unmount();
+        hungRender.resolve();
         setUiLanguage('zh');
       }
 
@@ -456,13 +451,15 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
         assert.equal(cpuFailCount, 0);
       } finally {
         mountedSlow.unmount();
+        slowCpuRender.resolve();
       }
 
       // 3. budgetMs = Infinity (keepSinglePage: true) STILL enforces finite ioTimeoutMs!
+      const infRender = deferred();
       let infTimeoutErr = null;
       const mountedInf = ui.mount(() => ui.React.createElement(PdfPageView, {
         loadBytes: async () => new Uint8Array([1]),
-        openRenderer: async () => makeRenderer({ numPages: 3, assetStats: () => ({ totalMs: 0, active: 1 }), render: () => new Promise(() => {}) }),
+        openRenderer: async () => makeRenderer({ numPages: 3, assetStats: () => ({ totalMs: 0, active: 1 }), render: () => infRender.promise }),
         page: 1,
         totalPages: 3,
         budgetMs: Infinity,
@@ -476,6 +473,7 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
         assert.equal(infTimeoutErr?.code, 'io-timeout', 'ioTimeoutMs still bounds hung I/O even when budgetMs is Infinity');
       } finally {
         mountedInf.unmount();
+        infRender.resolve();
       }
     });
   } finally {
