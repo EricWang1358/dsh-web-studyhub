@@ -243,14 +243,37 @@ test('while the replace stays denied, timer writes do not pile up behind the fin
 
 test('a log line pushed while a timer write is in flight still reaches the state file without another push', async t => {
   const h = await toy(t);
-  let slow = false;
-  const slowOnce = async (from, to) => { if (slow) { slow = false; await wait(100); } await rename(from, to); };
-  let onDisk = '';
+  const first = Promise.withResolvers(), tick = Promise.withResolvers(), saved = Promise.withResolvers();
+  let onDisk, running = false;
+  // Keep the first snapshot at rename until the timer for the late line has actually fired.
+  const row = () => ({ update(state) { if (state.lastLine === 'late') tick.resolve(); } });
+  const stateRename = async (from, to) => {
+    if (!running) return rename(from, to);
+    const { lastLine } = JSON.parse(await readFile(from, 'utf8'));
+    if (lastLine === 'first') {
+      first.resolve();
+      await tick.promise;
+    }
+    await rename(from, to);
+    if (lastLine === 'late') saved.resolve();
+  };
   const stage = { id: 'one', mutating: false, run: async ctx => {
-    slow = true; ctx.push('first'); await wait(40); ctx.push('late'); await wait(400);
-    onDisk = JSON.parse(await readFile(h.stateFile, 'utf8')).lastLine;
+    // A missing retry must end the test without letting the final install write supply the answer.
+    const timeout = setTimeout(() => { first.resolve(); saved.resolve(); }, 10000);
+    running = true;
+    try {
+      ctx.push('first');
+      await first.promise;
+      ctx.push('late');
+      await saved.promise;
+      onDisk = JSON.parse(await readFile(h.stateFile, 'utf8')).lastLine;
+    } finally {
+      running = false;
+      clearTimeout(timeout);
+      tick.resolve();
+    }
   } };
-  const installer = createToolInstaller({ ...h.spec, stages: [stage] }, { flushMs: 20, stateRename: slowOnce });
+  const installer = createToolInstaller({ ...h.spec, stages: [stage] }, { flushMs: 1, stateRename, row });
   await installer.start({ confirm: true, location: h.location });
   await installer.idle();
   assert.equal(onDisk, 'late', 'the write that found one in flight is asked again when that one ends');
