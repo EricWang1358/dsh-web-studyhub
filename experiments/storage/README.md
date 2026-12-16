@@ -2,6 +2,22 @@
 
 Issue #2510 records the case for retaining the JSON store as the default while measuring an explicitly selected SQLite alternative. The benchmark only uses generated scratch libraries. The app, package manifests, existing library folders and installation path keep their current behavior.
 
+## Rehearse a return to JSON
+
+Run `node experiments/storage/roundtrip.mjs` on Node 22.19 or newer. The example creates 24 synthetic cards in a fresh temporary directory. It accepts no library path and removes its scratch files on exit. The owner chose to keep JSON as the production default and limit SQLite to reversible examples.
+
+| Completed step | Active data | Reviewed cards | Notes | Revision |
+| --- | --- | ---: | ---: | ---: |
+| Create original | JSON | 12 | 3 | 1 |
+| Copy and stop a write before commit | SQLite | 12 | 3 | 1 |
+| Save a review and a note | SQLite | 13 | 4 | 2 |
+| Stop the first return before the manifest swap | SQLite | 13 | 4 | 2 |
+| Restore into another empty directory | New JSON | 13 | 4 | 3 |
+
+Each read starts a new Node process. The example compares complete snapshots including the scheduled review, the note and extra fields. The restored JSON advances its revision once. It also checks every original file name and SHA-256 digest and requires that the failed return published no manifest. The two errors exercise the commit hooks. The process termination tests below cover abrupt writer exit separately. This example only covers generated snapshot data, excluding attachments and external files.
+
+Run `node --test experiments/storage/storage-port.test.mjs` for the regression, including the saved due date at a fixed review time. Production installation, entry points and the driver policy stay unchanged.
+
 ## Current JSON contract
 
 | Consumer | Behavior to preserve |
