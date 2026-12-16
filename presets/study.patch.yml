@@ -246,10 +246,11 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
-          # DSH 0.3.0-rc.1 standard tools. Missing packages must stay disabled on older hosts.
+          # 0.2.1 already ships tool-cordis but does not enable it in the standard preset.
+          # The move to tool-document marks the standard preset that also uses tool-cordis.
           - id: tool-cordis
             name: '@deepseek-ai/dsh-tool-cordis'
-            disabled: !!js "(() => { try { process.getBuiltinModule('node:module').createRequire(new URL('.', baseUrl)).resolve('@deepseek-ai/dsh-tool-cordis/package.json'); return false } catch { return true } })()"
+            disabled: !!js "(() => { try { const req = process.getBuiltinModule('node:module').createRequire(new URL('.', baseUrl)); req.resolve('@deepseek-ai/dsh-tool-document/package.json'); req.resolve('@deepseek-ai/dsh-tool-cordis/package.json'); return false } catch { return true } })()"
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-document

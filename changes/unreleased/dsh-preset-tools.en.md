@@ -1,0 +1,1 @@
+- **Study mode follows your DSH version's standard tools.** Older installations that include the Cordis package but leave its tools out of standard mode keep them out of study mode too. Not verified: third-party DSH distributions.

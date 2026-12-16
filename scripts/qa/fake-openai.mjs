@@ -38,6 +38,8 @@ export async function createFakeOpenAI({ port = 0, host = "127.0.0.1", model, be
         const turns = messages.filter((m) => m.role === "user").map((m) => text(m.content));
         // A turn with no words and no reminder (a picture) is the learner's own.
         const hostOnly = (turn) => /^\s*Current runtime context\./.test(turn)
+          // DSH 0.2.0 appends a separate clock turn after the runtime snapshot.
+          || /^Time sampled while preparing turn \d+, step \d+: [^\n]+\n[\s\S]*\nElapsed since the preceding (?:model-visible message|step context): [^\n]+\.$/.test(turn)
           || (turn.includes("<system-reminder>") && !turn.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim());
         const prompt = turns.findLast((turn) => !hostOnly(turn)) ?? turns.at(-1) ?? "";
         const lastSaid = messages.findLast((m) => !(m.role === "user" && hostOnly(text(m.content))));
@@ -66,12 +68,18 @@ export async function createFakeOpenAI({ port = 0, host = "127.0.0.1", model, be
         const before = studyLog.length;
         // DSH prepends <system-reminder> blocks to the user turn of every request, and a delegated call carries the plugin's instruction inside that turn: the study model is
         // asked what the plugin asked, and its handlers (which match on the system text) are shown the instruction as well.
-        const asked = prompt.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
-        let content = await study(asked, asked);
+        const plain = prompt.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
+        // DSH 0.3 delivers a delegated instruction as a message from the lead. Leave learner turns alone.
+        const asked = system.startsWith("You are a StudyHub background worker.") ? plain.replace(/^Agent lead sent a message: /, "") : plain;
+        // A reused 0.2.0 child gets a shorter follow-up. Keep its instructions but read DATA from this turn only.
+        const previous = system.includes("Complete only this bounded study task. Return JSON; no tools or delegation.")
+          && asked.startsWith("Continue helping with the same question using the earlier card and evidence.")
+          && turns.findLast((turn) => turn.startsWith("You are a background study assistant."));
+        let content = await study(previous || asked, asked);
         let handled = studyLog.slice(before).some((entry) => entry.handler);
         if (!handled) { content = await study(system, asked); handled = studyLog.slice(before).some((entry) => entry.handler); }
         // DSH prepends <system-reminder> blocks to the user turn; echo only what the learner wrote.
-        if (!handled) content = `【StudyHub QA fake model】收到：${prompt.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim().slice(0, 60)}`;
+        if (!handled) content = `【StudyHub QA fake model】收到：${plain.slice(0, 60)}`;
         log.push({ at: new Date().toISOString(), model: request.model, stream: !!request.stream, handled, images: (JSON.stringify(messages).match(/"image_url"/g) || []).length,
           tools: (request.tools || []).map((tool) => tool.function?.name || tool.name).filter(Boolean), systemHead: system.slice(0, 200), systemText: system.slice(0, 40000), toolResult: lastTool.slice(0, 600) });
         const base = { id: `chatcmpl-qa-${log.length}`, created: Math.floor(Date.now() / 1000), model: request.model || FAKE_OPENAI_MODEL };
