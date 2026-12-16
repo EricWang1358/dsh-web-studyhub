@@ -2,6 +2,12 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.8.0 — 2026-12-16
+
+- **Move review progress between devices with a small file.** In Settings, open Backup & restore to export schedules, optionally include attempt summaries, pair older decks and preview changes before importing. Conflicting schedules are skipped by default. You can undo the import while the page stays open and progress is unchanged. Not verified: physical tablets, real cloud drive transfers or a full day on the preview channel.
+
+Known issue: on DSH 0.3.0-rc.2, the real-host check for the background subagent that studies a card does not yet see the worker persona (#2676). The rest of this release passed its checks on that host.
+
 ## 5.7.4 — 2026-12-14
 
 - **The install guide now covers DSH 0.3.0-rc.2.** The English and Chinese guides show the RC.2 Node.js requirements and the exact command for starting RC.2. Not verified: the complete RC.2 browser flow in a real desktop session.
