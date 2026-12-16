@@ -239,6 +239,67 @@ test('public-domain observer waits for terminal bookkeeping after physical execu
   } finally { release(); }
 });
 
+for (const [method, stage, end] of [
+  ['restore', 'open', 'owner'], ['restore', 'load', 'owner'],
+  ['restore', 'load', 'dispose'], ['restore', 'load', 'replace'], ['restore', 'load', 'request'],
+  ['restore', 'validate', 'dispose'], ['restore', 'validate', 'request'],
+  ['submit', 'open', 'request'], ['submit', 'load', 'request'],
+]) {
+  test(`${method} drops a late persistence ${stage} result after ${end} invalidates its scope`, async t => {
+    const f = await durableFixture(t, async () => ({ refs: [] }));
+    if (method === 'restore') {
+      const job = await f.port.submit('persist', {});
+      await f.port.wait(job.jobId);
+    }
+    const before = await f.store.load(), starts = f.starts();
+    const work = createRuntimeWork(), next = createJobLifecycle(f.root, work), ctx = new Context();
+    const owner = Symbol('next'), domain = 'persist.v1';
+    const waiting = Promise.withResolvers(), release = Promise.withResolvers();
+    const hold = async () => { waiting.resolve(); await release.promise; };
+    let active = true, reads = 0;
+    next.register(ctx, domain, { ...f.definition, persistence: { async open(...args) {
+      const adapter = await f.definition.persistence.open(...args);
+      if (stage === 'open') await hold();
+      const validateInput = async input => {
+        if (stage === 'validate') await hold();
+        return adapter.validateInput(input);
+      };
+      return { ...adapter, validateInput, store: { ...adapter.store, async load() {
+        reads++;
+        const saved = await adapter.store.load();
+        if (stage === 'load') await hold();
+        return saved;
+      } } };
+    } } });
+    const port = next.scoped({ owner, domain, executor: f.executor, assertActive() {
+      if (!active) throw Object.assign(new Error('request ended'), { code: 'scope-unloaded' });
+    } });
+    const pending = port[method]('persist', {});
+    try {
+      await Promise.race([waiting.promise, pending.then(() => assert.fail('no persistence barrier'))]);
+      if (end === 'owner') await next.cancelOwner(owner);
+      if (end === 'dispose') await next.dispose();
+      if (end === 'replace') {
+        await next.cancelDomain(domain);
+        next.register(ctx, domain, f.definition);
+      }
+      if (end === 'request') active = false;
+      release.resolve();
+      await assert.rejects(pending, { code: 'scope-unloaded' });
+      assert.equal(reads, { open: 0, load: 1, validate: 2 }[stage]);
+      assert.equal(work.jobs.size, 0);
+      assert.equal(work.settled.size, 0);
+      assert.equal(f.starts(), starts);
+      assert.deepEqual(await f.store.load(), before);
+    } finally {
+      release.resolve();
+      await Promise.allSettled([pending]);
+      await next.dispose();
+      await ctx.fiber.dispose();
+    }
+  });
+}
+
 test('cold restored jobs use the current authorized executor on explicit recovery', async t => {
   let runs = 0;
   const f = await durableFixture(t, async () => { if (++runs === 1) throw new Error('first attempt'); return { refs: [] }; });
