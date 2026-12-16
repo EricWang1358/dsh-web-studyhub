@@ -111,7 +111,7 @@ async function measureManageDepth(page, cdp) {
   const rowSelector = ".manage-cards .manage-card";
   const rows = page.locator(rowSelector);
   const marker = page.locator(".manage-cards [data-chunk-end]");
-  const group = index => page.locator(`.manage-cards [data-manage-window-chunk="${index}"] .manage-card`);
+  const next = page.locator('[data-qa-manage-page="next"]');
   const sample = async (reachedCards) => ({
     reachedCards, drawnCards: await rows.count(),
     domNodes: await page.evaluate(() => document.getElementsByTagName("*").length),
@@ -122,13 +122,12 @@ async function measureManageDepth(page, cdp) {
   const samples = [await sample(reached)];
   const longBefore = await page.evaluate(() => window.__perf.longTasks.length);
   const started = performance.now();
-  const firstGroup = await group(0).count();
-  if (firstGroup) {
-    for (let index = 0; reached < 10000; index++) {
-      await group(index).last().evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
-      const next = group(index + 1);
-      await next.first().waitFor();
-      reached += await next.count();
+  if (await next.count()) {
+    for (let index = 2; await next.getAttribute("aria-disabled") !== "true"; index++) {
+      await next.click();
+      await page.waitForFunction(number =>
+        Number(document.querySelector("[data-qa-manage-page-number]")?.dataset.qaManagePageNumber) === number, index);
+      reached += await rows.count();
       if (checkpoints.has(reached)) samples.push(await sample(reached));
     }
   } else {

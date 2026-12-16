@@ -149,6 +149,7 @@ export default function Draft({
   data,
   draft,
   draftLoaded,
+  manageBack,
   setDraft,
   draftText,
   setDraftText,
@@ -360,6 +361,7 @@ export default function Draft({
   return (
     <section className="page draft-page" ref={pageRef} onKeyDown={onDraftKeyDown}>
       <PageHeader eyebrow={ui("发布草稿")} title={ui("草稿与发布")}
+        back={manageBack && { label: ui("返回题组管理"), onClick: manageBack }}
         actions={headerActions} />
       {!jsonMode && <label className="draft-title-field">{ui("题组标题")}<input className="draft-title-field__input" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
       </label>}

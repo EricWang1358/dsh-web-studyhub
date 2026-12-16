@@ -299,7 +299,9 @@ function ManageView() {
   const { data, nav, lib, set, drafts } = useApp();
   if (!lib.managedDeck) return null;
   return (
-    <Manage openDraft={drafts.openDraft} setPage={nav.navigate} managedDeck={lib.managedDeck}
+    <Manage key={lib.managedDeck.id} openDraft={drafts.openDraft} setPage={nav.navigate} managedDeck={lib.managedDeck}
+      returnPosition={lib.manageEdit?.returning && lib.manageEdit.deckId === lib.managedDeck.id ? lib.manageEdit : null}
+      onReturnFocused={() => set.setManageEdit(null)}
       decks={data.decks} focus={data.focus} sources={data.sources} modelReady={data.modelReady} setManagedDeck={set.setManagedDeck} folderDraft={lib.folderDraft}
       setFolderDraft={set.setFolderDraft} onRemoveDeck={(id, options) => set.setRemovingDeck({ id, root: data.root, ...options })} runs={data.runs} />
   );
@@ -529,9 +531,15 @@ function DraftView() {
   const drafts = useAppSelector((s) => s.drafts);
   const openDeck = useAppSelector((s) => s.intents?.openDeck);
   const openSourceAt = useAppSelector((s) => s.learn?.openSourceAt);
+  const manageEdit = useAppSelector((s) => s.lib?.manageEdit);
+  const managedDeckId = useAppSelector((s) => s.lib?.managedDeck?.id);
   if (!draft) return null;
+  const manageBack = manageEdit?.draftId === draft.id && manageEdit.deckId === managedDeckId ? () => {
+    set.setManageEdit({ ...manageEdit, returning: true });
+    nav.navigate('manage');
+  } : undefined;
   return (
-    <Draft data={data} draft={draft} draftLoaded={draftLoaded} setDraft={set.setDraft}
+    <Draft manageBack={manageBack} data={data} draft={draft} draftLoaded={draftLoaded} setDraft={set.setDraft}
       draftText={draftText} setDraftText={set.setDraftText} jsonMode={jsonMode} setJsonMode={set.setJsonMode} openDraft={drafts.openDraft}
       topUpDraft={drafts.topUpDraft} openSourceAt={openSourceAt} onOpenPublished={openDeck} onStartPublished={enterRun} onOpenTask={nav.show.task} clearRecovery={drafts.clearRecovery}
       setPage={nav.navigate} setModal={set.setModal}

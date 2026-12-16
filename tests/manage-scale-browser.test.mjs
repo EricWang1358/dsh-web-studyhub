@@ -15,7 +15,6 @@ import { seedLibrary } from '../scripts/qa/perf-seed.mjs';
 const ROW = '.manage-cards .manage-card';
 const promptOf = row => row.locator('.manage-card__prompt');
 const hasFocus = element => element.evaluate(node => node.contains(document.activeElement));
-const focusChunk = page => page.evaluate(() => document.activeElement?.closest('[data-manage-window-chunk]')?.dataset.manageWindowChunk);
 
 async function scrollManage(page, top) {
   await page.locator('.manage-cards').evaluate((root, offset) => {
@@ -131,92 +130,84 @@ test('Manage keeps the deck order and keyboard path as it draws more cards', { t
   }
 });
 
-test('large Manage decks bound deep rows and keep the logical Tab neighbour after a scroll jump', { timeout: 180_000 }, async t => {
+test('a 10,000-question Manage deck stays bounded, including with keyboard paging and full-deck search', { timeout: 180_000 }, async t => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return; }
-  const distDir = await mkdtemp(join(tmpdir(), 'manage-window-dist-'));
+  const distDir = await mkdtemp(join(tmpdir(), 'manage-pages-dist-'));
   t.after(async () => {
     await browser.close();
     await rm(distDir, { recursive: true, force: true, maxRetries: 10 });
   });
   await buildPreview({ outdir: distDir });
   const running = await startLateServer({ distDir, lang: 'en', seed: root =>
-    seedLibrary(root, { sources: 4, decks: 1, cards: 1_440, runs: 0, attempts: 0, courses: 1, largeSources: 0 }) });
+    seedLibrary(root, { sources: 4, decks: 1, cards: 10_000, runs: 0, attempts: 0, courses: 1, largeSources: 0 }) });
   t.after(() => running.close());
-  const { context, page, errors } = await openPage(browser, running, { width: 1440, lang: 'en', theme: 'light' });
+  const { context, page, errors } = await openPage(browser, running, { width: 1440, lang: 'en', theme: 'light', hasTouch: true });
   t.after(() => context.close());
   await page.addInitScript(() => localStorage.setItem('study-interface', JSON.stringify({ scale: 150 })));
   await page.goto(running.server.url);
   await openManagePage(page);
-  assert.equal(await page.locator('.study-app').evaluate(node => Number(document.defaultView.getComputedStyle(node).zoom)), 1.5);
   const rows = page.locator(ROW);
-  const group = index => page.locator(`[data-manage-window-chunk="${index}"] .manage-card`);
+  const pager = page.getByRole('navigation', { name: 'Question pages', exact: true });
+  const status = pager.getByRole('status');
+  const next = pager.getByRole('button', { name: 'Next page' });
+  const previous = pager.getByRole('button', { name: 'Previous page' });
   const [entry] = (await running.api('snapshot')).decks;
   const deck = await running.api('deck.get', { id: entry.id });
-  await group(0).first().waitFor();
-  assert.equal(await rows.count(), 120);
-  const edge = group(0).last().getByRole('button', { name: 'Suspend question' });
-  await focusByKeyboard(edge);
-  await group(1).first().waitFor();
-  await page.keyboard.press('Tab');
-  assert.ok(await hasFocus(group(1).first()), 'ordinary Tab crosses the first chunk boundary');
+  const waitForPage = number => until(async () =>
+    await status.getAttribute('data-qa-manage-page-number') === String(number), 'question page ' + number);
+  const expected = (from, to) => deck.cards.slice(from, to).map(card => card.prompt);
+  await waitForPage(1);
+  assert.equal(await previous.getAttribute('aria-disabled'), 'true');
+  assert.deepEqual(await promptOf(rows).allTextContents(), expected(0, 120));
+  await focusByKeyboard(next);
+  await page.keyboard.press('Enter');
+  await waitForPage(2);
+  assert.ok(await hasFocus(next));
+  assert.deepEqual(await promptOf(rows).allTextContents(), expected(120, 240));
 
-  await focusByKeyboard(edge);
-  await scrollManage(page, 110_000);
-  await until(async () => await page.locator('[data-manage-window-chunk]').evaluateAll(chunks =>
-    chunks.some(chunk => Number(chunk.dataset.manageWindowChunk) > 2)), 'deep viewport window');
-  assert.ok(await hasFocus(edge), 'the pointer scroll does not unmount the focused row');
-  assert.ok(await rows.count() <= 360, 'a deep jump retains only nearby rows and the focused chunk');
-  await page.keyboard.press('Tab');
-  assert.equal(await focusChunk(page), '1',
-    'Tab returns to the logical next row after the pointer jumped ahead');
-  assert.ok(await hasFocus(group(1).first()), 'Tab returns to the logical next row after the pointer jumped ahead');
-  assert.equal(await promptOf(group(1).first()).textContent(), deck.cards[120].prompt);
+  const edit = page.getByRole('button', { name: 'Edit deck', exact: true });
+  await focusByKeyboard(edit);
+  await edit.press('Enter');
+  await page.getByRole('button', { name: 'Back to deck management' }).click();
+  await waitForPage(2);
+  await until(() => hasFocus(edit), 'focus to return to Edit deck');
+  assert.deepEqual(await promptOf(rows).allTextContents(), expected(120, 240));
 
   const search = page.getByRole('searchbox');
-  await focusByKeyboard(search);
-  await scrollManage(page, 110_000);
-  await until(async () => !await group(0).count() && await rows.count() > 0, 'the scrolled window to exclude the first chunk');
-  assert.ok(await hasFocus(search), 'scrolling does not move keyboard focus from Search');
-  await page.keyboard.press('Tab');
-  assert.equal(await focusChunk(page), '0', 'Tab from Search enters the logical first chunk after a pointer jump');
-  assert.ok(await hasFocus(group(0).first()), 'Tab from Search enters the logical first row');
-  await page.keyboard.press('Shift+Tab');
-  assert.ok(await hasFocus(search), 'reverse Tab leaves the first row for Search');
-
-  await scrollManage(page, 1_000_000);
-  const lastAction = group(11).last().getByRole('button', { name: 'Suspend question' });
-  await focusByKeyboard(lastAction);
-  await page.keyboard.press('Tab');
-  assert.equal(await focusChunk(page), undefined, 'forward Tab leaves the final row');
-
-  // Search remains independent of the window and the direct deck route still reopens normally.
+  // Most topics have more than one page in this deck; filtering resets the position.
+  const topic = deck.cards[0].topic;
+  await search.fill(topic);
+  await waitForPage(1);
+  assert.deepEqual(await promptOf(rows).allTextContents(),
+    deck.cards.filter(card => card.topic.toLowerCase().startsWith(topic.toLowerCase())).slice(0, 120).map(card => card.prompt));
   await search.fill(deck.cards.at(-1).prompt);
-  await until(async () => await rows.count() === 1, 'the exact tail card through the full-deck search');
+  await until(async () => await rows.count() === 1, 'the exact tail card through full-deck search');
   assert.equal(await promptOf(rows.first()).textContent(), deck.cards.at(-1).prompt);
+  assert.equal(await pager.count(), 0, 'one matching question does not need navigation');
+  await search.fill('');
+  await waitForPage(1);
+  assert.deepEqual(await promptOf(rows).allTextContents(), expected(0, 120));
+
+  await page.setViewportSize({ width: 420, height: 900 });
+  await next.tap();
+  await waitForPage(2);
+  assert.deepEqual(await promptOf(rows).allTextContents(), expected(120, 240));
+  await previous.tap();
+  await waitForPage(1);
+  assert.deepEqual(await promptOf(rows).allTextContents(), expected(0, 120));
+
   await openQaPage(page, 'library');
   await openManagePage(page);
-  await group(0).first().waitFor();
-  assert.equal(await promptOf(rows.first()).textContent(), deck.cards[0].prompt);
+  await waitForPage(1);
   assert.equal(await search.inputValue(), '');
-
-  // Approaching from a real control after the list uses the last row, even when it is offscreen.
-  await group(0).first().getByRole('button', { name: 'Retire' }).click();
-  const notice = page.getByRole('button', { name: 'Dismiss notice' });
-  await focusByKeyboard(notice);
-  assert.equal(await group(11).count(), 0, 'the last chunk is offscreen before reverse Tab');
-  await page.keyboard.press('Shift+Tab');
-  assert.equal(await focusChunk(page), '11', 'Shift+Tab from a notice enters the logical last chunk');
-  assert.ok(await hasFocus(group(11).last()), 'reverse entry reaches the logical last row');
-  await page.keyboard.press('Tab');
-  assert.ok(await hasFocus(notice), 'Tab from the last row returns to the notice');
   assert.deepEqual(errors, []);
 });
 
 test('a mounted Manage workspace keeps its visible row when hidden and restored', { timeout: 180_000 }, async t => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return; }
-  const distDir = await mkdtemp(join(tmpdir(), 'manage-window-hide-'));
+  const distDir = await mkdtemp(join(tmpdir(), 'manage-pages-hide-'));
   t.after(async () => {
     await browser.close();
     await rm(distDir, { recursive: true, force: true, maxRetries: 10 });
@@ -236,7 +227,9 @@ test('a mounted Manage workspace keeps its visible row when hidden and restored'
   await page.goto(running.server.url);
   await openManagePage(page);
   await page.locator(ROW).first().waitFor();
-  await scrollManage(page, 100_000);
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await page.locator('[data-qa-manage-page-number="2"]').waitFor();
+  await scrollManage(page, 2_000);
   await frames(page, 8);
   await page.setViewportSize({ width: 420, height: 900 });
   await frames(page, 18);

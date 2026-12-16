@@ -37,13 +37,13 @@ function renderManage(count) {
   }), { data: {} }));
 }
 
-test('a 10,000-question Manage page draws only the first window', () => {
+test('a 10,000-question Manage page draws only the first fixed page', () => {
   const html = renderManage(10_000);
   const drawnCards = (html.match(/class="[^"]*\bmanage-card\b/g) || []).length;
   assert.equal(drawnCards, 120);
-  assert.match(html, /data-manage-window-chunk="0"/);
-  assert.doesNotMatch(html, /data-manage-window-chunk="[1-9]/);
-  assert.doesNotMatch(html, /Question 120\?/, 'the next card is drawn when scrolling to its chunk');
+  assert.match(html, /role="status"[^>]*data-qa-manage-page-number="1"/);
+  assert.match(html, /data-qa-manage-page="next"/);
+  assert.doesNotMatch(html, /Question 120\?/, "the next card is not drawn on the first page");
 });
 
 test('an ordinary Manage page keeps the progressive end marker', () => {

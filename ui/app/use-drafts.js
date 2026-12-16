@@ -105,7 +105,7 @@ export async function publishAndPractice({ call, act, toast, draft, intoDeck, sa
 export function useDrafts({ core, lib, nav, data, session }) {
   const { act, notify } = core;
   const { draft, draftLoaded, draftText, jsonMode, recovery } = lib.state;
-  const { setDraft, setDraftLoaded, setDraftText, setJsonMode, setRecovery } = lib.set;
+  const { setDraft, setDraftLoaded, setDraftText, setJsonMode, setRecovery, setManageEdit } = lib.set;
   const root = data?.root;
   useEffect(() => {
     if (!root) return;
@@ -121,7 +121,8 @@ export function useDrafts({ core, lib, nav, data, session }) {
     setRecovery(hasUnsavedDraft(saved) ? saved : latestRecovery(root, browserSession()));
   }, [root, draft, draftText, jsonMode, draftLoaded, notify, setRecovery]);
 
-  const openDraft = useCallback((next, { navigation = false, skipStash = false } = {}) => {
+  const openDraft = useCallback((next, { navigation = false, skipStash = false, managePosition } = {}) => {
+    setManageEdit?.(managePosition ? { draftId: next.id, ...managePosition } : null);
     if (skipStash && root && next?.id) {
       dropDraftStash(root, next.id, browserSession());
       setRecovery(latestRecovery(root, browserSession()));
@@ -140,7 +141,7 @@ export function useDrafts({ core, lib, nav, data, session }) {
       setJsonMode(false);
     }
     if (navigation) nav.navigate('draft'); else nav.setPage('draft');
-  }, [root, nav, setDraft, setDraftLoaded, setDraftText, setJsonMode, setRecovery]);
+  }, [root, nav, setDraft, setDraftLoaded, setDraftText, setJsonMode, setRecovery, setManageEdit]);
   /* The one 补题 action (为没覆盖的部分补题), for the home card, the draft page and the 任务 console alike: it covers the sections that have no question, into the same draft. */
   const topUpDraft = useCallback((target, sectionIds, options) => act('generate', topUpArgs(target, sectionIds, options), (job) => notify((options?.notice ?? topUpNotice)(target, job))), [act, notify]);
   const blankCard = useCallback(() => ({

@@ -10,7 +10,7 @@ const FRESH = {
   contextTrail: () => [], practiceStack: () => [], practiceEnded: () => null, focusRequest: () => null, boardStudyRef: () => null, boardCompose: () => false, boardView: () => 'today', legacyAudioJobId: () => '', detour: () => null,
   workflowReturn: () => null, skeletonFocus: () => null, noteInitialId: () => '', taskFocus: () => null,
   draft: () => null, draftLoaded: () => '', draftText: () => '', jsonMode: () => false, recovery: () => null,
-  managedDeck: () => null, folderDraft: () => '', removingDeck: () => null,
+  managedDeck: () => null, manageEdit: () => null, folderDraft: () => '', removingDeck: () => null,
   graphScope: () => null, graphCanvas: () => false, graphMode: () => 'structure',
   selectedSources: () => [], modal: () => null, startConfirm: () => null, notebooks: () => null, notebookError: () => '',
   examRunId: () => null, examKind: () => 'exam', caseInitial: () => null, sourceHighlight: () => null,
