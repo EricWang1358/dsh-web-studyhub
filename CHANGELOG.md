@@ -2,6 +2,17 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.9.1 — 2026-12-16
+
+- **A job at the largest supported revision keeps its last readable state.** Further saves fail before replacing the file. Previously a save at this boundary could succeed and leave a record that would not reopen. Not verified: a real study library reaching this limit through normal use.
+- **StudyHub now reports when the DSH task service goes offline as an AI task starts.** The task stops before the model runs. Tasks that support local execution can still run once on this computer. Not verified: a live DSH service going offline at this exact point.
+- **The review book's Ask AI panel and selection toolbar stay next to the text as the book opens.** Previously, a control could move out from under the pointer at the end of the page animation. Verified in Chromium at 420 and 1280 px. Not verified: physical touchscreens.
+- **Closing a plugin keeps late reads from restoring old tasks.** A late read could put a finished task back on the list or start a new task after its request ended. Closing and reopening the same plugin now keeps those old requests out. Not verified: a native DSH window closed during a real network drive read.
+
+**Updating from 5.9.0.** In DSH settings, open **Plugins › StudyHub** and select **Check for updates** next to **Uninstall**. If the button is missing, open StudyHub’s own **Settings › Backup, import and updates › About & updates**. If StudyHub won’t open, [download the complete package](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.1/ericwang1358-dsh-daily-flashcard-5.9.1.tgz) and follow the [manual update instructions](https://github.com/EricWang1358/dsh-web-studyhub/blob/v5.9.1/docs/install.md). Use the `.tgz` file without extracting it. The npm package and dsh-market catalog may appear later than this release.
+
+Not verified: a full day of use, a personal library, paid models, the native DSH desktop window and physical touchscreens.
+
 ## 5.9.0 — 2026-12-16
 
 **Still seeing only Uninstall?** Open StudyHub and check for updates in **Settings › Backup, import and updates › About & updates**. If StudyHub won’t open, [download the complete 5.9.0 package](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.0/ericwang1358-dsh-daily-flashcard-5.9.0.tgz) and wait for active tasks to finish. In the same DSH profile, uninstall the old copy under **Plugins**, choose **Add plugin**, then **Install third-party plugin** if prompted, and enter the full path to the `.tgz` file. Enable StudyHub and restart DSH. Updating DSH alone leaves the old plugin in place.
