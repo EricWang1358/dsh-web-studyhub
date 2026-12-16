@@ -4,7 +4,7 @@ import {
   LEARNER_BULLET_MAX_CHARS,
   LEARNER_PREFERENCES_MAX,
   LEARNER_PREFERENCE_MAX_CHARS,
-} from '../../lib/learner.js';
+} from '../../lib/contracts/study-contract.js';
 import { ui, uiFormat } from '../i18n.js';
 import { Button, Checkbox, Chip, ConfirmDialog, Field, Hint, Icon, Select, SettingsSection, TextInput, useToast } from '../components/index.js';
 import { formatDateTime } from '../format.js';

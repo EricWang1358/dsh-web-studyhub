@@ -16,7 +16,7 @@ import { useLiveEffect } from './use-async.js';
 import {
   MAX_FOCUS_IMAGES, MAX_FOCUS_IMAGE_BYTES,
   cleanFocusTopics, mergeFocusTopics, parseFocusText,
-} from '../lib/focus-points.js';
+} from '../lib/contracts/study-contract.js';
 import { buildPdfFileFromImages } from './focus-pdf.js';
 import css from './focus-intake.css';
 

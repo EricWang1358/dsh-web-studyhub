@@ -121,7 +121,9 @@ The strict project currently checks:
 - [lib/short-text-list.js](../lib/short-text-list.js) for the shared normalization and validation of both lists.
 - [lib/shared/primitives.js](../lib/shared/primitives.js) for pure shared primitives including normalized course keys.
 - [lib/course-tree.js](../lib/course-tree.js) for course paths, ancestry and tree rows.
-- [lib/contexts/study/focus-text.js](../lib/contexts/study/focus-text.js) for compiling focus topics and matching card text.
+- [lib/contracts/study-contract.js](../lib/contracts/study-contract.js) for study settings, coach input limits, focus intake and scheduling preview.
+- [lib/contexts/coach/learner-limits.js](../lib/contexts/coach/learner-limits.js) for the size and count limits on learner preferences and bullet points.
+- [lib/contexts/study/focus-text.js](../lib/contexts/study/focus-text.js) for focus image limits, compiling focus topics and matching card text.
 - [lib/domain.js](../lib/domain.js) for draft and publish validation, review ordering, cloze grading and public card projection.
 - [lib/runtime/store-manifest.js](../lib/runtime/store-manifest.js) for library header checks and the collection definitions used when opening, writing or restoring shards.
 - [lib/jobs/registry.js](../lib/jobs/registry.js) for registered job definitions, scope and kind lookup, lazy loading and removal, with capability values from `lib/jobs/constants.js`.
@@ -187,6 +189,8 @@ Live Class uses [lib/contracts/live-transcript.js](../lib/contracts/live-transcr
 Workspace startup reads saved scheduling defaults from [the Store settings contract](../lib/contracts/store-contract.js) when opening or reconnecting a library. `fsrs-read.js` owns the settings type, defaults and limits.
 
 The review scheduling form uses [the Study contract](../lib/contracts/study-contract.js) for limits and its preview. `sm2.js` owns the preview calculation used by `ui/settings/schedule-preview.js`. The preview loads with the settings panel. A trial that used the preview contract during startup pulled `ts-fsrs` into the workspace's first-load chunks. Settings saves go through the existing host action.
+
+The same Study contract serves the coach preferences and the focus intake dialog. The learner validator and coach editor share four limits. Focus staging and the dialog share both image limits. The host still exports the original names from `lib/learner.js` and `lib/focus-points.js`.
 
 ## Runtime and UI dependencies
 
@@ -404,6 +408,8 @@ StudyHub registers these tools on DSH's tool registry. The five per-context tool
 - An action envelope may include `uiLanguage: "en" | "zh"`. The runtime removes this reserved field before validating the domain payload, and passes the language on as a request service.
 - Without request metadata or an explicit service language, a call keeps the legacy Chinese default.
 - A request never changes another request's language or the library's stored content.
+
+Browser callers use [the application message contract](../lib/contracts/application-messages.js) for the translator and the English table. The host loads both with the English catalogue. In the offline demo the UI and the in-browser service share one translator before English loads. Only the deferred catalogue requests the complete table. The inbox still needs its own kind registry in every language.
 
 `lib/application-messages.js` translates only application-owned error, progress and notification fields. Sources, cards, notes, IDs, filenames and unknown provider evidence stay unchanged.
 

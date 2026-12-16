@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 // The English catalogue (every ui/locales/en*.json and the English of the app's messages). Here it is an ordinary import; the DSH host build
 // replaces this one import with an empty module (scripts/build.mjs englishOnDemand) and the catalogue arrives through loadEnglishCatalogue.
 import { ENGLISH_SOURCES as BUNDLED_SOURCES } from './english-catalogue.js';
-import { installEnglishAppMessages, localizeAppMessage } from '../lib/application-messages.js';
+import { installEnglishAppMessages, localizeAppMessage } from '../lib/contracts/application-messages.js';
 import { failureText } from './failure.js';
 import { registerUiTranslator } from './transport-error.js';
 

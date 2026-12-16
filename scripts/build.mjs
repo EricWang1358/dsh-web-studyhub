@@ -74,11 +74,11 @@ export async function writeCacheAtomically(file, contents) {
 
 /** The English catalogue on demand (#563, #1997). Chinese is the source language, so a Chinese interface needs none of ui/locales/en*.json nor
  * lib/application-messages*.js (about 1.15 MB). In the host build the static imports from ui/ that reach ui/english-catalogue.js or
- * lib/application-messages.js get tiny pass-through stubs instead; ui/i18n.js's dynamic import of ui/english-catalogue.js then brings the
+ * lib/contracts/application-messages.js get tiny pass-through stubs instead; ui/i18n.js's dynamic import of ui/english-catalogue.js then brings the
  * catalogue and lib/application-messages.js together in one chunk when the interface is English. Node, tests and preview keep ordinary imports. */
 const uiDir = resolve(root, 'ui');
 const englishCatalogue = resolve(root, 'ui/english-catalogue.js'), i18nModule = resolve(root, 'ui/i18n.js');
-const appMessages = resolve(root, 'lib/application-messages.js');
+const appMessages = resolve(root, 'lib/contracts/application-messages.js');
 export const englishOnDemand = {
   name: 'english-on-demand',
   setup(build) {
@@ -87,7 +87,7 @@ export const englishOnDemand = {
       const target = resolve(args.resolveDir, args.path);
       if (args.importer === i18nModule && target === englishCatalogue) return { path: 'ui/english-catalogue.js', namespace: 'english-on-demand' };
       if (args.importer.startsWith(uiDir + sep) && args.importer !== englishCatalogue && target === appMessages)
-        return { path: 'lib/application-messages.js', namespace: 'english-on-demand' };
+        return { path: 'lib/contracts/application-messages.js', namespace: 'english-on-demand' };
       return undefined;
     });
     build.onLoad({ filter: /.*/, namespace: 'english-on-demand' }, args => ({
