@@ -296,10 +296,6 @@
     .book-page[data-narrow] .book-ask-top > .book-ask-tip {
       margin-block: calc(var(--space-2) * -1);
     }
-    /* Keep the containing block of both surfaces stable when page-in drops its transform. */
-    .book-page {
-      position: relative;
-    }
     /* The panel and the toolbar: absolute in the page, placed against their anchor by useRangeAnchor; hidden until placed and while the anchor is gone. */
     .book-ask,
     .book-select {
