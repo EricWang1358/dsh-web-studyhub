@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPreview } from '../scripts/build.mjs';
+import { previewCall } from '../scripts/preview-server.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layout-late.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
@@ -72,14 +73,13 @@ test('read the sample first and decide beside its text at desktop and mobile wid
     const { context, page, errors } = await openPage(browser, running, { width, lang, theme });
     try {
       const builds = [];
-      await page.route('**/api/call', async route => {
+      // The sample and task rows are fixed for this journey. Fetch the real preview snapshot once
+      // per language so a background poll never waits on a second request during route teardown.
+      const snapshot = await previewCall(running.server, 'snapshot', { uiLanguage: lang });
+      const value = { ...snapshot, jobs: [...(snapshot.jobs ?? []), task, ...other.map(item => item.job)] };
+      await page.route('**/api/call', route => {
         const { action, args } = JSON.parse(route.request().postData() || '{}');
-        // The native runtime seeded the actual sample task. Preview owns a different runtime, so
-        // pass that task's captured snapshot row through while preview supplies the rest of the library.
-        if (action === 'snapshot') {
-          const response = await route.fetch(), body = await response.json();
-          return route.fulfill({ response, json: { ...body, value: { ...body.value, jobs: [...(body.value.jobs ?? []), task, ...other.map(item => item.job)] } } });
-        }
+        if (action === 'snapshot') return route.fulfill({ json: { ok: true, value } });
         if (action !== 'generation.courseBook.build' || args.estimate) return route.continue();
         builds.push(args);
         return route.fulfill({ json: { ok: true, value: { jobId: null } } });
@@ -137,8 +137,7 @@ test('read the sample first and decide beside its text at desktop and mobile wid
       assert.equal(builds[0].chapters, undefined, 'stored sample scope is resolved by the existing planner');
       assert.deepEqual(errors, []);
     } finally {
-      // The app can poll snapshot after a build. Let any in-flight route finish before
-      // closing its context and disposing the response returned by route.fetch().
+      // Let any final build or snapshot response finish before closing the context.
       try { await page.unrouteAll({ behavior: 'wait' }); }
       finally { await context.close(); }
     }
