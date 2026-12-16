@@ -1,4 +1,5 @@
 import { ui, uiFormat } from '../i18n.js';
+import { hasChatHost } from '../host-copy.js';
 import { addSourceAction } from '../components/add-source.js';
 import { documentCount } from '../generation-status.js';
 import { TERMS } from '../mastery-terms.js';
@@ -253,7 +254,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   ];
   // Cards visible behind the top one: the stack is as thick as the day.
   plan.depth = plan.kind === 'empty' ? 0 : Math.min(2, Math.max(0, (plan.count || 0) - 1));
-  plan.methodAlt = !starter && !shownRun && Boolean(today.ahead) && methodCourse ? roundEndAlternative(data, methodCourse, { guidedSession, wordsHost: host }) : null;
+  plan.methodAlt = !starter && !shownRun && Boolean(today.ahead) && methodCourse ? roundEndAlternative(data, methodCourse, { guidedSession, canChat: hasChatHost(host) }) : null;
   plan.pickPages = !starter && !today.ahead && today.new > 0 && pickPagesItems.length > 0 && typeof onPickPages === 'function'
     ? {
       note: ui('还没学完全文？'),
