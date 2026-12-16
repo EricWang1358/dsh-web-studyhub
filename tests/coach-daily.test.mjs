@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { StudyService } from '../lib/service.js';
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { SWITCH_MODE, switchOptions } from './helpers/runtime-switch.mjs';
-import { dayOf, coachDailyLedger, DAILY, practiceByDay, extractDailyAtomicFacts } from '../lib/coach-daily.js';
+import { dayOf, coachDailyLedger, coachDailyJobs, createCoachDaily, DAILY, practiceByDay, extractDailyAtomicFacts } from '../lib/coach-daily.js';
 
 // #234 為你定制: the day's variant preparation is ONE row of the 任务 console per day (not one per batch): its batches, its metrics (cards written and passed,
 // practised and how well, what was skipped, the tokens in, out and from cache), a 7-day history, and the controls that make sense for it (pause today, limits, reasoning).
@@ -45,6 +45,49 @@ const today = () => dayOf(Date.now());
 const rowOf = async (service) => (await service.call('snapshot', {})).jobs.filter((job) => job.type === 'coach-daily');
 const batchesOf = (log) => log.filter((x) => x.prompt.includes('为每个 target')).length;
 const prepare = async (service, refs) => { await service.call('coach.variants', { cards: refs, consent: true }); return service.call('coach.prepare'); };
+
+test('a batch keeps its row and its last daily slot until the ledger replacement commits', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'coach-commit-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const now = () => new Date(2026, 11, 16, 12).getTime();
+  const reached = Promise.withResolvers(), release = Promise.withResolvers();
+  let hold = false;
+  const ledger = createCoachDaily(root, { now, rename: async (from, to) => {
+    if (hold) { reached.resolve(); await release.promise; }
+    await rename(from, to);
+  } });
+  await ledger.patch({ maxBatchesPerDay: 1 });
+  const entry = ledger.begin({ id: 'only', targets: 1 });
+  const batches = async () => coachDailyJobs({ data: await ledger.read(), now: now(), state: {} })
+    .flatMap((job) => job.coachDaily.batches.map(({ id, status }) => [id, status]));
+  hold = true;
+  const writing = ledger.finish(entry, { status: 'ok', generated: 1, passed: 1 });
+  try {
+    await Promise.race([reached.promise, writing.then(() => assert.fail('the write bypassed the rename barrier'))]);
+    assert.deepEqual(await batches(), [['only', 'running']], 'the console never loses the pending batch');
+    assert.equal((await ledger.gate()).reason, 'limit', 'a pending write still uses the final slot');
+  } finally {
+    release.resolve();
+    await writing;
+  }
+  assert.deepEqual(await batches(), [['only', 'ok']], 'the saved batch replaces the live one exactly once');
+  assert.equal((await ledger.gate()).reason, 'limit');
+  const reopened = await createCoachDaily(root, { now }).read();
+  assert.deepEqual(reopened.days[dayOf(now())].batches.map((batch) => batch.id), ['only']);
+});
+
+test('a failed daily batch write clears its live row without claiming a saved result', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'coach-write-error-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const error = Object.assign(new Error('synthetic write failure'), { code: 'EIO' });
+  const ledger = createCoachDaily(root, { rename: async () => { throw error; } });
+  const entry = ledger.begin({ targets: 1 }), runningRevision = ledger.revision();
+  await assert.rejects(ledger.finish(entry, { status: 'ok', generated: 1, passed: 1 }), { code: 'EIO' });
+  assert.ok(ledger.revision() > runningRevision, 'the snapshot must drop the failed write');
+  const data = await ledger.read();
+  assert.deepEqual(data.inflight, []);
+  assert.deepEqual(data.days, {});
+});
 
 test('daily variant metrics count only valid direct answers', () => {
   const timestamp = '2026-11-20T08:00:00Z', day = dayOf(timestamp);
