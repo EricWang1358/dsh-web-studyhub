@@ -244,6 +244,9 @@ test('本轮设置: never opened it changes nothing; opened, a 10-question 错�
     assert.deepEqual(sent, [{ mode: 'path', course: 'Course', daily: true, fresh: true, size: 10, only: 'due' }], `${where}: the result page's popover starts the course's next round with the choice`);
     const dueRun = await lastRun(server);
     assert.deepEqual(idsOf(dueRun).sort(), ['due0', 'due1', 'due2'], `${where}: the three due questions (fewer than the size)`);
+    // The round starts before its per-course preference is stored. A reload can cancel the in-flight write.
+    const dueChoice = { Course: { size: 10, range: 'due' } };
+    assert.deepEqual(await lastRounds(server, dueChoice), dueChoice, `${where}: the due choice was saved before reload`);
     await previewCall(server, 'review.end', { runId: dueRun.id });
 
     /* 4. Home again: the popover opens on what was chosen last; a chapter limits the round; going back to the defaults forgets the choice. */
