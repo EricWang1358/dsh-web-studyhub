@@ -191,6 +191,26 @@ test('a non-object manifest cannot acknowledge a Job that vanishes on reopen', a
   assert.equal(projections, 1);
 });
 
+test('the last safe revision reopens and the next save cannot replace it with an unreadable manifest', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'job-revision-limit-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'manifest.json');
+  const edge = Number.MAX_SAFE_INTEGER;
+  const job = { ...baseStoredJob(), revision: edge - 1 };
+  await writeFile(file, JSON.stringify({ other: 'preserved', runtimeJob: job }));
+  let projections = 0;
+  const store = createManifestJobStore(file, { projectLegacy: () => ({ saves: ++projections }) });
+  const last = await store.save(job, { expectedRevision: edge - 1 });
+  assert.equal(last.revision, edge);
+  assert.deepEqual(await createManifestJobStore(file).load(), last);
+  const bytes = await readFile(file);
+  await assert.rejects(store.save(job, { expectedRevision: edge - 1 }), { code: 'revision-conflict' });
+  await assert.rejects(store.save(last, { expectedRevision: edge }), { code: 'invalid-store-shape' });
+  assert.equal(projections, 1, 'the refused save cannot run the legacy projection');
+  assert.deepEqual(await readFile(file), bytes);
+  assert.deepEqual(await createManifestJobStore(file).load(), last);
+});
+
 test('createManifestJobStore enforces revision checks and job-identity-conflict without overwriting disk', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'store-contract-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
