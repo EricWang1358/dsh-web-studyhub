@@ -43,6 +43,15 @@
     .import-hub__paste-footer small { font-size: var(--fs-sm); }
     .import-hub__paste .import-hub__paste-error { margin: 0; }
   }
+  /* Keep the header and file picker still as the queue grows, leaving space below for the dialog to scroll. */
+  @media (max-width: 600px) {
+    :is(.study-app, .study-seat) .add-source-dialog,
+    :is(.study-app, .study-seat).add-source-dialog {
+      --import-top: max(var(--space-2), calc(8dvh / var(--study-ui-scale, 1)));
+      margin-block-start: var(--import-top);
+      max-height: calc(100dvh / var(--study-ui-scale, 1) - var(--import-top) - var(--space-2));
+    }
+  }
   @container (max-width: 560px) {
     :is(.study-app, .study-seat) {
       .import-hub__tabs { justify-self: stretch; }

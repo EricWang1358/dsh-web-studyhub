@@ -501,9 +501,9 @@ export default function ImportHub({
     const results = await runImport(batch.map(item => item.file), { call, courses, known, audio: audioOn, convertible, deckImport: deckImportOn, canChat: handOff.canChat,
       onUpdate: (index, patch) => { if (alive.current) setItems(current => current.map(item => item.id === batch[index].id ? { ...item, ...patch } : item)); } });
     if (!alive.current) return;
-    setRunning(false);
     const summary = importSummary(results, handOff);
-    await finish(summary, summary.done > 0);
+    // Keep the picker stable while the refreshed library arrives. A successful dialog closes without flashing its summary.
+    try { await finish(summary, summary.done > 0); } finally { if (alive.current) setRunning(false); }
   }
   function carryToAudio(files) {
     setCarried(current => ({ files, nonce: (current?.nonce ?? 0) + 1 }));

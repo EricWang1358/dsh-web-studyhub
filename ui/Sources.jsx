@@ -364,12 +364,11 @@ export const DocumentRow = memo(function DocumentRow({ item, source, companionTa
             <strong className="source-title">
               {pinned && <span className="source-pin" role="img" aria-label={ui('已置顶')}><Icon className="sh-icon--inline" name="pin" /></span>}
               {fullName ? <Tooltip layer group="source-facts" id={fullNameId} content={fullName} forceOpen={titleFocus && !coursesCut}><span>{name}</span></Tooltip> : name}
-              {isNew && <Badge size="sm" className="source-new">{ui("刚导入")}</Badge>}
               {notes.map(note => <Badge key={note} tone="warning" size="sm" icon wrap className="source-note">{note}</Badge>)}
             </strong>
             {/* One line of facts under the title (#570): where it belongs, then what it is and how big; each part ellipsises on its own. */}
             <span className="source-doc__meta">
-              <small ref={coursesRef}><Tooltip layer group="source-facts" anchorClassName="source-doc__facts-tip" content={factsTip} forceOpen={titleFocus}><span>{coursesText}</span></Tooltip>{showExtraCourseBadges && item.courses.length > 1 && item.courses.slice(1).map(extra => <Badge key={extra} size="sm" className="source-course-extra">{extra}</Badge>)}</small>
+              <small ref={coursesRef}>{isNew && <Badge size="sm" className="source-new">{ui("刚导入")}</Badge>}<Tooltip layer group="source-facts" anchorClassName="source-doc__facts-tip" content={factsTip} forceOpen={titleFocus}><span>{coursesText}</span></Tooltip>{showExtraCourseBadges && item.courses.length > 1 && item.courses.slice(1).map(extra => <Badge key={extra} size="sm" className="source-course-extra">{extra}</Badge>)}</small>
               <small className={gap ? "source-doc__facts--gap" : undefined}>{sourceFormatLabel(item)}{gap &&<>{" · "}<Tooltip layer content={pageGapHint(item)}><span className="source-doc__gap" tabIndex={0}>{gap}</span></Tooltip></>}{details.length > 0 && ` · ${details.join(" · ")}`}</small>
             </span>
             {item.renamedFrom && <small className="source-original">{originalNote(item)}</small>}

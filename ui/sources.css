@@ -146,8 +146,8 @@
     .source-doc__chapters li > .source-doc__chapter-btn { flex: none; width: auto; }
     .source-doc__chapters li > .source-doc__row { flex: 1 1 auto; width: auto; min-width: 0; }
     .source-doc__chapters li > .source-doc__row small { white-space: normal; text-align: right; }
-    /* 刚导入: the row itself stays plain (the page scrolls to it and focuses it); the word 「刚导入」 is a neutral Badge beside the title, never a tint of the accent (#658). */
-    .source-new { vertical-align: baseline; }
+    /* The neutral 刚导入 badge shares the facts line so removing it never unwraps the title. The row stays plain (#658). */
+    .source-new { margin-inline-end: var(--space-2); vertical-align: baseline; }
     /* A reminder about the material (文字偏少，核对正文…): a warning Badge beside the title, from the first paint (it comes with the row's data, so it moves nothing). */
     .source-note { vertical-align: baseline; }
     /* 置顶: the pin sits in the title line from the first paint (the row's height never depends on it); a pinned row can be dragged, and the drop mark is a shadow so it takes no room. */
