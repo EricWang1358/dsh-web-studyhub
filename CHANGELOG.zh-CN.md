@@ -6,7 +6,7 @@
 
 **只看到「卸载」？** 打开 StudyHub，在「设置 › 备份导入与更新 › 关于与更新」点「检查更新」。如果打不开，先[下载 5.9.0 完整主包](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.0/ericwang1358-dsh-daily-flashcard-5.9.0.tgz)，等后台任务结束。在同一个 DSH 配置的「插件」里卸载旧版，返回列表点「添加插件」，如有选项就选「安装第三方插件」。填入 `.tgz` 的完整文件路径安装，不用解压。启用 StudyHub，重启 DSH。单独升级 DSH 不会更新插件。
 
-- **在 DSH 的插件页就能检查 StudyHub 更新了。** 打开「插件 › StudyHub」，点「卸载」旁的「检查更新」，确认后才安装。详情页会按 DSH 语言显示中文或英文指引。旧版仍显示原页面，请先从 StudyHub 自己的「设置 › 备份导入与更新 › 关于与更新」升级，或按[中文指南手动更新](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.zh-CN.md#更新-studyhub)。未验证：DSH 原生桌面窗口。
+- **在 DSH 的插件页就能检查 StudyHub 更新了。** 打开「插件 › StudyHub」，点「卸载」旁的「检查更新」，确认后才安装。DSH 0.3.0-rc.3 的详情页会按语言显示中文或英文指引。DSH 0.2.0-rc.2 能显示按钮，页面不显示说明正文。尚未更新 StudyHub 时仍会看到旧页面，请先从 StudyHub 自己的「设置 › 备份导入与更新 › 关于与更新」升级，或按[中文指南手动更新](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.zh-CN.md#更新-studyhub)。未验证：DSH 原生桌面窗口。
 - **适配 DSH 0.3.0-rc.3，后台出题和答疑不再收到电脑操作工具。** 需要调用 StudyHub 工具时，请新建会话并选择「学习模式」或「标准模式」。DSH 内置的「聊天模式」只提供可用的网页工具。未验证：付费模型的实际回答。
 - **学习模式按 DSH 版本匹配标准模式的工具。** 旧版即使安装了 Cordis 工具包，只要标准模式未启用，学习模式也不再额外开启。未验证：第三方 DSH 发行版。
 - **终端版和桌面版的模型名称与错误提示会跟随界面语言。** 切到英文后，默认模型、学习库目录、检索工具和检查更新的提示都会显示英文。自己填写的模型名称保持原样。未验证：真实模型请求和桌面安装包。
