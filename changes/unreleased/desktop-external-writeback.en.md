@@ -1,0 +1,1 @@
+- **Copied desktop prompts now tell your outside AI how to save its work.** It writes new questions as drafts for review, keeps existing questions separate and checks what StudyHub actually saved. Not verified: third-party AI clients and packaged installers.
