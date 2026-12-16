@@ -65,6 +65,19 @@ test("the relabelled release differs in every shipped module, as a real release 
   for (const path of ["lib/data.json", "docs/install.md"]) assert.equal(await readFile(join(dir, path), "utf8"), files[path]);
 });
 
+test("the upgrade proof changes the client version that gates the once-only notice", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "studyhub-upgrade-marker-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, "lib"));
+  await writeFile(join(dir, "package.json"), JSON.stringify({ version: "5.8.0" }));
+  const chunk = join(dir, "lib", "client.chunk-ABC.js");
+  await writeFile(chunk, 'const marker="studyhub-ui@5.8.0", unrelated="5.8.0";');
+  await relabelRelease(dir, "6.0.0-test");
+  const after = await readFile(chunk, "utf8");
+  assert.match(after, /marker="studyhub-ui@6\.0\.0-test"/);
+  assert.match(after, /unrelated="5\.8\.0"/);
+});
+
 test("a package with no module to change is refused rather than proving an upgrade DSH would not notice", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "studyhub-relabel-empty-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
