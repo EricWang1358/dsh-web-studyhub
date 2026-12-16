@@ -79,9 +79,16 @@ test('the goal and the points tab fills the panel, scrolls inside it, moves noth
         await page.locator('[data-plan-tab]').dispatchEvent('click');
         await frames(page, 4);
         // The explanations: the state of a point says what it means, on keyboard focus too.
-        await focusByKeyboard(page.locator('[data-plan-state]').first());
-        await until(async () => (await page.locator('.sh-tooltip:popover-open').count()) > 0, 'the tooltip of a state');
-        assert.match(await page.locator('.sh-tooltip:popover-open').first().innerText(), /这个考点/);
+        // The tab's own explanation can still be open as keyboard focus moves to a point.
+        await page.locator('[data-plan-tab]').hover();
+        await page.getByRole('tooltip').filter({ hasText: '规划阶段' }).first().waitFor();
+        const state = page.locator('[data-plan-state]').first();
+        await focusByKeyboard(state);
+        const tipId = await state.getAttribute('aria-describedby');
+        assert.ok(tipId, 'the focused state names its explanation');
+        const explanation = page.locator(`[role="tooltip"][id="${tipId}"]:popover-open`);
+        await explanation.waitFor();
+        assert.match(await explanation.innerText(), /这个考点/);
         await page.keyboard.press('Escape');
         const before = await inside(page), states = await page.locator('[data-point]').evaluateAll((rows) => rows.map((row) => row.dataset.state));
         assert.ok(states.every((state) => state !== 'passed'), 'nothing has passed while the model is held');
