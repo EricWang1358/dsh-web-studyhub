@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "StudyHub",
+    "detail": "docs/dsh-plugin.md",
     "description": "Turn your lecture slides into questions that each link back to their page, plus cross-discipline Interactive Companions, review books, mock exams, and FSRS-6 spaced review."
   }
 }

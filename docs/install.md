@@ -22,7 +22,7 @@ StudyHub is a study plugin for DeepSeek Harness (DSH). DSH runs as a desktop app
 
 - **DSH 0.2–0.3 prereleases.** StudyHub 5.8.0 supports DSH 0.2 releases from `0.2.0-rc.2` and DSH 0.3 prereleases from `0.3.0-alpha.1`; stable DSH `0.3.0` is not in the compatibility range. DSH and StudyHub have separate version numbers.
 - **DSH versions tested.** StudyHub 3.7.3 was tested in isolated DSH hosts 0.2.0-rc.2 and 0.2.1-rc.2. The 4.0.0 release was checked in DSH 0.2.1-rc.2; 4.0.1–4.3.5 were not checked in a DSH host before release; 4.4.4 passed the DSH end-to-end check (`npm run qa:dsh`, fake model) in DSH 0.2.0-rc.2 and 0.2.1-rc.2; 4.4.5–5.4.0 were not checked in a DSH host before release; 5.4.1 and 5.4.2 passed the DSH end-to-end check (`npm run qa:dsh`, fake model) in DSH 0.2.2-rc.5; 5.5.0 was not checked in a DSH host before release; 5.5.1 passed the DSH end-to-end check (`npm run qa:dsh`, fake model) in DSH 0.2.2-rc.5; 5.6.0 passed the DSH end-to-end check (`npm run qa:dsh`, fake model) in DSH 0.2.2-rc.5. 5.6.3 passed the same isolated DSH end-to-end check in 0.2.2-rc.5. On DSH 0.2.1-rc.2 use StudyHub 4.0.1 or later: in 3.5.0–3.5.5 every message in **Study Mode** fails with `unknown prompt variable "{{cwd}}"`.
-- **DSH 0.3.0-rc.1 and 0.3.0-rc.2.** Study mode now loads Cordis inspection and document tools when the host provides them. See [#2676](https://github.com/EricWang1358/dsh-web-studyhub/issues/2676) for the open background worker check.
+- **DSH 0.3.0-rc.3** limits its built-in Chat mode to available web tools. Start a new session in **Study mode** or **Standard** to work with decks, import material or use StudyHub tools. On 0.3.0-rc.1 through rc.3, Study mode loads the host’s Cordis inspection and document tools when available.
 - **A supported computer.** The desktop installers in this guide are for Windows x64 and Macs with Apple silicon. On any other system, check the official DSH site or use the DSH web version.
 - **A model, only for AI features.** Generation and explanations need one; see [Configure a model provider](#configure-a-model-provider). Installing, the sample tour, browsing sources and practising existing decks do not.
 
@@ -38,13 +38,13 @@ Skip this section if DSH already runs on your computer or server.
 
 The desktop installers come from the [official DSH site](https://www.deepseek.com/en/harness/) and include their own runtime, so they need no Node.js. This guide links only these two verified installers. For an Intel Mac or Windows on ARM, check the official site for current support, or use the web version.
 
-For DSH 0.3.0-rc.2, use Node.js 24.x (24.22.3 or later) or Node.js 26.13.1 or later. To start the default web version, run this in a terminal:
+For DSH 0.3.0-rc.3, use Node.js 24.x (24.22.3 or later) or Node.js 26.13.1 or later. To start the default web version, run this in a terminal:
 
 ```sh
 npx @deepseek-ai/dsh web
 ```
 
-To start RC.2 specifically, run `npx @deepseek-ai/dsh@0.3.0-rc.2 web`.
+To start RC.3 specifically, run `npx @deepseek-ai/dsh@0.3.0-rc.3 web`.
 
 DSH opens at `http://127.0.0.1:3080` by default. Keep the process running while you use DSH. If you already run DSH web, skip this step. The [official run instructions](https://github.com/deepseek-ai/deepseek-harness/blob/master/README.md#run) have the details.
 
@@ -152,6 +152,10 @@ Real-time transcription in **Live class** works with either **Google Gemini** or
 
 DSH plugins do not update themselves, and restarting DSH alone keeps the installed version. Your library and settings stay through every update.
 
+Open **Plugins › StudyHub** in DSH settings. Select **Check for updates** next to **Uninstall**, then review and confirm the upgrade.
+
+**No button?** Older installations still show their original description. Open StudyHub’s own **Settings › Backup, import and updates › About & updates › Check for updates**. If that option is missing or StudyHub won’t open, follow the manual steps below.
+
 ### Upgrade in one click (2.1.2 and later)
 
 Automatic update checks normally use a 6-hour cache and retry sooner after a failure. **Check for updates** queries immediately, even within that window or with automatic checks off. Checks send no study data and do not install anything. If GitHub's API is rate limited (anonymous requests are capped at 60 an hour per network address, which people sharing one outgoing address can exhaust) or unreachable, StudyHub asks the plain GitHub release page for the newest version instead; that answer carries no release notes, so use the release page link. Only when both routes fail does the page report the failure, and a rate limit is reported as a rate limit with the time it should recover, not as a network problem. When a release is newer than the installed version, a **Version x.y.z available** chip appears in StudyHub's sidebar, where x.y.z is the new version.
@@ -178,9 +182,9 @@ If the sidebar still says **Restart DSH to finish the upgrade** after you restar
 
 Use these steps before 2.1.2, when DSH cannot install plugins from inside the app, or after a failed upgrade (the dialog then offers **Upgrade manually instead**). Finish or cancel background tasks first.
 
-1. Copy the new release's package address from the upgrade dialog or the release page.
+1. First download the complete `ericwang1358-dsh-daily-flashcard-VERSION.tgz` from the [latest release](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest). Keep it packed. You can also copy the full `.tgz` download URL from the upgrade dialog. The npm package name alone may install an older version.
 2. Open DSH's **Plugins** page, find StudyHub and click **Uninstall**.
-3. On the same page, click **Add plugin**, paste the address and click **Enable** once it installs.
+3. Return to the plugin list, select **Add plugin**, then **Install a third-party plugin** if prompted. Enter the full file path or download URL and select **Enable** once installed.
 4. Restart DSH as in step 5 above.
 
 If you installed the search extension, most upgrades leave it alone: it needs updating only when a release changed the extension itself. Then **Settings › Backup, import and updates › About & updates** says so and offers **Update the search extension**. Whether DSH needs a restart after that update is what the message there says.

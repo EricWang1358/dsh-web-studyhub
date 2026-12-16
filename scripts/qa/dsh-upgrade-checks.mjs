@@ -5,6 +5,7 @@ import { appendFile, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseVersion } from "../../lib/semver.js";
+import { assertUiBuildMarker, CLIENT_BUNDLE_NAME_RE, uiBuildMarker } from "../ui-build-marker.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 export const REPO = "EricWang1358/dsh-web-studyhub";
@@ -34,29 +35,40 @@ export function parseArgs(argv = []) {
   for (let i = 0; i < argv.length; i++) {
     const match = /^--([a-z-]+)(?:=(.*))?$/.exec(argv[i]);
     if (!match) throw new Error(`Unexpected argument ${argv[i]}`);
-    if (match[1] === "offline") { values.offline = true; continue; }
+    if (match[1] === "offline" || match[1] === "plugin-details") { values[match[1]] = true; continue; }
     values[match[1]] = match[2] ?? argv[++i];
   }
   const port = Number(values.port ?? 3220);
   return { dshBin: values["dsh-bin"] || process.env.DSH_QA_BIN || join(repoRoot, "output/qa/dsh-cli/node_modules/@deepseek-ai/dsh/lib/bin.js"),
-    dshVersion: values["dsh-version"], offline: values.offline === true, port, modelPort: port + 1, feedPort: port + 2,
+    dshVersion: values["dsh-version"], offline: values.offline === true, pluginDetails: !!values["plugin-details"], port, modelPort: port + 1, feedPort: port + 2,
     from: values.from ? resolve(values.from) : undefined,
     lang: values.lang === "en" ? "en" : "zh", out: resolve(values.out ?? join(repoRoot, "output/qa/wp15-upgrade")) };
 }
 
 /** Rewrites an unpacked package (a fresh extraction, never an installed copy) into release `version`: the manifest's version,
-    and one comment at the end of every module under lib/. Resolves to the number of modules changed. */
+    the UI build marker and one comment at the end of every module under lib/. Resolves to the number of modules changed. */
 export async function relabelRelease(packageDir, version) {
   const manifestPath = join(packageDir, "package.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   await writeFile(manifestPath, JSON.stringify({ ...manifest, version }, null, 2) + "\n");
   let modules = 0;
+  const clients = [];
   for (const entry of await readdir(join(packageDir, "lib"), { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !/\.[cm]?js$/.test(entry.name)) continue;
-    await appendFile(join(entry.parentPath, entry.name), `\n/* StudyHub QA release ${version} */\n`);
+    const path = join(entry.parentPath, entry.name);
+    if (CLIENT_BUNDLE_NAME_RE.test(entry.name)) {
+      // Only a matching UI build may acknowledge an upgrade. Keep the mock
+      // release in sync without changing unrelated dependency version strings.
+      const source = await readFile(path, "utf8");
+      const text = source.replaceAll(JSON.stringify(uiBuildMarker(manifest.version)), JSON.stringify(uiBuildMarker(version)));
+      clients.push({ name: entry.name, text });
+      if (source !== text) await writeFile(path, text);
+    }
+    await appendFile(path, `\n/* StudyHub QA release ${version} */\n`);
     modules++;
   }
   if (!modules) throw new Error(`no module under ${join(packageDir, "lib")} to change`);
+  if (clients.length) assertUiBuildMarker(clients, version);
   return modules;
 }
 

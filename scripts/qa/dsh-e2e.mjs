@@ -20,13 +20,14 @@ import { mkdir, rm, writeFile, readFile, access } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
+import { compareVersions } from "../../lib/semver.js";
 import { scrubSecrets, scrubProcessEnv } from "./env.mjs";
 import { launchChromium } from "./browser.mjs";
 import { revealNavRow } from "./nav-reveal.mjs";
 import { createFakeOpenAI, FAKE_OPENAI_MODEL, FAKE_VISION_MODEL } from "./fake-openai.mjs";
 
 // The host release the harness pins by default; `--dsh-version <x>` / DSH_QA_VERSION tests another release (see resolveDshVersion).
-// StudyHub supports 0.2.0-rc.2 and 0.2.1-rc.2: run both before a release (`npm run qa:dsh -- --dsh-version 0.2.0-rc.2`).
+// Also run with --dsh-version 0.2.0-rc.2 (legacy API) and 0.3.0-rc.3 (Chat and worker registry filters).
 export const DSH_VERSION = "0.2.1-rc.2";
 export const DSH_PROFILE = "studyhub-e2e";
 export const FAKE_PROVIDER = "studyhub-qa-fake";
@@ -216,6 +217,32 @@ export async function openDsh(page, url) {
   await page.locator(".study-app").or(page.getByRole("textbox")).or(page.getByRole("button", { name: ONBOARDING })).first().waitFor({ state: "visible", timeout: 90000 });
 }
 
+/** Complete first-run onboarding even if a fresh host shows the wizard after its sidebar. */
+export async function dismissDshIntro(page) {
+  // Only dismiss the host's modal, even when the plugin has its own Continue button.
+  const intro = page.locator('[role="presentation"]').getByRole("button", { name: ONBOARDING }).first();
+  const dismissIntro = async button => {
+    const current = await button.elementHandle();
+    if (!current) return;
+    try {
+      if (await current.isEnabled()) await current.click();
+      await page.waitForFunction(element => !element.isConnected, current);
+    } finally { await current.dispose(); }
+  };
+  // Older hosts can present the wizard before mounting the plugin.
+  for (let i = 0; i < 4; i++) {
+    const next = page.getByRole("button", { name: ONBOARDING });
+    try { await next.first().waitFor({ state: 'visible', timeout: i ? 3000 : 15000 }); }
+    catch (error) { if (error.name === 'TimeoutError') break; throw error; }
+    const clicked = await next.first().elementHandle();
+    await clicked.click();
+    // The host disables Continue while saving; wait for this step to leave before finding the next button.
+    await page.waitForFunction((button) => !button.isConnected, clicked);
+    await clicked.dispose();
+  }
+  await page.addLocatorHandler(intro, dismissIntro, { noWaitAfter: true, times: 5 });
+}
+
 /** The sub-agents' preset (presets/study-worker.patch.yml) as the host's preset picker names it. */
 export const WORKER_PICKER_LABEL = /StudyHub.*勿选/;
 
@@ -288,29 +315,7 @@ export async function runDshE2e(options) {
     const shot = (name) => page.screenshot({ path: join(options.out, `${name}.png`) });
     await step("open-dsh", async () => {
       await openDsh(page, dsh.url);
-      // A fresh RC.2 profile can mount its introduction after the plugin tab is visible.
-      // Only dismiss the host's modal, even when the plugin has its own Continue button.
-      const intro = page.locator('[role="presentation"]').getByRole("button", { name: ONBOARDING }).first();
-      const dismissIntro = async button => {
-        const current = await button.elementHandle();
-        if (!current) return;
-        try {
-          if (await current.isEnabled()) await current.click();
-          await page.waitForFunction(element => !element.isConnected, current);
-        } finally { await current.dispose(); }
-      };
-      // Older hosts can present the wizard before mounting the plugin.
-      for (let i = 0; i < 4; i++) {
-        const next = page.getByRole("button", { name: ONBOARDING });
-        try { await next.first().waitFor({ state: 'visible', timeout: i ? 3000 : 15000 }); }
-        catch (error) { if (error.name === 'TimeoutError') break; throw error; }
-        const clicked = await next.first().elementHandle();
-        await clicked.click();
-        // The host disables Continue while saving; wait for this step to leave before finding the next button.
-        await page.waitForFunction((button) => !button.isConnected, clicked);
-        await clicked.dispose();
-      }
-      await page.addLocatorHandler(intro, dismissIntro, { noWaitAfter: true, times: 5 });
+      await dismissDshIntro(page);
       await shot("01-dsh-home");
     });
     await step("studyhub-presets", async () => {
@@ -498,6 +503,8 @@ export async function runDshE2e(options) {
     await step("preset-chat", async () => {
       const message = options.lang === "en" ? "Hello, what can you do?" : "你好，请简单介绍一下你能做什么";
       const presets = [{ key: "standard", pick: null }, { key: "study", pick: /学习模式|Study mode/ }];
+      // Keep Study last for the live worker check. DSH rc.3 limits its own Chat mode to web tools.
+      if (compareVersions(version, "0.3.0-rc.3") >= 0) presets.splice(1, 0, { key: "chat", pick: /^(聊天模式|Chat(?: mode)?)$/i });
       const failedRun = /本轮运行失败|Run failed|This run failed/, replyText = /^【StudyHub QA fake model】收到/;
       // leaf elements (no child element) whose text matches: the page repeats a text in containers, sidebar titles and the conversation
       const leaves = (re) => page.evaluate((source) => [...document.querySelectorAll("body *")].filter((element) => !element.children.length && new RegExp(source).test(element.textContent || "")).length, re.source);
@@ -537,6 +544,11 @@ export async function runDshE2e(options) {
         result.personaSent = model.log.slice(requestsBefore).some((entry) => /StudyHub study tutor/.test(entry.systemText || ""));
         result.tools = (model.log.slice(requestsBefore).map((entry) => entry.tools).sort((a, b) => b.length - a.length)[0] || []).slice().sort();
         await shot(`10-chat-${key}-after`);
+        if (key === "chat") {
+          const extra = result.tools.filter(name => !["web_search", "web_fetch"].includes(name));
+          if (extra.length || result.personaSent) result.error = "Chat received unexpected tools or a tutor persona: " + extra.join(", ");
+          continue;
+        }
         if (key === "study" && result.reply && !result.error) {
           // more turns in the same session: the model calls a tool and the plugin's / the host's code runs inside the agent loop. study_capabilities is StudyHub's own tool
           // (registered on the host tools registry); subagent is the host's, started from the preset's delegation group (the child answers through the same fake model).
@@ -605,7 +617,7 @@ export async function runDshE2e(options) {
           }
         }
       }
-      // The same tools as the standard preset: StudyHub's study_* tools are registered host-wide, so both lists carry them and must be equal.
+      // Compare Study to Standard only. Chat deliberately excludes the plugin tools.
       const study = summary.presetChat.study || {}, standard = summary.presetChat.standard || {};
       const studyOwn = (study.tools || []).filter((name) => /^study_/.test(name));
       summary.hostToolComparison = {

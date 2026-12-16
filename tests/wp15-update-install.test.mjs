@@ -131,6 +131,38 @@ test('pluginInstallSupport reads only DSH\'s plugin manager service and the desk
   assert.deepEqual(pluginInstallSupport({}), { available: false, desktop: false });
 });
 
+test('the Plugins page can look up a release without a session but cannot install or set preferences', async t => {
+  const dir = await home(t);
+  const manager = pluginManager();
+  let lookups = 0, sessions = 0;
+  const ctx = {
+    sessions: { get() { sessions++; throw new Error('unexpected session lookup'); } },
+    get: name => name === 'pluginManager' ? manager : undefined,
+  };
+  const handle = createHostHandler(ctx, { libraryRoot: join(dir, 'unused') });
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async () => {
+    lookups++;
+    return Response.json(githubRelease('v99.0.0'));
+  };
+  await setUpdatePreferences({ autoCheck: false });
+  const result = await handle('call', { sessionId: '', action: 'update.check', args: { force: true } });
+  assert.equal(result.ok, true, result.error?.message);
+  assert.equal(result.value.latest, '99.0.0');
+  assert.equal(result.value.autoCheck, false, 'one manual check does not enable automatic checks');
+  assert.equal(result.value.install.available, false);
+  assert.equal(lookups, 1);
+  for (const action of ['update.install', 'update.preferences', 'snapshot']) {
+    const blocked = await handle('call', { sessionId: '', action, args: { version: '99.0.0', autoCheck: true, confirmJobs: true } });
+    assert.equal(blocked.ok, false, action);
+  }
+  assert.equal((await readUpdateView()).autoCheck, false);
+  assert.equal(sessions, 0);
+  assert.equal(manager.installs.length, 0);
+  assert.ok(!(await readdir(dir)).includes('unused'));
+});
+
 test('the host handler adds install support to update.check and installs through ctx.pluginManager', async t => {
   const dir = await home(t);
   const cwd = join(dir, 'workspace');

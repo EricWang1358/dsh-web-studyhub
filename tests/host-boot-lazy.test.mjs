@@ -150,6 +150,18 @@ test('apply(ctx) activates with zero chunk fetches, registers every host surface
       (key === undefined || slot.descriptor.id === key || slot.descriptor.key === key));
     assert.ok(findSlot('conversation.view', 'study-workspace'), 'conversation StudyHub tab registered');
     assert.ok(findSlot('sidebar.right.pane.tab', 'study-workspace'), 'right sidebar StudyHub tab registered');
+    const updates = findSlot('plugins.detail.actions', 'studyhub-updates');
+    assert.ok(updates, 'StudyHub has its own action on the DSH Plugins detail page');
+    assert.equal(updates.descriptor.children['study-workspace.plugin-updates'].scope, 'session-maybe');
+    assert.ok(findSlot('study-workspace.plugin-updates'));
+    const pkg = { name: PACKAGE_ID, installed: true, enabled: true, availability: 'installed' };
+    const show = subject => updates.component({ subject, renderSlot: name => name });
+    assert.equal(show({ kind: 'bundle', pkg }), 'study-workspace.plugin-updates');
+    for (const wrong of [
+      { kind: 'row', pkg }, { kind: 'item' }, { kind: 'bundle', pkg: { ...pkg, name: '@other/plugin' } },
+      ...[{ installed: false }, { enabled: false }, { availability: 'missing' }].map(patch => ({ kind: 'bundle', pkg: { ...pkg, ...patch } })),
+    ]) assert.equal(show(wrong), null);
+    assert.deepEqual(harness.arrivals, [], 'choosing the matching plugin contributes a button without loading the app');
     assert.ok(findSlot('main', 'studyhub'), 'root StudyHub main panel registered');
     assert.ok(findSlot('study-workspace.page'), 'session-scoped StudyHub page slot registered');
     assert.ok(findSlot('sidebar.panellist', 'studyhub'), 'left sidebar StudyHub entry registered');

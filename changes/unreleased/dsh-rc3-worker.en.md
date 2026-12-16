@@ -1,0 +1,1 @@
+- **StudyHub background helpers stay tool-free on DSH 0.3.0-rc.3.** They no longer receive Computer Use. Choose Study mode or Standard for StudyHub tools. The built-in Chat mode only offers available web tools. Not verified: responses from a paid model.
