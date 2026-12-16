@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildChatPreview } from './helpers/chat-preview.mjs';
-import { launchChromium } from '../scripts/qa/browser.mjs';
+import { focusByKeyboard, launchChromium } from '../scripts/qa/browser.mjs';
 import { StudyService } from '../lib/service.js';
 import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layout-late.mjs';
 import { courseOutlineMaterial, materialsFingerprint } from '../lib/course-outline-book.js';
@@ -94,7 +94,10 @@ test('发给主会话: one destination of 问 AI at the title, the selection too
       // The point's row has no button of its own: 问 AI at the title opens the panel with the keyboard, the focus in its box; Escape gives it back.
       assert.doesNotMatch(await page.locator('.book-point__actions').innerText(), /发给主会话/);
       const trigger = page.locator('.book-step [data-book-ask-open]');
-      await trigger.focus();
+      // At 420 px the previous click lands under the hand-off button once the panel opens.
+      // Keep the keyboard path clear of its delayed hover until we explicitly test it.
+      await page.mouse.move(1, 1);
+      await focusByKeyboard(trigger);
       await page.keyboard.press('Enter');
       const panel = page.locator('.book-ask[data-placed]');
       await panel.waitFor({ timeout: 5000 });
@@ -102,13 +105,17 @@ test('发给主会话: one destination of 问 AI at the title, the selection too
       await inside(page, '.book-ask', width, 'the panel');
       await flat(page, width, 'the panel');
       if (shots) { await settleAnimations(page); await page.screenshot({ path: join(shots, `send-point-panel-${width}.png`) }); }
-      // Keyboard focus can also open the trigger tooltip. Escape dismisses the top layer first.
-      const openTip = page.getByRole('tooltip').filter({ visible: true }).first();
-      if (await openTip.isVisible()) {
+      if (width === 420) {
+        // Exercise both layers in a known order, even when Escape arrives more than a hover delay later.
+        await panel.locator('[data-book-ask="chat"]').hover();
+        const tip = panel.getByRole('tooltip').filter({ visible: true });
+        await tip.waitFor({ timeout: 5000 });
         await page.keyboard.press('Escape');
-        await openTip.waitFor({ state: 'hidden' });
+        await tip.waitFor({ state: 'hidden', timeout: 5000 });
+        assert.equal(await panel.isVisible(), true, 'the first Escape only closes the hand-off tooltip');
+        assert.equal(await panel.locator('textarea').evaluate(node => node === document.activeElement), true);
       }
-      if (await panel.isVisible()) await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
       await panel.waitFor({ state: 'detached', timeout: 5000 });
       assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-book-ask-open')), true, `${width}px: the focus is back on 问 AI`);
 
