@@ -41,7 +41,7 @@ const BRANCHES = handOffBranches({ toolRepairs: m.TOOL_REPAIRS, importPurposes: 
 // DSH on its own: the letters also sit inside "spreadsheet"
 const FORBIDDEN = /主会话|工作区|(?<![a-z])DSH(?![a-z])|main[ -]chat|workspace/gi;
 /* DSH's own tools that the CLI note says nothing about (it speaks for study_workspace only): an outside AI has no tool of these names. */
-const DSH_TOOLS = /study_materials|study_audio|ask_user_question/g;
+const DSH_TOOLS = /study_materials|study_audio|ask_user_question|(?<!archify )\bskills?\b|study-coach-team|\bpanel\.open\b|\bstudy\.branch\.open\b|\bingest(?:\.stop)?\b|\bgeneration\.companion\.build\b/g;
 /* The only places the forbidden letters may stand in a desktop prompt, each a real name an outside AI needs: */
 const ALLOWED = Object.freeze([
   // the tool's name: the CLI note says what to do where there is no `study_workspace` tool, and the other lines name the actions through it
@@ -126,6 +126,39 @@ for (const language of ['zh', 'en']) {
     assert.deepEqual([...report(texts, FORBIDDEN), ...report(texts, DSH_TOOLS)], []);
   });
 }
+
+test('the desktop gives the outside AI an executable write-back plan, leaving DSH intact (#1942)', async () => {
+  for (const language of ['zh', 'en']) {
+    const copies = await everyCopy(language);
+    const writing = copies.filter(({ id, input }) => id === 'ingest.start' || id === 'path.brief' ||
+      (id === 'import.file' && input.goal === 'generate') || (id === 'course.focus' && input.generateAfter));
+    assert.deepEqual([...new Set(writing.map(({ id }) => id))].sort(), ['course.focus', 'import.file', 'ingest.start', 'path.brief']);
+    for (const { id, text } of writing) {
+      assert.match(text, /deck\.import/, id);
+      assert.match(text, /"area":"decks"/, id);
+      assert.match(text, /"draft":true/, id);
+      assert.match(text, /sourceId.*quote/, id);
+      assert.match(text, /failed.*skipped|skipped.*failed/, id);
+      assert.doesNotMatch(text, /\b(?:job\.wait|job\.status|ingest)\b|(?:用|调用|call|with) generate\b|\bgenerate (?:call|只|至多)/, id);
+    }
+    for (const { id, text, input } of copies) {
+      if (id === 'ingest.start') assert.match(text, /card\.review\.batch/, id);
+      if (id === 'custom.start') assert.match(text, /course\.custom\.preview/, id);
+      if (id === 'companion.ask' && input.mode !== 'build') {
+        assert.match(text, /companion\.catchup\.save/, id);
+        assert.doesNotMatch(text, /deck\.import|\bcapture\b/, id);
+      }
+      if (id === 'course.focus' && !input.generateAfter) assert.doesNotMatch(text, /deck\.import/, id);
+    }
+    const label = 'panel.open, skill study-example, generate';
+    const pasted = m.handOffText('ingest.start', { host: 'desktop', deckTitle: label }, language);
+    assert.ok(pasted.includes(label), 'learner text survives unchanged');
+    const original = m.handOffText('import.file', { purpose: 'material', goal: 'generate' }, language);
+    assert.match(original, /study-import/);
+    assert.match(original, /\bgenerate\b/);
+    assert.match(m.handOffText('method.explain', {}, language), /panel\.open/);
+  }
+});
 
 test('every allowed name is still in some desktop copy (no stale entry)', async () => {
   const all = (await everyCopy('zh')).map(copy => copy.text).join('\n');
@@ -224,4 +257,41 @@ test('study-cli: a diagram under the --root folder attaches by a relative path, 
   assert.match((await cli('skeleton.diagram.attach', { id: saved.id, path: 'diagrams/a.html' })).stdout, /"title": "A"/);
   await assert.rejects(cli('materials.document.import', { path: 'studyhub-work/n.md' }), /must be absolute/);
   assert.match((await cli('materials.document.import', { path: join(root, 'studyhub-work', 'n.md'), courses: ['C'] })).stdout, /documentId/);
+});
+
+test('study-cli accepts the desktop deck payload without a model and reports duplicate or failed writes (#1942)', async t => {
+  const base = await mkdtemp(join(tmpdir(), 'desktop CLI 题组-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const root = join(base, 'library'), file = join(base, 'Deck A.json'), args = join(base, 'payload.json');
+  const call = async (action, payload) => {
+    await writeFile(args, JSON.stringify(payload));
+    const { stdout } = await execFileAsync(process.execPath, [STUDY_CLI, 'call', action, '--file', args, '--root', root], { cwd: base });
+    return JSON.parse(stdout);
+  };
+  const quote = 'An abstraction and its implementation can change independently.';
+  const source = await call('source.add', { title: 'Bridge', text: quote, course: 'SA' });
+  const save = (prompt) => writeFile(file, JSON.stringify({ title: 'Patterns', folder: 'Exam', course: 'SA', cards: [{
+    kind: 'flashcard', topic: 'Bridge', objective: prompt, prompt, answer: 'Independent changes', hint: 'Two reasons to change',
+    explanation: quote, misconception: 'Confusing Bridge with Adapter', citations: [{ sourceId: source.id, quote }],
+  }] }));
+  const copied = m.handOffText('import.file', { purpose: 'material', goal: 'generate', host: 'desktop' }, 'en');
+  const payload = JSON.parse(copied.match(/\{"path":"[^"]+","draft":true\}/)?.[0] || 'null');
+  assert.ok(payload, 'the copied example is a separate JSON payload');
+  payload.path = file;
+  await save('Why use Bridge?');
+  const draft = await call('deck.import', payload);
+  assert.deepEqual([draft.added, draft.drafted, draft.failed], [0, 1, 0]);
+  assert.ok(draft.results[0].draftId);
+  assert.equal((await call('deck.import', payload)).skipped, 1);
+  await save('What does Bridge allow?');
+  const existing = await call('deck.import', { path: file });
+  assert.deepEqual([existing.added, existing.failed], [1, 0]);
+  const deck = await call('deck.get', { id: existing.results[0].deckId });
+  assert.equal(deck.cards.length, 1, 'drafts are not published with the pasted original');
+  assert.deepEqual(deck.cards[0].citations, [{ sourceId: source.id, quote }]);
+  assert.equal((await call('deck.import', { path: file })).skipped, 1);
+  await writeFile(file, '{"cards":[]}');
+  const failed = await call('deck.import', payload);
+  assert.equal(failed.failed, 1);
+  assert.ok(failed.results[0].error);
 });
