@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { scrubSecrets, scrubProcessEnv } from "./env.mjs";
 import { launchChromium } from "./browser.mjs";
+import { ensureStudy, openStudyData } from "./dsh-study.mjs";
 import { createFakeOpenAI } from "./fake-openai.mjs";
 import { dshPatch, FAKE_KEY_ENV, openDsh, dismissDshIntro, stopTree } from "./dsh-e2e.mjs";
 import { REPO, UPGRADE_NOTICE, fakeRelease, hostProblem, installVerdict, noticeVerdict, offlineEnv, parseArgs, relabelRelease, runningBeforeRestart, systemTar,
@@ -111,18 +112,6 @@ async function bootDsh(bin, { env, cwd, patch, port }) {
   }
 }
 
-/** Bring the StudyHub page up: it opens by itself, offers 新建会话 without a session, or sits behind its sidebar entry. */
-async function ensureStudy(page) {
-  const app = page.locator(".study-app .sidebar:visible").first();
-  for (let i = 0; i < 40 && !await app.isVisible(); i++) {
-    const start = page.locator(".studyhub-page-empty button");
-    if (await start.first().isVisible()) { await start.first().click(); await sleep(3000); continue; }
-    const entry = page.getByText("StudyHub", { exact: true });
-    if (i % 5 === 2 && await entry.count()) await entry.first().click().catch(() => {});
-    await sleep(1000);
-  }
-  await app.waitFor({ timeout: 60000 });
-}
 async function openStudy(page, url, fresh = false) {
   await openDsh(page, url);
   if (fresh) await dismissDshIntro(page);
@@ -144,10 +133,7 @@ async function checkFromPluginDetails(page) {
 
 /** Settings › 关于与更新, once it has its answer: the section, and the version it names as running (its first fact). */
 async function readSettings(page) {
-  await page.locator('[data-tour="nav-settings"]').first().click();
-  await page.locator('.settings-nav [data-category="data"]').click();
-  const section = page.locator(".update-settings");
-  await section.waitFor({ timeout: 30000 });
+  const section = await openStudyData(page, ".update-settings");
   const running = section.locator(".update-facts dd").first();
   await running.filter({ hasText: /\d/ }).waitFor({ timeout: 60000 });
   await section.scrollIntoViewIfNeeded();
