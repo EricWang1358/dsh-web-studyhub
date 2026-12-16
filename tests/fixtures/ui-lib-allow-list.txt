@@ -3,9 +3,8 @@
 # To add a path, first add its reviewed reason here. The generator keeps reasons and removes stale paths.
 # New and removed paths are checked against all tracked UI sources. Stage new files before running the check.
 # Refresh the list and report with `npm run lib-graph`.
-lib/application-messages-en.js | The English client catalogue loads translated backend messages on demand.
-lib/application-messages.js | The UI translates the same error and status messages the host emits.
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
+lib/contracts/application-messages.js | The browser loads the host message translator and English table together when English is selected.
 lib/contracts/audio-setup-contract.js | Audio Settings, imports and Live Class share file limits, provider and local-model choices, text preflight and concurrency.
 lib/contracts/board.js | Study Board and its launch controls use the same task projections, optimistic actions and link eligibility as the host.
 lib/contracts/book/content.js | The book reading view projects saved note blocks, selection anchors and mistakes without write helpers.
@@ -35,14 +34,12 @@ lib/contracts/page-footnotes-contract.js | The document reader uses typed conver
 lib/contracts/question-presentation.js | Browser question kinds, cloze markers, assistance evidence, source-voice repair and wording follow the host's definitions.
 lib/contracts/reader-passage-contract.js | The document reader locates stored quotes and shares passage identity with selection jobs and bilingual rendering.
 lib/contracts/store-contract.js | Practice preferences use a browser contract for saved values and update payloads.
-lib/contracts/study-contract.js | The schedule form uses the browser contract for limits and a local interval preview.
+lib/contracts/study-contract.js | Focus intake, coach settings and the schedule form share topic parsing, input limits and the interval preview with the host.
 lib/contracts/wrong-book-read.js | Wrong Book and host recommendations share topic and deck grouping and saved retell signals.
 lib/courses.js | The workspace resolves course identities and exam dates using the host's course rules.
-lib/focus-points.js | Focus intake uses the existing topic matching and cleanup rules.
 lib/generation-path.js | The local path planner stays isolated to keep the Host workspace within six dependency waves.
 lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds the host records.
 lib/job-contract.js | The task console adapts legacy snapshots which lack an embedded job contract.
-lib/learner.js | Coach settings display the available learner preference vocabulary.
 lib/release-notes.js | The update centre displays parsed notes supplied by the release toolchain.
 lib/semver.js | Updates and Desktop setup compare versions using the same version ordering.
 lib/usage-registry.js | Usage surfaces label the stable operation names written to usage entries.

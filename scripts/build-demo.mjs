@@ -11,6 +11,7 @@ const uiDir = resolve(root, 'ui');
 const englishCatalogue = resolve(root, 'ui/english-catalogue.js');
 const i18nModule = resolve(root, 'ui/i18n.js');
 const appMessagesModule = resolve(root, 'lib/application-messages.js');
+const appMessagesContract = resolve(root, 'lib/contracts/application-messages.js');
 const appMessagesEn = resolve(root, 'lib/application-messages-en.js');
 /** Defer the English UI catalogue (ui/locales/en*.json) and English backend message table (lib/application-messages-en.js)
  * out of app.js static closure (#2469). Keep lib/application-messages.js shared so loadEnglishCatalogue() hydrates both
@@ -18,13 +19,16 @@ const appMessagesEn = resolve(root, 'lib/application-messages-en.js');
 export const demoEnglishOnDemand = {
   name: 'demo-english-on-demand',
   setup(b) {
-    b.onResolve({ filter: /(?:english-catalogue|application-messages-en)\.js$/ }, args => {
+    b.onResolve({ filter: /(?:english-catalogue|application-messages(?:-en)?)\.js$/ }, args => {
       if (args.kind !== 'import-statement') return undefined;
       const importer = args.importer ? resolve(args.importer) : '';
       const resolved = resolve(args.resolveDir, args.path);
       if (importer === i18nModule && resolved === englishCatalogue) {
         return { path: 'ui/english-catalogue.js', namespace: 'demo-english-on-demand' };
       }
+      // Early UI imports need the same localizer the in-browser service uses. Only the
+      // deferred catalogue needs the contract's full English table.
+      if (resolved === appMessagesContract && importer !== englishCatalogue) return { path: appMessagesModule };
       if (importer === appMessagesModule && resolved === appMessagesEn) {
         return { path: 'lib/application-messages-en.js', namespace: 'demo-english-on-demand' };
       }

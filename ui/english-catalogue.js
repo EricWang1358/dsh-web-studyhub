@@ -109,7 +109,6 @@ import deskPlayCopy from './locales/en.desk-play.json';
 import masteryMapCopy from './locales/en.mastery-map.json';
 import paceCopy from './locales/en.pace.json';
 import liteViewCopy from './locales/en.lite-view.json';
-import appMessages from '../lib/application-messages-en.js';
 
 export const ENGLISH_SOURCES = {
   'en.json': base,
@@ -218,6 +217,5 @@ export const ENGLISH_SOURCES = {
   'en.lite-view.json': liteViewCopy,
 };
 
-/** The English of lib/application-messages.js (localizeAppMessage), handed to it once this module is here. */
-export const APP_MESSAGES = appMessages;
-export { localizeAppMessage } from '../lib/application-messages.js';
+/** Install the host message table together with the English UI catalogue. */
+export { APP_MESSAGES, localizeAppMessage } from '../lib/contracts/application-messages.js';

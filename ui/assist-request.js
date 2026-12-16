@@ -1,5 +1,5 @@
 import { PLAIN_HELP_REQUEST } from "../lib/contracts/question-presentation.js";
-import { localizeAppMessage } from '../lib/application-messages.js';
+import { localizeAppMessage } from '../lib/contracts/application-messages.js';
 
 export async function submitAssist(call, request) {
   try {
