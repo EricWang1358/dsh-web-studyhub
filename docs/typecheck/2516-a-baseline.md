@@ -439,3 +439,20 @@ For a negative control, temporarily replace the first `metadata.revision = revis
 To repeat the compatibility comparison, use the four records in [the runtime fixtures](../../tests/fixtures/unified-runtime-contract.mjs). Load each release's store and its relative dependencies from that checkout. Start with the same legacy manifest, save with expected revision null, reopen with the other reader and save with expected revision 1. Reverse the order on a fresh copy. The final bytes matched for each record with v5.8.0. Both readers and writers rejected a stored schema version of 9 without modifying those files.
 
 This batch covers the persistence boundary. Lifecycle execution and the rest of the Jobs graph still need separate checks.
+
+### Jobs views and records
+
+At `e2762b6b2`, adding `lib/jobs/lifecycle/view.js` and `lib/jobs/lifecycle/job-record.js` expanded the strict program from 30 to 32 roots and from 59 to 62 repository JavaScript files. The third file was `lib/jobs/lifecycle/shared.js`. The initial 26 diagnostics were 25 implicit parameter types (11 per entry and 3 in the shared module) and one untyped field access in the view. The expanded project now reports zero. All earlier roots remain, including durability.
+
+The view derives its fields from `validateRuntimeContract`. A new job can lack actions until the first refresh. A snapshot must have them. The presentation callback can patch title, stage and progress, add detail and supply domain events with identifiers. The record exposes read-only getters, with one presentation per synchronous turn. The legacy status still maps paused and pausing to running and interrupted to failed.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node --test --test-concurrency=3 tests/unified-runtime-*.test.mjs tests/job-contract.test.mjs tests/job-archive*.test.mjs tests/job-live-snapshot.test.mjs tests/job-status.test.mjs tests/job-visibility.test.mjs tests/type-weight-ratchet.test.mjs tests/runtime-lazy-boot.test.mjs tests/architecture-boundaries.test.mjs tests/lib-graph.test.mjs
+
+A negative control replaced `contract.events = checked.events` in the view with `contract.events = "next"` in the compiler input. The strict project reported TS2322 and the original source passed. A separate consumer probe rejected 21 bad inputs and writes, including reading a new job's actions without a check, changing a record getter, an invalid pause mode and a domain event without a string ID.
+
+To compare runtime behavior, load the same entry points and their relative dependencies separately from v5.8.0 and `e2762b6b2`. For each baseline, compare actions across every status, pause mode, combination of cancel, retry and set flags, six entry states and four retention values (5,184 comparisons). With the four [contract fixtures](../../tests/fixtures/unified-runtime-contract.mjs), compare the callback input, result, errors and mutated contract for 18 presentation variants per fixture. Read each legacy record twice in the same turn and once after a microtask. Also compare construction with five legacy IDs per fixture, ignoring the generated UUID after validating its shape. All 72 presentations, four record sequences and 20 construction results matched each baseline.
+
+This covers the view and record boundaries. The lifecycle executor and other unchecked Jobs modules remain separate work.
