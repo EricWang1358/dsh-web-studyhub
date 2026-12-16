@@ -10,7 +10,7 @@ import { libraryPlaceOf, workspaceFolderOf } from '../domain/library-place.js';
 import { resolveDesktopModelInfo } from '../domain/openai-model-policy.js';
 import { cliLaunchRequest } from '../domain/terminal-command.js';
 import { createDesktopCompletePort } from './complete-port.js';
-import { formatCallError, formatForwardAnswer } from './desktop-errors.js';
+import { formatCallError, formatForwardAnswer, unwrapForwardError } from './desktop-errors.js';
 import { localizeProviders } from './provider-discovery.js';
 import { createRetrievalActionHandlers, prepareRetrievalForAction } from './retrieval-actions.js';
 import { createDesktopLibrarySync } from './library-sync.js';
@@ -51,16 +51,9 @@ function createDesktopContext({ session, getConfig, getRoute, getEffective, jobs
   };
 }
 
-function localizeEffectiveLabel(effective, language) {
-  if (language !== 'en') return effective.label;
-  return effective.label
-    .replace('默认模型', 'Default model')
-    .replace('OpenAI 兼容接口', 'OpenAI-compatible');
-}
-
 function buildEffectiveView(config, localizedProviders, language = 'zh') {
-  const eff = resolveEffectiveModel(config, localizedProviders);
-  return { ready: eff.ready, label: localizeEffectiveLabel(eff, language), reason: eff.reason, maxConcurrency: eff.maxConcurrency, defaultConcurrency: eff.defaultConcurrency };
+  const eff = resolveEffectiveModel(config, localizedProviders, language);
+  return { ready: eff.ready, label: eff.label, reason: eff.reason, maxConcurrency: eff.maxConcurrency, defaultConcurrency: eff.defaultConcurrency };
 }
 
 function readProviderCache(providerDiscovery) {
@@ -197,7 +190,7 @@ function createDesktopActionHandlers(deps) {
     'webGemini.test': () => ({ ok: false, toolName: '', reason: 'missing', latencyMs: 0, message: 'Desktop edition does not use DSH ask-gemini-mcp.' }),
     'update.check': async (args) => {
       const answer = await forward('update.check', args);
-      if (!answer.ok) throw Object.assign(new Error(answer.error?.message || '检查更新失败'), { code: answer.error?.code });
+      if (!answer.ok) throw unwrapForwardError(answer, '检查更新失败');
       const { desktopUpdateView } = await import('./update-view.js');
       return desktopUpdateView(answer.value);
     },
@@ -220,8 +213,8 @@ async function terminalUnavailable() {
 function createCallDispatcher(desktopHandlers, forward, retrievalRuntime, noteLanguage) {
   return async function call(action, args = {}) {
     const language = args?.uiLanguage === 'en' ? 'en' : 'zh';
-    // The models built for this request say their errors in the interface's language. The panel names it with every request; the terminal edition
-    // only with a desktop.* one in English, so a desktop.* request without one is Chinese and any other request without one changes nothing.
+    // Both interfaces send the language in English mode. Keep the legacy Chinese default for desktop requests
+    // and leave the current model language alone for other callers that omit it.
     if (args?.uiLanguage !== undefined || String(action).startsWith('desktop.')) noteLanguage(language);
     try {
       if (typeof action !== 'string' || !action) {
@@ -247,6 +240,18 @@ function buildRouteResolver(getEffective, getConfig) {
   };
 }
 
+// The first library lookup can fail before the RPC dispatcher exists.
+async function loadInitialState(configStore, language) {
+  try {
+    return await configStore.load();
+  } catch (error) {
+    if (language !== 'en' || !(error instanceof Error)) throw error;
+    const { error: message } = formatCallError(error, language);
+    if (message === error.message) throw error;
+    throw Object.assign(new Error(message, { cause: error }), { code: error.code, details: error.details });
+  }
+}
+
 const DEFAULT_HOST_OPTIONS = Object.freeze({
   openaiModels: null, codexComplete: null, openCliTerminal: terminalUnavailable, injectedComplete: null,
   retrievalRuntime: null, libraryEvents: null, systemDrive: '', studyCliPath: '', studyNodePath: '', getBootTimings: null,
@@ -263,7 +268,7 @@ export async function createDesktopHost(rawOptions) {
     openExternal, openCliTerminal, ensureDir, injectedComplete, retrievalRuntime, libraryEvents,
     systemDrive, studyCliPath, studyNodePath, language, getBootTimings,
   } = { ...DEFAULT_HOST_OPTIONS, ...rawOptions };
-  let state = await configStore.load();
+  let state = await loadInitialState(configStore, language);
   await ensureDir(state.library.root);
 
   const disposers = [];

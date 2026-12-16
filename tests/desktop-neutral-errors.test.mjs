@@ -2,7 +2,7 @@
    and a DSH learner has to learn that DSH is the program to restart. Each sentence is made by the code that raises it, and translated by the app's own table. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INDEX_TEXT } from '../lib/retrieval-messages.js';
@@ -11,6 +11,10 @@ import { jevMessage } from '../lib/jev-messages.js';
 import { assertHostModelRoute } from '../lib/host-capabilities.js';
 import { StudyService } from '../lib/service.js';
 import { localizeAppMessage } from '../lib/application-messages.js';
+import { createDesktopHost } from '../packages/studyhub-desktop/application/desktop-host.js';
+import { createDesktopLibrarySync } from '../packages/studyhub-desktop/application/library-sync.js';
+import { createRetrievalActionHandlers } from '../packages/studyhub-desktop/application/retrieval-actions.js';
+import { resolveEffectiveModel } from '../packages/studyhub-desktop/domain/config-policy.js';
 import { formatCallError } from '../packages/studyhub-desktop/application/desktop-errors.js';
 import { openExternalUrl } from '../packages/studyhub-desktop/adapters/os/open-external.mjs';
 import { createConfigStore } from '../packages/studyhub-desktop/adapters/storage/config-store.mjs';
@@ -107,4 +111,66 @@ test('desktop formatCallError translates link-refused and both invalid-library-r
   assert.doesNotMatch(containsConfigEn.error, han, `contains-config-dir invalid-library-root leaked Han chars: ${containsConfigEn.error}`);
   assert.match(containsConfigEn.error, /configuration folder/i);
   assert.equal(formatCallError(containsConfigError, 'zh').error, containsConfigError.message);
+});
+
+test('desktop fallback messages follow the UI language and retain the forwarded code and details (#2503)', async () => {
+  const details = { operation: 'refresh' };
+  const forward = async () => ({ ok: false, error: { code: 'backend-failed', details } });
+  const noop = async () => {};
+  const actions = createRetrievalActionHandlers({
+    retrievalRuntime: { ensureReady: noop, restart: noop, beforeRepair: noop, afterRepair: noop }, forward,
+  });
+  const sync = createDesktopLibrarySync({ forward });
+  for (const [run, zh, en] of [
+    [actions['retrieval.status'], '读取检索状态失败', 'Could not read retrieval status'],
+    [actions['retrieval.set'], '切换检索工具失败', 'Could not switch retrieval tools'],
+    [actions['retrieval.extension.restart'], '重启检索服务失败', 'Could not restart the retrieval service'],
+    [actions['retrieval.endpoint.set'], '保存模型下载地址失败', 'Could not save the model download URL'],
+    [actions['retrieval.index.repair'], '修复检索索引失败', 'Could not repair the retrieval index'],
+    [sync.notifyChanged, '刷新通知失败', 'Could not send the refresh notification'],
+  ]) {
+    await assert.rejects(run(), (error) => {
+      for (const [language, message] of [['en', en], ['zh', zh]]) {
+        assert.deepEqual(formatCallError(error, language), { ok: false, code: 'backend-failed', error: message, details });
+      }
+      return true;
+    });
+  }
+  const update = new Error('检查更新失败');
+  assert.deepEqual(formatCallError(update, 'en'), { ok: false, code: 'STUDY_ERROR', error: 'Could not check for updates' });
+  assert.equal(formatCallError(update, 'zh').error, update.message);
+  const detail = new Error('检查更新失败 (503)');
+  assert.equal(formatCallError(detail, 'en').error, detail.message);
+});
+
+test('an unavailable default library reports the storage failure in both languages (#2503)', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'study-no-default-library-'));
+  const previous = process.env.DSH_HOME;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+    await rm(work, { recursive: true, force: true });
+  });
+  const dsh = join(work, 'dsh');
+  const store = createConfigStore({ env: { DSH_HOME: dsh }, home: work, documentsDir: work });
+  await mkdir(join(dsh, 'study'), { recursive: true });
+  await writeFile(store.defaultRoot, 'blocked');
+  await writeFile(join(dsh, 'study', 'library'), 'blocked');
+  await assert.rejects(createDesktopHost({ configStore: store, language: 'en' }), {
+    message: 'Could not create or write to the default library folder',
+  });
+  await assert.rejects(createDesktopHost({ configStore: store, language: 'zh' }), { message: '无法创建或写入默认学习库目录' });
+  await assert.rejects(store.load(), (error) => {
+    assert.equal(formatCallError(error, 'zh').error, '无法创建或写入默认学习库目录');
+    assert.equal(formatCallError(error, 'en').error, 'Could not create or write to the default library folder');
+    return true;
+  });
+});
+
+test('the OpenAI fallback translates only the display name, leaving the route and model unchanged (#2503)', () => {
+  const config = { mode: 'openai', openai: { providerId: 'custom', baseUrl: 'invalid legacy URL', model: '默认模型' } };
+  const zh = resolveEffectiveModel(config, [], 'zh');
+  const en = resolveEffectiveModel(config, [], 'en');
+  assert.equal(zh.label, 'OpenAI 兼容接口 · 默认模型');
+  assert.deepEqual(en, { ...zh, label: 'OpenAI-compatible · 默认模型' });
 });

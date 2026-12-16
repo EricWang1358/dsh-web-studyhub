@@ -1,3 +1,5 @@
+import { unwrapForwardError } from './desktop-errors.js';
+
 const EAGER_RETRIEVAL_ACTIONS = new Set([
   'retrieval.index.plan',
   'retrieval.index.coverage',
@@ -16,13 +18,6 @@ const CONFIGURED_RETRIEVAL_ACTIONS = new Set([
   'course.custom.apply',
   'job.control',
 ]);
-
-function unwrapForwardError(answer, fallbackMessage) {
-  return Object.assign(
-    new Error(answer?.error?.message || fallbackMessage),
-    { code: answer?.error?.code || 'STUDY_ERROR' }
-  );
-}
 
 /**
  * Lazy-start the retrieval server when an incoming action actually needs retrieval tools.

@@ -29,6 +29,23 @@ const DESKTOP_ERROR_EN = Object.freeze({
   'link-refused': 'Only valid http:// or https:// links can be opened',
 });
 
+// A forwarded failure can keep its own code even when it supplies no message.
+const DESKTOP_FALLBACK_EN = Object.freeze({
+  '读取检索状态失败': 'Could not read retrieval status',
+  '切换检索工具失败': 'Could not switch retrieval tools',
+  '重启检索服务失败': 'Could not restart the retrieval service',
+  '保存模型下载地址失败': 'Could not save the model download URL',
+  '修复检索索引失败': 'Could not repair the retrieval index',
+  '检查更新失败': 'Could not check for updates',
+  '刷新通知失败': 'Could not send the refresh notification',
+  '无法创建或写入默认学习库目录': 'Could not create or write to the default library folder',
+});
+
+export function unwrapForwardError(answer, fallbackMessage) {
+  const error = answer?.error;
+  return Object.assign(new Error(error?.message || fallbackMessage), { code: error?.code || 'STUDY_ERROR', details: error?.details });
+}
+
 function resolveInvalidLibraryRootEn(error) {
   const reasonCode = error?.details?.reasonCode;
   const raw = typeof error?.message === 'string' ? error.message : '';
@@ -41,14 +58,20 @@ function resolveInvalidLibraryRootEn(error) {
   return DESKTOP_ERROR_EN['invalid-library-root'];
 }
 
-function resolveCallErrorMessage(error, code, language) {
-  if (language === 'en') {
-    if (code === 'invalid-library-root') return resolveInvalidLibraryRootEn(error);
-    if (Object.hasOwn(DESKTOP_ERROR_EN, code)) return DESKTOP_ERROR_EN[code];
-    if (Object.hasOwn(RETRIEVAL_ERROR_MESSAGES, code)) return formatRetrievalError(code, 'en');
-  } else if (Object.hasOwn(DESKTOP_ERROR_ZH, code)) {
-    return DESKTOP_ERROR_ZH[code];
+function englishCallError(error, code) {
+  if (code === 'link-refused' && error?.allowsLocalHtml) {
+    return 'Only valid http://, https:// URLs or local HTML files inside the library / trusted companion directory are allowed';
   }
+  if (code === 'invalid-library-root') return resolveInvalidLibraryRootEn(error);
+  if (Object.hasOwn(DESKTOP_ERROR_EN, code)) return DESKTOP_ERROR_EN[code];
+  if (Object.hasOwn(RETRIEVAL_ERROR_MESSAGES, code)) return formatRetrievalError(code, 'en');
+  if (Object.hasOwn(DESKTOP_FALLBACK_EN, error?.message)) return DESKTOP_FALLBACK_EN[error.message];
+  return localizeAppMessage(error?.message || String(error), 'en');
+}
+
+function resolveCallErrorMessage(error, code, language) {
+  if (language === 'en') return englishCallError(error, code);
+  if (Object.hasOwn(DESKTOP_ERROR_ZH, code)) return DESKTOP_ERROR_ZH[code];
   return localizeAppMessage(error?.message || String(error), language);
 }
 

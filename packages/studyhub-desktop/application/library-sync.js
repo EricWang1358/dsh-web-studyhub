@@ -1,12 +1,12 @@
+import { unwrapForwardError } from './desktop-errors.js';
+
 const cleanText = (value, fallback) => (
   typeof value === 'string' && value.trim() ? value.trim() : fallback
 );
 
 async function forwardNotify(forward, args) {
   const answer = await forward('library.notifyChanged', args);
-  if (!answer.ok) {
-    throw Object.assign(new Error(answer.error?.message || '刷新通知失败'), { code: answer.error?.code });
-  }
+  if (!answer.ok) throw unwrapForwardError(answer, '刷新通知失败');
   return answer.value;
 }
 

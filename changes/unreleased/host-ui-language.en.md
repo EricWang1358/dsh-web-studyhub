@@ -1,0 +1,1 @@
+- **The terminal and desktop now use the same language for model labels and error messages.** In English, the default model name and messages about your library, retrieval tools and updates stay in English. Custom model names are kept as entered. Not verified: live model requests and packaged desktop installers.

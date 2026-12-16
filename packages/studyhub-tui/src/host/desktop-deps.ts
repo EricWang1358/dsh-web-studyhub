@@ -237,7 +237,7 @@ export interface DesktopDeps {
     codex: RawDesktopConfig['codex'];
     reasoningEffort: string;
   };
-  resolveEffectiveModel(config: RawDesktopConfig, providers?: ProbeResult[]): EffectiveModelState;
+  resolveEffectiveModel(config: RawDesktopConfig, providers?: ProbeResult[], language?: 'zh' | 'en'): EffectiveModelState;
   normalizeDesktopConfig(raw: unknown): RawDesktopConfig;
   openableExternalUrl?: (value: unknown) => string | null;
   loadOpenableExternalUrl?: () => Promise<(value: unknown) => string | null>;

@@ -369,6 +369,8 @@ export function redactDesktopConfig(config) {
   };
 }
 
+const OPENAI_FALLBACK_LABEL = 'OpenAI 兼容接口';
+
 /**
  * Display name of an OpenAI-compatible provider from preset or URL host.
  * @param {OpenAiConfig} openai
@@ -380,9 +382,9 @@ export function openAiProviderLabel(openai) {
     return preset.name;
   }
   try {
-    return new URL(openai.baseUrl).hostname || 'OpenAI 兼容接口';
+    return new URL(openai.baseUrl).hostname || OPENAI_FALLBACK_LABEL;
   } catch {
-    return 'OpenAI 兼容接口';
+    return OPENAI_FALLBACK_LABEL;
   }
 }
 
@@ -424,15 +426,16 @@ export function activeReasoningEffortOf(config) {
  * @param {'agy' | 'codex'} id
  * @param {AgyConfig | CodexConfig} cliConfig
  * @param {readonly ProbeResult[]} providers
+ * @param {'en' | 'zh'} language
  * @returns {EffectiveModelState}
  */
-function resolveEffectiveCli(id, cliConfig, providers) {
+function resolveEffectiveCli(id, cliConfig, providers, language) {
   const probe = providers.find((item) => item.id === id) || null;
   const ready = probe && probe.status !== 'ready' ? false : Boolean(cliConfig.executablePath) || probe?.status === 'ready';
   const reason = ready ? 'ok' : probe?.status === 'unauthenticated' ? 'no-credential' : 'no-route';
   return {
     ready,
-    label: `${CLI_TITLES[id]} · ${cliConfig.model || '默认模型'}`,
+    label: `${CLI_TITLES[id]} · ${cliConfig.model || (language === 'en' ? 'Default model' : '默认模型')}`,
     reason,
     provider: id,
     model: cliConfig.model || 'default',
@@ -444,11 +447,12 @@ function resolveEffectiveCli(id, cliConfig, providers) {
  * Resolve effective model readiness and concurrency policy (never returns 'unknown').
  * @param {DesktopConfig} config
  * @param {readonly ProbeResult[]} [providers]
+ * @param {'en' | 'zh'} [language] Only localizes built-in display names. Route identifiers stay stable.
  * @returns {EffectiveModelState}
  */
-export function resolveEffectiveModel(config, providers = []) {
-  if (config.mode === 'agy') return resolveEffectiveCli('agy', config.agy, providers);
-  if (config.mode === 'codex') return resolveEffectiveCli('codex', config.codex, providers);
+export function resolveEffectiveModel(config, providers = [], language = 'zh') {
+  if (config.mode === 'agy') return resolveEffectiveCli('agy', config.agy, providers, language);
+  if (config.mode === 'codex') return resolveEffectiveCli('codex', config.codex, providers, language);
 
   const concurrency = concurrencyPolicyForMode('openai');
   const hasEndpoint = Boolean(config.openai.baseUrl && config.openai.model);
@@ -456,11 +460,12 @@ export function resolveEffectiveModel(config, providers = []) {
     return { ready: false, label: '', reason: 'no-route', provider: '', model: '', ...concurrency };
   }
   const provider = openAiProviderLabel(config.openai);
+  const displayName = language === 'en' && provider === OPENAI_FALLBACK_LABEL ? 'OpenAI-compatible' : provider;
   const model = config.openai.model;
   const ready = Boolean(config.openai.apiKey);
   return {
     ready,
-    label: `${provider} · ${model}`,
+    label: `${displayName} · ${model}`,
     reason: ready ? 'ok' : 'no-credential',
     provider,
     model,

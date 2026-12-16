@@ -355,6 +355,12 @@ describe('#2437 #8: tui-host openExternal & streamComplete abort errors', () => 
       const zhLink = await host.call('app.open', { url: 'javascript:alert(1)' });
       assert.equal(zhLink.error?.code, 'link-refused');
       assert.equal(zhLink.error?.message, '仅允许打开有效的 http://、https:// 链接，或学习库 / 已授权伴学目录内的本地 HTML 文件');
+      const explicitEn = await host.call('app.open', { url: 'javascript:alert(1)', uiLanguage: 'en' });
+      assert.deepEqual(explicitEn.error, enLink.error);
+      host.setLanguage('en');
+      const explicitZh = await host.call('app.open', { url: 'javascript:alert(1)', uiLanguage: 'zh' });
+      assert.deepEqual(explicitZh.error, zhLink.error);
+      host.setLanguage('zh');
       const zhAbort = new AbortController();
       zhAbort.abort('cancelled');
       await assert.rejects(() => host.streamComplete({ prompt: 'hi', signal: zhAbort.signal }),
@@ -421,4 +427,77 @@ describe('#2494: untitled source fallback localization in en/zh', () => {
       h.cleanup();
     }
   });
+});
+
+describe('#2503: the terminal and Desktop use the same interface language', () => {
+  async function withHost(run) {
+    const tmp = mkdtempSync(join(tmpdir(), 'studyhub-host-language-'));
+    const oldHome = process.env.DSH_HOME;
+    let host;
+    try {
+      host = await createTuiHost({
+        language: 'en', env: { DSH_HOME: join(tmp, 'dsh') }, home: join(tmp, 'home'), libraryRoot: join(tmp, 'lib'),
+        skipAutoProbe: true, retrievalRuntime: null, launchExternal: () => {},
+        providerDiscovery: { getCached: () => [], scan: async () => [], findReadyAgyPath: () => '' },
+      });
+      await run(host);
+    } finally {
+      try { await host?.dispose(); } finally {
+        if (oldHome === undefined) delete process.env.DSH_HOME;
+        else process.env.DSH_HOME = oldHome;
+        rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      }
+    }
+  }
+
+  test('binding errors honor the caller, keep details and leave the original arguments alone', () => withHost(async (host) => {
+    const args = Object.freeze({ root: 'relative-folder' });
+    const en = 'Choose an absolute path for the library folder';
+    const zh = '请选择绝对路径的学习库目录';
+    for (const [language, override, expected] of [['en', null, en], ['en', 'zh', zh], ['zh', null, zh], ['zh', 'en', en]]) {
+      host.setLanguage(language);
+      const result = await host.call('binding.set', override ? { ...args, uiLanguage: override } : args);
+      assert.equal(result.ok, false);
+      assert.equal(result.error.code, 'invalid-library-root');
+      assert.equal(result.error.message, expected);
+      assert.deepEqual(result.error.details, { reasonCode: 'relative-path' });
+    }
+  }));
+
+  test('forwarded service errors follow language switches and explicit overrides', () => withHost(async (host) => {
+    const args = Object.freeze({ provider: 'mcp:mcp__gone__search' });
+    for (const [language, override, pattern] of [
+      ['en', null, /enabled in the program that provides it/], ['en', 'zh', /现在找不到/],
+      ['zh', null, /现在找不到/], ['en', null, /enabled in the program that provides it/],
+    ]) {
+      host.setLanguage(language);
+      const result = await host.call('retrieval.set', override ? { ...args, uiLanguage: override } : args);
+      assert.equal(result.error?.code, 'retrieval-missing');
+      assert.match(result.error.message, pattern);
+    }
+  }));
+
+  test('config snapshot, boot, rescan and saved model agree without translating model names', () => withHost(async (host) => {
+    for (const [mode, title] of [['agy', 'Antigravity CLI'], ['codex', 'Codex CLI']]) {
+      const saved = await host.call('desktop.config.save', { mode, [mode]: { model: '' }, scan: false });
+      assert.equal(saved.value?.effective.label, title + ' · Default model');
+      for (const language of ['en', 'zh', 'en']) {
+        host.setLanguage(language);
+        const label = title + (language === 'en' ? ' · Default model' : ' · 默认模型');
+        const snapshot = host.getConfig().effective;
+        assert.equal(snapshot.label, label);
+        assert.equal(snapshot.provider, mode);
+        assert.equal(snapshot.model, 'default');
+        for (const action of ['desktop.boot', 'desktop.config.get', 'desktop.providers.scan']) {
+          const result = await host.call(action, { scan: false });
+          assert.equal(result.value?.effective.label, label, action);
+        }
+      }
+      const model = 'My 默认模型 · OpenAI 兼容接口';
+      const custom = await host.call('desktop.config.save', { mode, [mode]: { model }, scan: false });
+      assert.equal(custom.value?.effective.label, title + ' · ' + model);
+      assert.equal(host.getConfig().effective.model, model);
+      assert.equal(host.getConfig().effective.label, title + ' · ' + model);
+    }
+  }));
 });
