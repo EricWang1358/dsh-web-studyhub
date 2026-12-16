@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 import { closeFences, bookIndex, assignHeadingIds } from '../lib/course-book-links.js';
 import { headingsOf, shiftLevels } from '../lib/book-section-ops.js';
 import { definedTerms } from '../lib/course-book-lookup.js';
@@ -222,20 +223,15 @@ test('withoutInlineCode drops the same spans as before, on ordinary and awkward 
 test('withoutInlineCode takes time in proportion to the line, however the backtick runs are laid out', () => {
   // Runs of growing length ('`a', '``a', '```a', ...): every run opens a span that no later run closes, the layout that made each opening search the whole rest again.
   const graded = runs => Array.from({ length: runs }, (_, at) => '`'.repeat(at + 1) + 'a').join('') + ' $$';
-  // A slow machine slows both sizes alike, so the ratio of the two times is what is compared: 4 times the text takes about 4 times as long, never 16 or more.
-  const best = line => {
-    let fastest = Infinity;
-    for (let round = 0; round < 3; round += 1) {
-      const started = process.hrtime.bigint();
-      withoutInlineCode(line);
-      fastest = Math.min(fastest, Number(process.hrtime.bigint() - started) / 1e6);
-    }
-    return Math.max(fastest, 0.05);
-  };
   const small = graded(400), large = graded(800);
   assert.ok(large.length > 3.5 * small.length && large.length < 4.5 * small.length, `sizes ${small.length} and ${large.length}`);
-  const ratio = best(large) / best(small);
-  assert.ok(ratio < 10, `4x the text took ${ratio.toFixed(1)}x the time`);
+  // Warm and interleave both sizes. CPU time excludes the pauses when another CI worker takes the core.
+  const { value, reference, ratio } = assertCpuBudget(() => withoutInlineCode(large), {
+    label: 'withoutInlineCode with 4x the text', referenceFn: () => withoutInlineCode(small), maxRatio: 10, batch: 1,
+  });
+  assert.equal(reference.value, small);
+  assert.equal(value, large);
+  assert.ok(ratio < 10, `4x the text took ${ratio.toFixed(1)}x the CPU time`);
 });
 
 test('display math: every reader of the scanner agrees on the heading a colon `$$` line used to hide', () => {
