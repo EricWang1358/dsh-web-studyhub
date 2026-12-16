@@ -1,0 +1,1 @@
+- **A pending task read stops when its plugin closes.** A late read could put a finished task back on the list or start a new task after its request ended. Closing and reopening the same plugin now keeps those old requests out. Not verified: a native DSH window closed during a real network drive read.
