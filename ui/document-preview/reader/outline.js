@@ -5,7 +5,7 @@
    made when it is drawn, so it follows the interface language. A transcript's entries
    come from the sections of lib/sections.js (the backend's own): recordings at level 1
    with `kind: 'recording'` and `recording`, parts at level 2 (`kind: 'part'`). */
-import { isLabelTitle } from '../../../lib/sections.js';
+import { isLabelTitle } from '../../../lib/contracts/coverage-resume.js';
 
 /** Entries for the reading sections of text sources; none when there is nothing to navigate. */
 export function outlineFromSections(sections) {

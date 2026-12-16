@@ -62,7 +62,7 @@ import { looksGarbled } from './reader/formula-garble.js';
 import { formulaHintTold, tellFormulaHint } from './reader/formula-hint.js';
 import { readerVars, underlineShown } from './reader/settings.js';
 import { readingSections } from './reader/text-sections.js';
-import { sectionAtOffset } from '../../lib/sections.js';
+import { sectionAtOffset } from '../../lib/contracts/coverage-resume.js';
 import { outlineFromSections, collectHeadings, withoutLabels, structureOutline, sectionNeighbours, chapterNeighbours, outlinePath } from './reader/outline.js';
 import { applyOutline, clearOutlineTags } from './reader/ai-outline.js';
 import { drawnSectionText, findRanges, paintMatches, textHits } from './reader/find.js';

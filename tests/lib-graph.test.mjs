@@ -31,6 +31,9 @@ test('the allow-list file is the one `npm run lib-graph` writes (sorted, LF, the
 });
 
 test('a handwritten reason is required, and a reason does not waive the import limit', () => {
+  const added = 'lib/another-reviewed-entry.js';
+  const oneMore = allowListPolicyProblems([...targets, added], new Map([...entries, [added, 'An additional entry with a reason.']]));
+  assert.match(oneMore.join('\n'), /UI imports \d+ library paths; the current limit is /, 'keep the ceiling in step with the reviewed list');
   const parsed = parseAllowList('# note\nlib/read.js | Shows existing source metadata.\nlib/new.js\nlib/blank.js |   \n');
   assert.deepEqual(parsed, [['lib/read.js', 'Shows existing source metadata.'], ['lib/new.js', ''], ['lib/blank.js', '']]);
   assert.deepEqual(allowListPolicyProblems(parsed.map(([path]) => path), new Map(parsed)), [
