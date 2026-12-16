@@ -152,8 +152,10 @@ test('batch recordings run in submitted order, with frozen courses and no partia
 test('batch members and single imports share one slot; cancelled work can resume', async t => {
   const { service, a, b, calls, held, wait } = await fixture(t, { hold: true, limit: 1 });
   const batch = await service.call('audio.import', { files: [{ path: a }, { path: b }] });
+  // A submission receipt can precede the batch worker taking the shared slot.
+  await until(() => held.has('A'), 'batch A to occupy the transcription slot');
   const single = await service.call('audio.import', { path: b });
-  await until(() => held.has('A'));
+  assert.ok(single.queuedBehind > 0, 'the single import must queue behind the batch');
   assert.equal(calls.length, 1);
   held.get('A')();
   await until(() => held.has('B'));
