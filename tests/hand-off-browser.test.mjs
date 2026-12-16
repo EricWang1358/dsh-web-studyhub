@@ -263,6 +263,8 @@ test('发给主会话 from the book through the real host adapter: the four rece
     holdCoverage = Promise.withResolvers();
     try {
       await sendFromPanel({ beforeClose: async (chat) => {
+        // Let React commit the pressed state. The coverage gate still keeps the hand-off pending.
+        await chat.and(page.locator('[aria-busy="true"]')).waitFor({ state: 'visible', timeout: 10000 });
         assert.equal(await chat.getAttribute('aria-busy'), 'true', `${tag}: the second press is registered while book.coverage is pending`);
         assert.equal(await page.evaluate(() => window.copied.length), 1, `${tag}: the pending press has yet to copy`);
         holdCoverage.resolve();
