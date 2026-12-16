@@ -81,14 +81,19 @@ test('the resume highlight returns when saving finishes before its snapshot arri
       page.on('pageerror', error => errors.push(String(error)));
       let started = false, held = 0, release;
       const gate = new Promise(resolve => { release = resolve; });
+      const refreshes = [];
+      let closing = false;
       await page.route('**/api/call', async route => {
         const { action } = route.request().postDataJSON();
         if (['review.start', 'review.get'].includes(action)) started = true;
-        if (action !== 'snapshot' || !started) return route.continue();
-        const response = await route.fetch();
-        held++;
-        await gate;
-        await route.fulfill({ response }).catch(() => {});
+        if (closing || action !== 'snapshot' || !started) return route.continue();
+        const pending = route.fetch().then(async response => {
+          held++;
+          await gate;
+          await route.fulfill({ response });
+        });
+        refreshes.push(pending);
+        return pending;
       });
       // At 200% the 1440px window is 720px of workspace: the sidebar is a drawer behind the top bar's menu button (#657), and choosing a row closes it.
       const openNav = async () => {
@@ -111,8 +116,10 @@ test('the resume highlight returns when saving finishes before its snapshot arri
         assert.deepEqual(checkContract({ ready: state }, `${scale}% after busy`), []);
         assert.deepEqual(errors, []);
       } finally {
+        // Another refresh can still be inside route.fetch() when the first held response is released.
+        closing = true;
         release();
-        await context.close();
+        try { await Promise.all(refreshes); } finally { await context.close(); }
       }
     });
   } finally {
