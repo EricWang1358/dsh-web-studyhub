@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { symlinkSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import '../lib/vision/register-figures.js';
@@ -30,6 +29,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
 async function makeTempSandbox(t, prefix = 'vision-p11-') {
   const base = await mkdtemp(path.join(tmpdir(), prefix));
+  t.after(() => rm(base, { recursive: true, force: true }));
   const rootDir = path.join(base, 'root');
   const outsideDir = path.join(base, 'outside');
   await mkdir(path.join(rootDir, 'images'), { recursive: true });
@@ -38,8 +38,6 @@ async function makeTempSandbox(t, prefix = 'vision-p11-') {
   await writeFile(path.join(rootDir, 'images', 'bad.txt'), 'not-an-image');
   await writeFile(path.join(rootDir, 'images', 'fake.png'), '<html>evil</html>');
   await writeFile(path.join(outsideDir, 'secret.png'), VALID_PNG);
-  symlinkSync(path.join(outsideDir, 'secret.png'), path.join(rootDir, 'images', 'escape-link.png'));
-  t.after(() => rm(base, { recursive: true, force: true }));
   return { base, rootDir, outsideDir };
 }
 
@@ -227,11 +225,22 @@ test('Pillar A: default-mode 0-byte diff across converted, mineru-merge, marker-
 // Pillar B: Real security defense tests (traversal, symlink escape, SSRF, payload)
 // ---------------------------------------------------------------------------
 test('Pillar B: MinerU, Marker, Markdown, and LaTeX fail-closed security guards', async (t) => {
-  const { base, rootDir } = await makeTempSandbox(t, 'vision-p11-b-');
+  const { base, rootDir, outsideDir } = await makeTempSandbox(t, 'vision-p11-b-');
+  const outsideFile = path.join(outsideDir, 'secret.png');
+  let linkedImage = 'images/escape-link.png';
+  try {
+    await symlink(outsideFile, path.join(rootDir, linkedImage), 'file');
+  } catch (error) {
+    // A regular Windows account may lack file symlink privileges. Keep testing a real link across the root.
+    if (process.platform !== 'win32' || !['EPERM', 'EACCES'].includes(error.code)) throw error;
+    await symlink(outsideDir, path.join(rootDir, 'images', 'linked-dir'), 'junction');
+    linkedImage = 'images/linked-dir/secret.png';
+  }
+  assert.equal(await realpath(path.join(rootDir, linkedImage)), await realpath(outsideFile));
   const unsafePaths = [
     '../outside/secret.png',
     '%2e%2e/outside/secret.png',
-    'images/escape-link.png',
+    linkedImage,
     'https://evil.test/x.png',
     'file:///etc/passwd.png',
     'images/bad.txt',
