@@ -19,6 +19,23 @@ The baseline uses 30 fixed IDs, exact gold spans and synthetic refusals. Changin
 
 The fixed sample measures scorer behavior. Human review of 30 model outputs is still required to calibrate the 0.5 threshold and estimate false rejection of supportable paraphrases. Question and answer correctness remain part of the human evaluation in #1547.
 
+## Calibrate with an independent reviewer
+
+Use one unabridged `runner.json` from the comparison below or an authorized nightly run. The counts in the published smoke report, a disabled nightly receipt and the synthetic baseline cannot supply the original cards. These steps run offline and never start generation. Use a fresh output path.
+
+    node evals/quality/calibration.mjs prepare runner.json review.html
+
+Give only `review.html` to the reviewer. It contains the public excerpts and generated text. Keep the raw report with the coordinator. Open the file locally and judge each proposed citation against the excerpt, answer and explanation. A faithful direct quote must support the claim. A faithful restatement is a paraphrase. Mark missing, unrelated or insufficient evidence unsupported. Save a draft before closing and import it into the same file to resume. Export the final JSON once every reference is labelled.
+
+    node evals/quality/calibration.mjs score runner.json decisions.json
+
+Use the actual download path in place of `decisions.json`. Scoring recomputes the packet from the original file, verifies the frozen source hashes and ordered target prefix, and rejects incomplete, duplicate, unknown or mismatched decisions. Changing the report requires a new packet. The summary leaves out source text and model output.
+
+- The pool covers the common completed prefix of the arms. Count the one-pass reply once even when the hard filter was run. A hard-only run uses its retained cards. Drop cards without a question and an unambiguous answer. Keep the first occurrence of each normalized question and answer pair. Take the first 30 distinct pairs in SHA-256 order. Fewer than 30 stops preparation. This sample describes reviewable outputs. Refusals and balanced per-arm comparisons require the full runner report.
+- Judge each citation separately. A card with no citation contributes one missing reference. The normal coordinate checks and intersection-over-union rule run at 0.5. The same votes are also summarized at 0.25 and 0.75 for comparison. The runner threshold stays unchanged.
+- `missRate` divides missed direct support and paraphrases by all reviewer-supported references. `paraphraseMissRate` uses only paraphrases. `falsePositiveRate` divides accepted unsupported citations by all reviewer rejections. Empty denominators give null. The disagreements list uses one-based card and citation numbers with the best eligible span overlap, or null when unlocated.
+- Archive the report revision, packet ID, review date, counts, disagreements and threshold rationale alongside the review. Have the reviewer check boundary cases against the original sheet before publishing anonymized examples. Fixture tests establish the arithmetic only. A real 30-card calibration is still pending.
+
 ## Compare the generation strategies
 
 Run the zero-call plan first:

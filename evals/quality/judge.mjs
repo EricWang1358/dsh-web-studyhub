@@ -24,7 +24,9 @@ function flagRate(predictions, field) {
   };
 }
 
-export function citationMetrics({ sources, targets, predictions, overlapThreshold = 0.5 }) {
+export const DEFAULT_OVERLAP = 0.5;
+
+export function citationMetrics({ sources, targets, predictions, overlapThreshold = DEFAULT_OVERLAP }) {
   if (!Number.isFinite(overlapThreshold) || overlapThreshold <= 0 || overlapThreshold > 1) {
     throw new Error('overlapThreshold must be in (0, 1]');
   }
