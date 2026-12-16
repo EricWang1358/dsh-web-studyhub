@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
 import { JEV, JevError, JEV_MESSAGES, JEV_MESSAGES_EN, createJevClient, choice, jevMessage, noul, score } from '../lib/jev.js';
 import { FAKE_KEY, startFakeJev } from './helpers/fake-jev.mjs';
 import { until } from './helpers/wait.mjs';
@@ -119,16 +120,32 @@ test('Retry-After is honoured when it is short, and a long one is reported inste
   assert.deepEqual(waits, [], 'it did not sit and wait two minutes');
 });
 
-test('a request that takes longer than the timeout is a timeout; a closed port is a network failure; both are retried', async t => {
-  const slow = await harness(t, { delayMs: 300 });
-  await assert.rejects(clientFor(slow, { timeoutMs: 40, maxRetries: 1 }).decide('s', { q: noul('a?') }), error => error.code === 'timeout' && error.retryable === true);
-  // (the fake only counts a request once the connection has reached it, which on a busy machine can be after the client has given up on it)
-  await until(() => slow.requests.length >= 2, 'both attempts to reach the fake');
-  assert.equal(slow.requests.length, 2, 'retried once');
+test('a timeout aborts each transport attempt and retries once, even before a connection is made', async () => {
+  const signals = [], backoff = [];
+  const client = createJevClient({
+    apiKey: FAKE_KEY, baseUrl: 'http://127.0.0.1', timeoutMs: 40, maxRetries: 1,
+    random: () => 0, sleep: async ms => { backoff.push(ms); },
+    // Count the client attempts here. A busy loopback server may never see a connection cancelled at 40 ms.
+    httpFetch: async (_url, { signal }) => {
+      signals.push(signal);
+      await delay(30_000, undefined, { signal });
+      throw new Error('request was never cancelled');
+    },
+  });
+  await assert.rejects(client.decide('s', { q: noul('a?') }), error => error.code === 'timeout' && error.retryable === true);
+  assert.equal(signals.length, 2, 'retried once');
+  assert.notEqual(signals[0], signals[1], 'each attempt gets a fresh deadline');
+  assert.deepEqual(signals.map(signal => signal.reason?.name), ['TimeoutError', 'TimeoutError']);
+  assert.deepEqual(backoff, [500]);
+});
+
+test('a closed loopback port reports a retryable network failure', async () => {
   const gone = await startFakeJev();
-  const baseUrl = gone.baseUrl;
   await gone.close();
-  await assert.rejects(createJevClient({ apiKey: FAKE_KEY, baseUrl, sleep: async () => {}, maxRetries: 0 }).decide('s', { q: noul('a?') }), error => error.code === 'network');
+  waits.length = 0;
+  await assert.rejects(clientFor(gone, { maxRetries: 1 }).decide('s', { q: noul('a?') }),
+    error => error.code === 'network' && error.retryable === true);
+  assert.deepEqual(waits, [500]);
 });
 
 test('an aborted signal stops at once with its own reason and never retries', async t => {
