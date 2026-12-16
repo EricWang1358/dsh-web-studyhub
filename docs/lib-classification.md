@@ -10,8 +10,8 @@ The report moves nothing (#902): it is the data for deciding what could later go
 | Class | Modules |
 | --- | ---: |
 | Used by ui | 16 |
-| Used by several contexts | 111 |
-| Used by exactly one context | 160 |
+| Used by several contexts | 112 |
+| Used by exactly one context | 159 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 130 |
 
 ## Used by ui (16)
@@ -33,7 +33,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/study-image-markdown.js`: 1 ui file; contexts authoring, notes; 3 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (111)
+## Used by several contexts (112)
 
 - `lib/answer-card.js`: contexts bank, generation; 6 other lib files
 - `lib/ask-prompt.js`: contexts generation, materials; 1 other lib file
@@ -132,6 +132,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/skeleton-diagrams.js`: contexts library, skeleton; 3 other lib files
 - `lib/skeleton.js`: contexts authoring, library, skeleton, study; 3 other lib files
 - `lib/slay.js`: contexts bank, coach, study; 3 other lib files
+- `lib/sm2.js`: contexts library, study; 6 other lib files
 - `lib/solution-exposure.js`: contexts authoring, jobs, study; 7 other lib files
 - `lib/source-courses.js`: contexts audio, bank, courses, generation, library, materials, recording, study, system; 32 other lib files
 - `lib/source-groups.js`: contexts generation, library, materials; 10 other lib files
@@ -147,7 +148,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (160)
+## Used by exactly one context (159)
 
 - `lib/annotation.js`: context materials; 2 other lib files
 - `lib/answer-card-materials.js`: context generation
@@ -288,7 +289,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/run-title.js`: context library; 1 other lib file
 - `lib/section-weights.js`: context generation; 1 other lib file
 - `lib/selection-evidence.js`: context generation; 2 other lib files
-- `lib/sm2.js`: context study; 6 other lib files
 - `lib/snapshot-time.js`: context library
 - `lib/source-archive.js`: context materials; 2 other lib files
 - `lib/stage-effort.js`: context generation; 4 other lib files

@@ -288,16 +288,29 @@ export async function runDshE2e(options) {
     const shot = (name) => page.screenshot({ path: join(options.out, `${name}.png`) });
     await step("open-dsh", async () => {
       await openDsh(page, dsh.url);
-      await sleep(1500);
+      // A fresh RC.2 profile can mount its introduction after the plugin tab is visible.
+      // Only dismiss the host's modal, even when the plugin has its own Continue button.
+      const intro = page.locator('[role="presentation"]').getByRole("button", { name: ONBOARDING }).first();
+      const dismissIntro = async button => {
+        const current = await button.elementHandle();
+        if (!current) return;
+        try {
+          if (await current.isEnabled()) await current.click();
+          await page.waitForFunction(element => !element.isConnected, current);
+        } finally { await current.dispose(); }
+      };
+      // Older hosts can present the wizard before mounting the plugin.
       for (let i = 0; i < 4; i++) {
         const next = page.getByRole("button", { name: ONBOARDING });
-        if (!await next.count()) break;
+        try { await next.first().waitFor({ state: 'visible', timeout: i ? 3000 : 15000 }); }
+        catch (error) { if (error.name === 'TimeoutError') break; throw error; }
         const clicked = await next.first().elementHandle();
         await clicked.click();
         // The host disables Continue while saving; wait for this step to leave before finding the next button.
         await page.waitForFunction((button) => !button.isConnected, clicked);
         await clicked.dispose();
       }
+      await page.addLocatorHandler(intro, dismissIntro, { noWaitAfter: true, times: 5 });
       await shot("01-dsh-home");
     });
     await step("studyhub-presets", async () => {
@@ -316,8 +329,11 @@ export async function runDshE2e(options) {
     });
     await step("first-message", async () => {
       // DSH 0.2.0-rc.2 opens straight on the Study plugin page (its only plugin tab): there is no composer to type in then.
+      // A cold host may still be loading the plugin while its session-search textbox already exists.
+      await page.locator('.study-app:visible, [contenteditable="true"][role="textbox"]:visible, textarea:visible').first()
+        .waitFor({ timeout: 30000 });
       if (await page.locator(".study-app").first().isVisible().catch(() => false)) { await shot("02-study-already-open"); return; }
-      const box = page.getByRole("textbox").last();
+      const box = page.locator('[contenteditable="true"][role="textbox"]:visible, textarea:visible').last();
       await box.click();
       await page.keyboard.type(options.lang === "en" ? "Hello, I want to study with my notes." : "你好，我想用我的资料学习。");
       await page.keyboard.press("Enter");
@@ -336,6 +352,22 @@ export async function runDshE2e(options) {
       await page.setViewportSize({ width: 900, height: 900 });
       await sleep(1500);
       await shot("04-study-900");
+    });
+    await step("progress-file", async () => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const app = page.locator('.study-app:visible').first();
+      await (await revealNavRow(app, "settings")).click();
+      await page.locator('.settings-nav [data-category="data"]:visible').click();
+      const pane = page.locator('.progress-sync:visible');
+      const [file] = await Promise.all([page.waitForEvent('download'),
+        pane.getByRole('button', { name: /导出学习进度|Export progress/ }).click()]);
+      const path = await file.path();
+      const data = JSON.parse(await readFile(path, 'utf8'));
+      if (data.kind !== 'studyhub-sync-package' || !Array.isArray(data.decks) || data.sources) throw Error('Unexpected progress file');
+      await pane.locator('input[type=file]').setInputFiles(path);
+      await pane.locator('.restore-preview').waitFor({ state: 'visible' });
+      await shot("04-progress-file");
+      await pane.getByRole('button', { name: /取消|Cancel/ }).click();
     });
     // Select and Combobox (Base UI, lazily loaded chunks) inside the real host: its react (the only one shared), the bundled react-dom, the
     // popups' placement, focus and Escape. Mouse and keyboard; once more inside an open modal dialog (the settings field is moved into one).

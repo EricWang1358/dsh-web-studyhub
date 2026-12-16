@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { useLiveEffect } from '../use-async.js';
 import { Badge, Button, ConfirmDialog, Hint, Icon, InlineConfirm, InlineMessage, SettingsSection, formatBytes } from '../components/index.js';
+import { ProgressSync } from './ProgressSync.jsx';
 import { backupFileName } from './backup-name.js';
 import { useStudy } from '../study-context.jsx';
 import { isActiveJob } from '../job-visibility.js';
@@ -195,6 +196,7 @@ export function BackupSection({ root, exportData, onRestored, jobs = [], nav, in
           {file && <RestorePreview file={file} busy={busy || confirm} blocked={blockers.length > 0} onConfirm={() => setConfirm(true)} onCancel={chooseBackup} />}
         </section>
       </div>
+      <ProgressSync />
       <section className="restore-points-block" aria-labelledby={pointsId}>
         <div className="restore-points-head">
           <h3 id={pointsId} className="settings-subtitle">{ui('自动恢复点')}</h3>

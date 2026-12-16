@@ -62,7 +62,7 @@ test('cold import of builtins.js and service.js stays under module budget and sk
   `);
 
   assert.equal(result.domainCount, fullContextIds.length);
-  assert.equal(result.opCount, 553);
+  assert.equal(result.opCount, 557);
   assert.equal(result.hasBookExplanation, true);
   assert.equal(result.hasSnapshot, true);
   assert.equal(result.hasReviewStart, true);
