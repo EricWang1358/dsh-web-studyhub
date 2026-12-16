@@ -23,6 +23,7 @@ import YAML from "yaml";
 import { compareVersions } from "../../lib/semver.js";
 import { scrubSecrets, scrubProcessEnv } from "./env.mjs";
 import { launchChromium } from "./browser.mjs";
+import { ensureStudy, openStudyData } from "./dsh-study.mjs";
 import { revealNavRow } from "./nav-reveal.mjs";
 import { createFakeOpenAI, FAKE_OPENAI_MODEL, FAKE_VISION_MODEL } from "./fake-openai.mjs";
 
@@ -346,24 +347,15 @@ export async function runDshE2e(options) {
       await shot("02-after-first-message");
     });
     await step("open-study", async () => {
-      const tab = page.getByRole("tab", { name: /学习|Study/ });
-      if (!await page.locator(".study-app").first().isVisible().catch(() => false)) {
-        await tab.first().waitFor({ timeout: 30000 });
-        await tab.first().click();
-      }
-      await page.locator(".study-app, [class*=study]").first().waitFor({ timeout: 60000 });
-      await sleep(3000);
+      await ensureStudy(page);
       await shot("03-study");
       await page.setViewportSize({ width: 900, height: 900 });
-      await sleep(1500);
+      await ensureStudy(page);
       await shot("04-study-900");
     });
     await step("progress-file", async () => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      const app = page.locator('.study-app:visible').first();
-      await (await revealNavRow(app, "settings")).click();
-      await page.locator('.settings-nav [data-category="data"]:visible').click();
-      const pane = page.locator('.progress-sync:visible');
+      const pane = await openStudyData(page, ".progress-sync");
       const [file] = await Promise.all([page.waitForEvent('download'),
         pane.getByRole('button', { name: /导出学习进度|Export progress/ }).click()]);
       const path = await file.path();
