@@ -47,7 +47,9 @@ test('progress file via Settings: download, preview, apply and undo', { timeout:
   const download = page.waitForEvent('download');
   await panel.getByText('Export progress', { exact: true }).click();
   const file = await download;
-  assert.equal(JSON.parse(await readFile(await file.path(), 'utf8')).decks[0].cards[0].review.due_at, null);
+  const exportPath = join(root, 'progress.json');
+  await file.saveAs(exportPath);
+  assert.equal(JSON.parse(await readFile(exportPath, 'utf8')).decks[0].cards[0].review.due_at, null);
   await panel.locator('input[type=file]').setInputFiles({ name: 'progress.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(remote)) });
   await panel.getByText('Preview pairings (1)').click();
   await panel.getByText('Edit pairings').click();
