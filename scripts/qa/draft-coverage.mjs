@@ -100,6 +100,8 @@ export async function runDraftQa(options) {
         await page.locator(".tc-detail").first().waitFor({ state: "attached", timeout: 30000 });
         await page.locator(".tc-row").first().dispatchEvent("click");
         await page.locator(".tc-run").first().waitFor({ timeout: 15000 });
+        // The run can draw its provisional percentage before coverage.get supplies the section counts.
+        if (strict) await page.locator(".tc-detail .tc-run [data-coverage-line]").first().waitFor({ timeout: 15000 });
         await settle();
         const said = (await page.locator(".tc-detail").first().innerText()).replace(/\s+/g, " ");
         facts.console = said.slice(said.indexOf(t("出题计划", "Plan")), said.indexOf(t("出题计划", "Plan")) + 400);
@@ -121,6 +123,7 @@ export async function runDraftQa(options) {
           await page.locator(".draft-row .draft-open").first().click();
         }
         await page.getByRole("button", { name: controlName(t, "发布并开始练") }).first().waitFor({ timeout: 15000 });
+        if (strict) await page.locator(".draft-page [data-coverage-line]").first().waitFor({ timeout: 15000 });
         await settle();
         const said = (await page.locator(".draft-page").first().innerText()).replace(/\s+/g, " ");
         facts.draftPage = said.slice(0, 700);
