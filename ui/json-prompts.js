@@ -1,4 +1,4 @@
-import { importExample } from "../lib/deck-format.js";
+import { importExample } from "../lib/contracts/draft-authoring.js";
 
 // The format example lives in lib/deck-format.js: the main session reads the same one (library.context area decks).
 export { importExample };
