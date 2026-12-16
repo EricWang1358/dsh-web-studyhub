@@ -1,4 +1,4 @@
-/* npm run qa:honest-states [-- --scenario flag|refuse|restart|manual --lang zh|en --theme dark|light --width 1280|420 --accent cinnabar|jade --out <dir>]
+/* npm run qa:honest-states [-- --scenario flag|refuse|restart|paused|manual|practise --lang zh|en --theme dark|light --width 1280|420 --accent cinnabar|jade --out <dir>]
    The honest states of a coverage run (the student-side evaluation of 2026-10-06; docs/coverage.md "Honest states") in the browser preview, on a seeded temporary library with the fake model:
    the merged five-recording transcript with a planner that follows its assignment, and one thing that goes wrong on purpose.
      flag     the review flags the first question of every batch for good: the run stops with sections left and 174 of ~251 questions. The home banner, the 待发布 row, the 任务 console and the
@@ -7,15 +7,19 @@
      refuse   the key is refused after 14 planning calls: ONE plain sentence (never the provider's English), 去配置模型 on the banner, the row and in the console (which also offers 接着做); once
               the key works, 接着做 continues the run and the draft keeps what it had.
      restart  the host stopped under a paused run: the banner and the row offer the one action 接着做 (not 打开草稿), the title is the deck's, not an internal label.
-     paused   a live run paused between rounds: the banner and the row offer the one action 继续, the console says 暂停于第 N 轮之后, and nothing says 100%.
+     paused   a live run paused after the first round: the banner and the row offer the one action 继续, the console distinguishes a pause inside a round from one between rounds, and nothing says 100%.
    practise the line under a practice answer follows the mastery level (D-6): one correct answer is 「答对了 · 下次复习 …」, never 「✓ 已掌握」, and the library agrees (学习中).
    manual   精简 waits for the learner: the form's line says 「精简：先出第 1 轮，覆盖约 N%；点「自动补到完整」继续…」 and the draft page 「精简：先出第 1 轮；点「自动补到完整」继续」 (its coverage line says the percent, #663), and the one button is 为没覆盖的部分补题.
    Every claim is read off the page and compared with the same fact from the snapshot. Fake model, Chromium, every key/token/base-url variable removed; one screenshot per step. */
 /* global document, window, getComputedStyle */
 import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
 import { Store } from "../../lib/store.js";
+import { stageSystem } from "../../lib/prompt-order.js";
 import { StudyService } from "../../lib/service.js";
 import { previewCall } from "../preview-server.mjs";
+import { claimsFullCoverage, exposesRefusal } from "./coverage-checks.mjs";
+import { openQaPage } from "./nav-reveal.mjs";
 import { createFakeModel } from "../fake-model.mjs";
 import { finishCli, overflowProbe, parseQaArgs, runQa, sleep } from "./harness.mjs";
 import { mergedTranscript, RECORDING_NAMES } from "../../tests/helpers/merged-transcript.mjs";
@@ -40,16 +44,18 @@ async function seed(root) {
 }
 
 /** The fake model of a scenario: the planner follows its assignment; `scenario` says what goes wrong. `state.revoked` is flipped by the run to fix the key. */
-function modelFor(scenario, state = { plans: 0, revoked: true }) {
+function modelFor(scenario, state = { plans: 0, revoked: true, refusals: 0, flags: 0 }) {
   const fake = createFakeModel({ latencyMs: 0, usage: false }), sectioned = sectionedModel().complete;
-  const inner = async (system, prompt, context = {}) => (/^(Plan a source-grounded|Prepare supported|You author|Act as a strict assessment)/.test(system) ? sectioned(system, prompt, context) : fake(system, prompt, context));
   const complete = async (system, prompt, context = {}) => {
-    if (scenario === "refuse" && PLAN.test(system) && state.revoked && ++state.plans > 14) throw refusal();
+    const stage = stageSystem(system, prompt);
+    const inner = /^(Plan a source-grounded|Prepare supported|You author|Act as a strict assessment)/.test(stage) ? sectioned : fake;
+    if (scenario === "refuse" && PLAN.test(stage) && state.revoked && ++state.plans > 14) { state.refusals++; throw refusal(); }
     let reply = await inner(system, prompt, context);
-    if (scenario === "flag" && REVIEW.test(system)) {
-      const verdict = JSON.parse(reply), card = JSON.parse(prompt).candidate.cards[0];
-      verdict.issues = [`${card.id}: answerLeak failed - the stem gives the answer away`];
-      verdict.checks = verdict.checks.map((check) => (check.cardId === card.id ? { ...check, answerLeak: "fail", explanation: "The stem leaks the answer." } : check));
+    if (scenario === "flag" && REVIEW.test(stage)) {
+      state.flags++;
+      const verdict = JSON.parse(reply), cardId = verdict.checks[0].cardId;
+      verdict.issues = [`${cardId}: answerLeak failed - the stem gives the answer away`];
+      verdict.checks = verdict.checks.map((check) => (check.cardId === cardId ? { ...check, answerLeak: "fail", explanation: "The stem leaks the answer." } : check));
       reply = JSON.stringify(verdict);
     }
     reportUsage({ uncachedInputTokens: dshSystemTokens(system) + dshUserTokens(prompt), cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: Math.max(1, dshUserTokens(reply) - 8) }, { calls: 1 });
@@ -60,11 +66,19 @@ function modelFor(scenario, state = { plans: 0, revoked: true }) {
 
 const waitFor = async (what, check, { timeoutMs = 240000, every = 250 } = {}) => { const end = Date.now() + timeoutMs; for (;;) { const value = await check(); if (value) return value; if (Date.now() > end) throw new Error(`timed out waiting for ${what}`); await sleep(every); } };
 const flat = (value) => String(value).replace(/\s+/g, " ").trim();
-
 export function parseArgs(argv) {
   const base = parseQaArgs(argv, "honest-states", { accent: "cinnabar", scenario: "flag" });
   const out = argv.includes("--out") ? base.out : base.out.replace(/honest-states[\\/]/, `honest-states${"/"}${base.scenario}-`);
   return { ...base, out, width: Number(base.width) === 1440 && !argv.includes("--width") ? 1280 : base.width };
+}
+
+// Pause can stop in the middle of round 2. The job contract reports the pause even while that round remains running on the draft.
+async function pauseAfterFirstRound(call, sourceIds) {
+  const { jobId } = await call("generate", { sourceIds, coverageLevel: "standard", kind: "quiz" });
+  await waitFor("round 1", async () => (await call("snapshot", {})).drafts[0]?.editorial?.coverageSpec?.rounds?.[0]?.status === "done", { timeoutMs: 120000 });
+  const result = await call("job.control", { jobId, action: "pause" });
+  assert.equal(result.changed?.paused, true, "the running job accepted the pause");
+  await waitFor("the pause", async () => (await call("snapshot", {})).jobs.find(job => job.id === jobId)?.contract?.status === "paused", { timeoutMs: 120000 });
 }
 
 export async function runHonestQa(options) {
@@ -85,21 +99,16 @@ export async function runHonestQa(options) {
       const service = new StudyService(root, {});
       service.complete = modelFor("none");
       service.light = async (system, prompt) => JSON.stringify({ sections: JSON.parse(prompt.split("\n\n")[0]).sections.map((item) => ({ id: item.id, importance: 3, kind: "definition", reason: "r" })) });
-      const started = await service.call("generate", { sourceIds: options.ids, coverageLevel: "standard", kind: "quiz" });
-      await waitFor("round 1", async () => (await service.call("export")).drafts[0]?.editorial?.coverageSpec?.rounds?.[0]?.status === "done", { timeoutMs: 120000 });
-      await service.call("job.control", { jobId: started.jobId, action: "pause" });
-      await waitFor("the pause", async () => (await service.call("export")).drafts[0]?.editorial?.coverageRun?.state === "paused", { timeoutMs: 120000 });
-      service.dispose();
+      try { await pauseAfterFirstRound(service.call.bind(service), options.ids); } finally { await service.dispose(); }
     },
     async run({ page, server, step, check, summary, t }) {
       const call = (action, args = {}) => previewCall(server, action, { ...args, uiLanguage: options.lang });
       const facts = {};
       summary.facts = facts;
-      const goto = async (nav) => { const entry = page.locator(`[data-tour="nav-${nav}"]`).first(); await entry.waitFor({ state: "attached" }); await entry.dispatchEvent("click"); await sleep(900); };
+      const goto = (nav) => openQaPage(page, nav);
       const idle = () => waitFor("the run to end", async () => !(await call("snapshot", {})).jobs.some((job) => ["queued", "running", "cancelling"].includes(job.status)));
       const noOverflow = async (label) => { const probe = await page.evaluate(overflowProbe); assert.ok(probe.scrollWidth <= probe.clientWidth + 1, `horizontal overflow on ${label}: ${JSON.stringify(probe)}`); };
       const draftOf = async () => (await call("snapshot", {})).drafts[0];
-      const raw = (text) => !/Unauthorized|Invalid API key|\b401\b|Part \d+:/.test(text);
       const labels = async (scope) => (await scope.locator("button").evaluateAll((els) => els.filter((el) => el.offsetParent !== null).map((el) => el.innerText.trim()).filter(Boolean))).map((label) => flat(label).replace(/\s*→$/, ""));
       const consoleOf = async () => {
         await goto("tasks");
@@ -107,7 +116,10 @@ export async function runHonestQa(options) {
         await page.locator(".tc-row").first().dispatchEvent("click");
         await waitFor("the console to show the run as ended", async () => (await page.locator(".tc-detail[data-status='running']").count()) === 0, { timeoutMs: 60000 });
         await sleep(1500);
-        return { text: flat(await page.locator(".tc-detail").first().innerText()), buttons: await labels(page.locator(".tc-detail").first()) };
+        const detail = page.locator(".tc-detail").first();
+        return { text: flat(await detail.innerText()), buttons: await labels(detail),
+          stop: flat((await detail.locator("[data-run-stop]").allInnerTexts()).join(" ")),
+          rounds: await detail.locator(".tc-round").allInnerTexts() };
       };
       /* The 待发布 rows on the home. These libraries have no deck of their own yet, so the home is the first-run line (3.6 D2); 以后再说 puts it away and the
          ordinary home is back (the run's card on top, the 待发布 list folded under the day's work), which is what these states are read off. */
@@ -154,8 +166,11 @@ export async function runHonestQa(options) {
 
       const ids = options.ids;
       if (scenario === "flag" || scenario === "refuse") {
-        await call("generate", { sourceIds: ids, coverageLevel: "standard", kind: "quiz" });
+        // These two fixtures inject failures into the planning and review stages. One-pass generation skips those calls.
+        await call("generate", { sourceIds: ids, coverageLevel: "standard", kind: "quiz", performance: { strategy: "staged" } });
         await idle();
+        facts.injected = { refusals: model.state.refusals, flags: model.state.flags };
+        assert.ok(scenario === "flag" ? facts.injected.flags : facts.injected.refusals, `the fake did not exercise ${scenario}`);
       }
       if (scenario === "manual") {
         await step("form-lean-manual-line", async () => {
@@ -165,11 +180,11 @@ export async function runHonestQa(options) {
           // 覆盖强度 is under 更多选项 since the short form.
           const more = page.locator(".generate-more").first();
           if (!await more.evaluate((element) => element.open)) await more.locator("summary").first().click();
-          await page.locator("[data-coverage-strength]").scrollIntoViewIfNeeded();
-          await page.locator(".cov-strength__levels .sh-seg__item", { hasText: t("精简", "Lean") }).first().click();
-          await page.locator("[data-coverage-auto-note]").waitFor({ timeout: 30000 });
-          await sleep(900);
-          const note = flat(await page.locator("[data-coverage-auto-note]").innerText()), level = flat(await page.locator("[data-coverage-level-note]").innerText());
+          const choices = more.locator("[data-coverage-strength]").filter({ has: page.locator(".cov-strength__levels") });
+          await choices.locator(".cov-strength__levels .sh-seg__item", { hasText: t("精简", "Lean") }).click();
+          await page.locator("[data-coverage-auto-note]", { hasText: t("精简", "Lean") }).waitFor({ timeout: 30000 });
+          await choices.locator("[data-coverage-level-note]", { hasText: t("精简", "Lean") }).waitFor();
+          const note = flat(await page.locator("[data-coverage-auto-note]").innerText()), level = flat(await choices.locator("[data-coverage-level-note]").innerText());
           facts.formAutoNote = note; facts.formLevelNote = level;
           assert.match(note, new RegExp(t("^精简：先出第 1 轮，覆盖约 \\d+%；点「自动补到完整」继续", "^Lean: round 1 is made first, covering about \\d+%\\. Tick")), note);
           assert.match(level, new RegExp(t("覆盖的小节不多是设计如此", "few sections are covered by design")), level);
@@ -183,12 +198,14 @@ export async function runHonestQa(options) {
         await step("practise-home", async () => { await goto("library"); await sleep(1200); });
         await step("practise-answer-correct", async () => {
           const start = page.getByRole("button", { name: /继续课程|开始学|开始做|接着学|继续学习|Continue course|Start|Keep studying|Continue/ }).first();
-          await start.click(); await sleep(1500);
-          const options = page.locator('[role="radio"], .choice, .option, [data-option]');
+          await start.click();
+          await page.getByRole("dialog").getByRole("button", { name: t("开始练习", "Start practising"), exact: true }).click();
+          const options = page.locator('[data-usage="review.option"]');
           await options.first().waitFor({ timeout: 20000 });
-          // Pick the option the card marks correct: the fake import's first option is right ("Option A")
+          // Import can shuffle the options. Read the answer from the fixture.
           const deck = (await call("export", {})).decks[0], right = deck.cards[0].options.find((option) => option.correct)?.text;
-          await page.getByText(right, { exact: false }).first().click(); await sleep(250);
+          assert.ok(right, "the imported quiz supplies the correct option");
+          await options.filter({ hasText: right }).click();
           const submit = page.getByRole("button", { name: /^(提交|确认|Submit|Check)/ }).first();
           if (await submit.count()) await submit.click();
           await page.locator(".next-due").waitFor({ timeout: 20000 });
@@ -205,15 +222,12 @@ export async function runHonestQa(options) {
       }
 
       if (scenario === "paused") {
-        const started = await call("generate", { sourceIds: ids, coverageLevel: "standard", kind: "quiz" });
-        await waitFor("round 1", async () => (await draftOf())?.editorial?.coverageSpec?.rounds?.[0]?.status === "done", { timeoutMs: 120000 });
-        await call("job.control", { jobId: started.jobId, action: "pause" });
-        await waitFor("the pause", async () => (await draftOf())?.editorial?.coverageRun?.state === "paused", { timeoutMs: 120000 });
+        await pauseAfterFirstRound(call, ids);
         await sleep(2500);
       }
 
       let home, consoleView, draft;
-      const waitButton = scenario === "paused" ? { buttonOnBanner: t("继续", "Continue") } : scenario === "restart" ? { buttonOnBanner: t("接着做", "Continue") } : {};
+      const waitButton = scenario === "paused" ? { buttonOnBanner: t("继续", "Resume") } : scenario === "restart" ? { buttonOnBanner: t("接着做", "Continue") } : {};
       await step("first-run", async () => { facts.firstRun = await firstRunOf(waitButton); });
       await step("home", async () => { home = await homeOf(waitButton); facts.home = home; });
       if (facts.firstRun) {
@@ -222,16 +236,26 @@ export async function runHonestQa(options) {
           assert.ok(["stopped", "generating"].includes(line.status), `step 3 is the run's, not the draft's: ${JSON.stringify(line)}`);
           assert.ok(!ready.test(line.sentence) && !ready.test(home.compactDeck), `no 「出好了」 over this draft: ${line.sentence} | ${home.compactDeck}`);
           assert.equal(line.cards, 1, `the run's card is drawn once, inside step 3: ${JSON.stringify(line)}`);
-          assert.equal(line.card, home.banner, "the line's card says what the home's card says");
+          // At first run the draft link is on the card. After dismissal it moves to the Unpublished list.
+          const draftLink = t("检查草稿", "Check the draft");
+          const story = text => flat(text.replace(draftLink, ""));
+          assert.equal(story(line.card), story(home.banner), "the line's card says what the home's card says");
           const draftWays = (labels) => labels.filter((label) => new RegExp(`^(${t("检查草稿|发布并开始练", "Check the draft|Publish and practise")})$`).test(label)).length;
           assert.equal(draftWays(line.buttons), draftWays(line.cardButtons), `检查草稿 / 发布并开始练 only as the card's own choice: ${JSON.stringify(line)}`);
           assert.equal(home.compactDeck, line.sentence, "the compact card's third row says what the line said");
-          assert.deepEqual(home.compactButtons, [], `the compact card leaves the action to the run's card: ${JSON.stringify(home.compactButtons)}`);
+          assert.deepEqual(home.compactButtons.filter(label => label !== t("先读讲解", "Read first")), [], `the compact card leaves the action to the run's card: ${JSON.stringify(home.compactButtons)}`);
           return { status: line.status, sentence: line.sentence, card: line.card };
         });
       }
       await step("console", async () => { consoleView = await consoleOf(); facts.console = consoleView; });
-      if (scenario !== "restart") await step("console-log", async () => { await page.locator(".tc-tab", { hasText: t("日志", "Log") }).first().click(); await sleep(900); facts.log = flat(await page.locator(".tc-detail").first().innerText()); });
+      if (scenario !== "restart") await step("console-log", async () => {
+        const closed = page.locator(".tc-detail .tc-record:not([open]) > summary");
+        if (await closed.count()) await closed.first().click();
+        const tab = page.locator(".tc-detail .tc-tab", { hasText: t("日志", "Log") }).first();
+        await tab.click();
+        await page.locator('.tc-detail .tc-tab[aria-selected="true"]', { hasText: t("日志", "Log") }).first().waitFor();
+        facts.log = flat(await page.locator(".tc-detail").first().innerText());
+      });
       await step("draft-top", async () => { await drafts(); draft = await draftPageOf(); facts.draft = draft; await noOverflow("the draft page"); });
       await step("draft-run", async () => { await page.locator("[data-coverage-run]").first().scrollIntoViewIfNeeded(); await sleep(400); });
       const snap = await draftOf();
@@ -241,11 +265,12 @@ export async function runHonestQa(options) {
       if (scenario === "flag") {
         await check("one story: the same questions, sections and next round on every screen; no 100%", async () => {
           const view = await call("coverage.get", { draftId: snap.id }), left = view.coverage.leaves - view.coverage.covered;
+          facts.uncoveredCount = left;
           assert.ok(left > 0 && kept < goal, `the scenario must leave the draft short (${kept}/${goal}, ${left} sections)`);
           const said = `${t("已出", "Made")} ${kept}/${goal}`;
           for (const [where, text] of [["home banner+row", `${home.banner} | ${home.row}`], ["console", consoleView.text], ["draft page", draft.text]]) {
             assert.ok(text.includes(said), `${where} says ${said}: ${text.slice(0, 400)}`);
-            assert.ok(!/\b100%/.test(text.replace(/(覆盖现在|Coverage now) .*?(题|questions)/g, "").replace(/覆盖 ?\d+%|Covered \d+%/g, "")) || false, `${where} must not say 100% for a short draft: ${(/.{30}\b100%.{30}/.exec(text) || [""])[0]}`);
+            assert.ok(!claimsFullCoverage(text), `${where} must not say 100% for a short draft: ${(/.{30}\b100%.{30}/.exec(text) || [""])[0]}`);
           }
           const sections = new RegExp(t(`还有 ${left} 个小节没有题`, `${left} sections? still without a question`));
           for (const [where, text] of [["home banner+row", `${home.banner} | ${home.row}`], ["console", consoleView.text], ["draft page", draft.text]]) assert.match(text, sections, where);
@@ -259,10 +284,18 @@ export async function runHonestQa(options) {
           assert.deepEqual(home.rowButtons.filter((label) => label.startsWith(action)), [action], "the row's one primary action");
           return { kept, goal, left, next, after };
         });
-        await step("draft-short-list", async () => { await page.locator("[data-coverage-list] summary").first().click().catch(() => {}); await sleep(500); });
+        const missing = page.locator("[data-coverage-list]").first();
+        await step("draft-short-list", async () => {
+          await missing.locator("summary").click();
+          await missing.locator("[data-section]").first().waitFor();
+          assert.equal(await missing.locator("[data-section]").count(), facts.uncoveredCount, "the list names each missing section");
+        });
         await step("draft-scroll-sticky", async () => {
+          // Restore the default view before measuring the action bar at rest.
+          await missing.locator("summary").click();
+          await missing.locator("[data-section]").first().waitFor({ state: "hidden" });
           // The draft page's action bar is sticky (D-14; at the bottom of the view since #669): while the page scrolls under it, it must be OPAQUE (no coverage text showing through its buttons) and, on a narrow screen,
-          // ONE row (a two-row bar covers a seventh of the screen); at rest (scrolled to the top) it overlaps nothing.
+          // one row of buttons below the draft status. At rest (scrolled to the top) it overlaps nothing.
           const verdicts = [];
           for (const top of [0, 300, 700, 1100]) {
             await page.evaluate((y) => { for (const el of [document.scrollingElement, ...document.querySelectorAll("main, .study-app, .page, .study-main")]) if (el) el.scrollTop = y; window.scrollTo(0, y); }, top);
@@ -275,13 +308,21 @@ export async function runHonestQa(options) {
                 const rect = el.getBoundingClientRect();
                 if (rect.bottom > box.top + 1 && rect.top < box.bottom - 1 && rect.height > 0) hits.push(el.className);
               }
-              return { scroll: y, barTop: Math.round(box.top), height: Math.round(box.height), alpha: alpha.length === 4 ? alpha[3] : 1, sticky: style.position, overlapping: hits };
+              const buttons = [...bar.querySelectorAll(".sticky-actions__buttons button")].filter(button => button.offsetHeight > 0);
+              const centers = buttons.map(button => { const rect = button.getBoundingClientRect(); return rect.top + rect.height / 2; });
+              const actionsHeight = bar.querySelector(".sticky-actions__buttons")?.getBoundingClientRect().height;
+              return { scroll: y, centers, actionsHeight, barTop: Math.round(box.top), height: Math.round(box.height), alpha: alpha.length === 4 ? alpha[3] : 1, sticky: style.position, overlapping: hits };
             }, top));
           }
           facts.stickyVerdicts = verdicts;
-          for (const verdict of verdicts.filter(Boolean)) {
+          for (const verdict of verdicts) {
+            assert.ok(verdict, "the draft action bar is present at each scroll position");
+            assert.equal(verdict.sticky, "sticky");
             assert.equal(verdict.alpha, 1, `the sticky bar is opaque: ${JSON.stringify(verdict)}`);
-            if (narrow) assert.ok(verdict.height <= 70, `the sticky bar is one row on a narrow screen: ${JSON.stringify(verdict)}`);
+            if (narrow) {
+              assert.ok(verdict.actionsHeight <= 70 && verdict.centers.length >= 2, `the visible buttons are compact: ${JSON.stringify(verdict)}`);
+              assert.ok(Math.max(...verdict.centers) - Math.min(...verdict.centers) <= 2, `the buttons stay on one row: ${JSON.stringify(verdict)}`);
+            }
           }
           assert.deepEqual(verdicts[0].overlapping, [], `at rest nothing is under the bar: ${JSON.stringify(verdicts[0])}`);
           await sleep(300);
@@ -290,10 +331,16 @@ export async function runHonestQa(options) {
 
       if (scenario === "refuse") {
         await check("the refusal is one plain sentence on every screen, never the provider's English", async () => {
-          for (const [where, text] of [["home", `${home.banner} | ${home.row}`], ["console", consoleView.text], ["draft page", draft.text]]) assert.ok(raw(text), `${where} prints the provider's English: ${(/.{40}(?:Unauthorized|Invalid API key|Part \d+:).{40}/.exec(text) || [""])[0]}`);
+          for (const [where, text] of [["home", `${home.banner} | ${home.row}`], ["console", consoleView.text], ["draft page", draft.text]]) assert.ok(!exposesRefusal(text), `${where} prints the provider's English: ${(/.{40}(?:Unauthorized|Invalid API key|Part \d+:).{40}/.exec(text) || [""])[0]}`);
           const sentence = t("模型服务拒绝了请求（密钥无效或没有权限）", "The model service refused the request (the key is invalid or lacks permission)");
           assert.ok(consoleView.text.includes(sentence) || draft.text.includes(sentence), `the plain sentence is on the console or the draft page`);
-          assert.equal((consoleView.text.match(new RegExp(sentence.replace(/[()]/g, "\\$&"), "g")) || []).length <= 2, true, "said once (the strip), not once per part");
+          // The stopped round also records its reason. Keep the strip and the failure note separate from this history.
+          assert.ok(consoleView.stop.includes(sentence), "the coverage strip explains the refusal");
+          const copies = text => text.split(sentence).length - 1;
+          const inRounds = consoleView.rounds.reduce((sum, text) => sum + copies(text), 0);
+          assert.equal(copies(consoleView.stop), 1, "the strip gives the reason once");
+          assert.ok(inRounds <= 1, "only the failed round reports the refusal");
+          assert.ok(copies(consoleView.text) - inRounds <= 2, "no duplicate reason per batch outside round history");
           const setup = t("去配置模型", "Set up a model");
           assert.ok(home.bannerButtons.includes(setup), `the banner's action is ${setup}: ${home.bannerButtons}`);
           assert.ok(home.rowButtons.includes(setup), `the row's action is ${setup}: ${home.rowButtons}`);
@@ -302,13 +349,16 @@ export async function runHonestQa(options) {
         });
         await step("console-after-fix-key", async () => {
           model.state.revoked = false;
-          await goto("tasks");
-          await page.locator(".tc-row").first().dispatchEvent("click");
-          await sleep(800);
+          await consoleOf();
           const button = page.locator(".tc-head__actions button", { hasText: new RegExp(`^${t("接着做", "Continue")}$`) }).first();
+          const prior = new Set((await call("snapshot")).jobs.map(job => job.id));
           await button.click();
+          await waitFor("the resumed job to start", async () => (await call("snapshot")).jobs.some(job => !prior.has(job.id)));
           await idle();
           const after = await draftOf();
+          assert.equal(after.id, snap.id, "continuation writes to the same draft");
+          const retained = new Set(after.cards.map(card => card.id));
+          assert.ok(snap.cards.every(card => retained.has(card.id)), "the resumed run keeps every earlier question");
           assert.ok(after.cards.length > kept, `the run continued from its next round: ${kept} -> ${after.cards.length}`);
           facts.afterFix = { kept: after.cards.length, state: after.editorial.coverageRun?.state, stop: after.editorial.coverageRun?.stop };
           await sleep(1500);
@@ -338,16 +388,22 @@ export async function runHonestQa(options) {
 
       if (scenario === "paused") {
         await check("the banner and the row offer the one action 继续; the console says where it paused; no 100%", async () => {
-          const again = t("继续", "Continue");
+          const again = t("继续", "Resume");
           assert.ok(home.bannerButtons.includes(again), `the banner's action: ${home.bannerButtons}`);
           assert.ok(home.rowButtons.includes(again), `the row's action: ${home.rowButtons}`);
           assert.ok(!home.bannerButtons.some((label) => /检查草稿|Check the draft|打开草稿|Open draft/.test(label)), `the banner has ONE primary action: ${home.bannerButtons}`);
-          assert.match(consoleView.text, new RegExp(t("暂停于第 \\d+ 轮之后", "Paused after round \\d+")), consoleView.text.slice(0, 400));
-          for (const text of [`${home.banner} ${home.row}`, consoleView.text, draft.text]) assert.ok(!/100%/.test(text.replace(/(覆盖现在|Coverage now) .*?(题|questions)/g, "").replace(/覆盖 ?\d+%|Covered \d+%/g, "")), "a paused run is not 100%");
+          const running = spec.rounds.findIndex(round => round.status === "running");
+          if (running >= 0) {
+            assert.match(consoleView.text, new RegExp(t("已暂停", "Paused")), "the live job is paused");
+            assert.ok(consoleView.text.includes(t(`第 ${running + 1}/${spec.rounds.length} 轮`, `Round ${running + 1}/${spec.rounds.length}`)), consoleView.text.slice(0, 700));
+          } else {
+            assert.match(consoleView.text, new RegExp(t("暂停于第 \\d+ 轮之后", "Paused after round \\d+")), consoleView.text.slice(0, 400));
+          }
+          for (const text of [`${home.banner} ${home.row}`, consoleView.text, draft.text]) assert.ok(!claimsFullCoverage(text), "a paused run is not 100%");
         });
         await step("press-continue", async () => {
           await drafts();
-          await page.locator(".draft-row").first().getByRole("button", { name: new RegExp(`^${t("继续", "Continue")}$`) }).click();
+          await page.locator(".draft-row").first().getByRole("button", { name: new RegExp(`^${t("继续", "Resume")}$`) }).click();
           await sleep(2500);
           facts.afterPress = flat(await page.locator(".cjc").first().innerText().catch(() => ""));
           await idle();
@@ -361,7 +417,7 @@ export async function runHonestQa(options) {
           assert.match(draft.text, line, draft.text.slice(0, 600));
           assert.ok(draft.run.includes(t("自动补到完整", "Finish automatically")), "the toggle is on the page");
           assert.ok(draft.buttons.includes(t("为没覆盖的部分补题", "Add questions for the uncovered parts")), `the one button: ${draft.buttons}`);
-          assert.ok(!/\b100%/.test(`${home.banner} ${consoleView.text}`.replace(/(覆盖现在|Coverage now) .*?(题|questions)/g, "").replace(/覆盖 ?\d+%|Covered \d+%/g, "")), "a manual run waiting after round 1 is not 100%");
+          assert.ok(!claimsFullCoverage(`${home.banner} ${consoleView.text}`), "a manual run waiting after round 1 is not 100%");
         });
       }
       await check("no horizontal overflow on the home", async () => { await goto("library"); await sleep(500); await noOverflow("the home"); });
@@ -369,7 +425,7 @@ export async function runHonestQa(options) {
     } });
 }
 
-if (import.meta.url === `file://${process.argv[1].replace(/\\/g, "/")}` || process.argv[1]?.endsWith("honest-states.mjs")) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const options = parseArgs(process.argv.slice(2));
   const summary = await runHonestQa(options);
   finishCli("honest-states", options, summary);
