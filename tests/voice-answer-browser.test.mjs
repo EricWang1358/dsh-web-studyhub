@@ -66,8 +66,11 @@ async function speak(page, said, text, key = 'v') {
   said.next = text;
   await page.keyboard.press(key === 'V' ? 'Shift+V' : key);
   await page.locator('.voice-input[data-phase="recording"]').first().waitFor();
-  // Long enough that a busy machine's capture has delivered more than the recorder's 0.1 s minimum.
-  await page.waitForTimeout(1500);
+  // The meter only rises once the fake microphone has delivered a complete 100 ms PCM frame.
+  await page.waitForFunction(() => {
+    const meter = document.querySelector('.voice-input[data-phase="recording"] .voice-input__meter');
+    return Number(meter?.style.getPropertyValue('--voice-level')) > 0;
+  }, undefined, { timeout: 15000 });
   const live = await page.locator('.voice-input[data-phase="recording"]').first().boundingBox();
   const height = await page.evaluate(() => innerHeight);
   assert.ok(live && live.y >= 0 && live.y + live.height <= height, `the recording is on screen when the key starts it (${JSON.stringify(live)} in ${height} px)`);
