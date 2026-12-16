@@ -1061,7 +1061,7 @@ describe('Domain Notes & Board: NotesView PTY E2E (zh & --ascii en)', () => {
             emptyTitle: 'R52 Empty Note',
             successToast: 'Imported note "R52 Note" to Sources',
             dupToast: 'Note "R52 Note" is already in Sources',
-            emptyToast: 'Please generate or enter note content',
+            emptyToast: 'Generate or enter the body text first.',
             helpTargets: ['Adjust AI grade / Ack fix', 'Skeleton diagrams / Note to source', 'Save reader Q&A as card'],
             downStepsToEmpty: 2,
           },
@@ -1545,7 +1545,7 @@ describe('Domain Notes & Board: NotesView PTY E2E (zh & --ascii en)', () => {
 
           tty.send('\x10');
           const afterPrep = await tty.waitFor(
-            (s) => s.includes('尚未设置 CSDN 公开主页'),
+            (s) => s.includes(pass.language === 'zh' ? '尚未设置 CSDN 公开主页' : 'No public CSDN homepage is configured'),
             { label: `Ctrl+P missing CSDN home feedback (${pass.name})` },
           );
           tty.assertHealthyScreen(afterPrep, 120, 36, `Link Modal after Ctrl+P (${pass.name})`);
@@ -1553,7 +1553,7 @@ describe('Domain Notes & Board: NotesView PTY E2E (zh & --ascii en)', () => {
 
           tty.send('\x0c');
           const afterLookup = await tty.waitFor(
-            (s) => s.includes('请先设置 CSDN 公开博客主页'),
+            (s) => s.includes(pass.language === 'zh' ? '请先设置 CSDN 公开博客主页' : 'Configure your public CSDN blog homepage first'),
             { label: `Ctrl+L missing CSDN home error (${pass.name})` },
           );
           tty.assertHealthyScreen(afterLookup, 120, 36, `Link Modal after Ctrl+L (${pass.name})`);

@@ -1101,7 +1101,6 @@ describe('Round 53: RoundSummary Post-Round Coaching Debrief (coach.debrief) wit
     try {
       const { deckId, run } = await seedFlashcardRun(host, 3);
       assert.equal(modelCalls, 0, 'seeding run must make 0 model calls');
-
       let currentRun = run;
       const total = currentRun.navigation?.length ?? 0;
       assert.equal(total, 3, 'seeded path run must have 3 cards');
@@ -1121,7 +1120,6 @@ describe('Round 53: RoundSummary Post-Round Coaching Debrief (coach.debrief) wit
       }
       assert.equal(currentRun.answered, 3, 'all 3 cards must be answered');
       assert.equal(modelCalls, 0, 'answering flashcards must make 0 model calls');
-
       const firstDebrief = await host.call('coach.debrief', { runId: run.id });
       assert.equal(firstDebrief.ok, true, firstDebrief.error?.message);
       assert.equal(firstDebrief.value?.version, 2);
@@ -1142,11 +1140,12 @@ describe('Round 53: RoundSummary Post-Round Coaching Debrief (coach.debrief) wit
       assert.equal(modelCalls, 1, 'cached coach.debrief must trigger 0 extra model calls');
 
       const examStart = await host.call('review.start', { mode: 'exam', deckId, count: 2, fresh: true });
-      assert.equal(examStart.ok, true, examStart.error?.message);
-      assert.ok(examStart.value?.id);
+      assert.ok(examStart.ok && examStart.value?.id, examStart.error?.message);
       const examDebrief = await host.call('coach.debrief', { runId: examStart.value.id });
       assert.equal(examDebrief.ok, false, 'coach.debrief must reject exam mode');
-      assert.match(String(examDebrief.error?.message || ''), /模拟考试请看成绩单/);
+      assert.equal(examDebrief.error?.message, 'Open the exam report for a mock exam');
+      const zh = await host.call('coach.debrief', { runId: examStart.value.id, uiLanguage: 'zh' });
+      assert.equal(zh.error?.message, '模拟考试请看成绩单');
       assert.equal(modelCalls, 1, 'rejected exam coach.debrief must trigger 0 extra model calls');
     } finally {
       await host.dispose();

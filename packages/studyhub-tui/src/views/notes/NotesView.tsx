@@ -838,11 +838,7 @@ export const NotesView: React.FC<ViewProps> = memo(function NotesView({ host, wi
       );
       if (!mountedRef.current) return;
       if (!prep.ok || !prep.value) {
-        const rawMsg = prep.error?.message || '';
-        const msg = rawMsg.includes('请先生成或填写正文')
-          ? t(lang, '请先生成或填写正文。', 'Please generate or enter note content first.')
-          : rawMsg || t(lang, '导入资料库失败', 'Failed to prepare note for Sources');
-        notify(msg, 'error');
+        notify(prep.error?.message || t(lang, '导入资料库失败', 'Failed to prepare note for Sources'), 'error');
         return;
       }
       const material = prep.value;
