@@ -65,8 +65,13 @@ const sentCount = page => page.evaluate(() => window.chatDrafts.length);
 const nextSent = async (page, before) => { await page.waitForFunction(count => window.chatDrafts.length > count, before, { timeout: 15000 }); return (await sentOf(page)).at(-1); };
 const toastSaid = (page, text) => page.getByText(text).first().waitFor({ timeout: 5000 });
 
-async function openBook(page, running) {
+async function openBook(page, running, holdEntry) {
   await page.goto(running.server.url);
+  if (holdEntry) {
+    // Hold the real book entry transform until the keyboard has opened 问 AI, even on a slow runner.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addStyleTag({ content: '.book-page { animation-play-state: paused !important; animation-delay: calc(var(--dur) * -0.5) !important; }' });
+  }
   await page.locator('.course-header .outline-entry').first().click({ timeout: 30000 });
   await page.locator('.outline-book-line__open').click({ timeout: 30000 });
   await page.locator('[data-book-point]').first().waitFor({ timeout: 30000 });
@@ -89,7 +94,7 @@ test('发给主会话: one destination of 问 AI at the title, the selection too
     for (const width of [1280, 420]) {
       await running.api('focus.set', { course: COURSE });
       const { page, errors, context } = await openPage(browser, running, { width, height: 900 });
-      await openBook(page, running);
+      await openBook(page, running, width === 420);
 
       // The point's row has no button of its own: 问 AI at the title opens the panel with the keyboard, the focus in its box; Escape gives it back.
       assert.doesNotMatch(await page.locator('.book-point__actions').innerText(), /发给主会话/);
@@ -102,6 +107,20 @@ test('发给主会话: one destination of 问 AI at the title, the selection too
       const panel = page.locator('.book-ask[data-placed]');
       await panel.waitFor({ timeout: 5000 });
       assert.equal(await page.evaluate(() => document.activeElement?.closest('.book-ask__form') !== null), true, `${width}px: the focus is inside the panel`);
+      if (width === 420) {
+        // Finishing page-in must not change the containing block under the open panel.
+        const offsets = await panel.evaluate(node => {
+          const book = node.closest('.book-page');
+          const opener = book.querySelector('.book-step [data-book-ask-open]');
+          const gap = () => node.getBoundingClientRect().top - opener.getBoundingClientRect().bottom;
+          const opening = book.getAnimations().find(entry => entry.animationName === 'page-in');
+          if (!opening || opening.playState !== 'paused') throw new Error('Book entry was not paused');
+          const during = gap();
+          opening.finish();
+          return { during, after: gap() };
+        });
+        assert.ok(Math.abs(offsets.during - offsets.after) <= 1, `the panel tracks the title across page-in: ${JSON.stringify(offsets)}`);
+      }
       await inside(page, '.book-ask', width, 'the panel');
       await flat(page, width, 'the panel');
       if (shots) { await settleAnimations(page); await page.screenshot({ path: join(shots, `send-point-panel-${width}.png`) }); }
