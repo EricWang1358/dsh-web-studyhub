@@ -2,7 +2,7 @@ import React from 'react';
 import { uiFormat } from './i18n.js';
 import { uiRich } from './i18n-rich.jsx';
 import { Hint } from './components/index.js';
-import { embeddedImagesAsAlt } from '../lib/study-image-markdown.js';
+import { embeddedImagesAsAlt } from '../lib/contracts/draft-authoring.js';
 
 /* The near-duplicate notice of a draft question (#890): one line in the question's row, and the other question to read when the question is opened.
    A hint only: it blocks nothing, removes nothing and has no button. `match` is one entry of `draft.similar` (lib/contexts/authoring/similar-questions.js). */
