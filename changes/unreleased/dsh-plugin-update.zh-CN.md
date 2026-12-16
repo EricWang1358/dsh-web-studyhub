@@ -1,1 +1,0 @@
-- **在 DSH 的插件页就能检查 StudyHub 更新了。** 打开「插件 › StudyHub」，点「卸载」旁的「检查更新」，确认后才安装。详情页会按 DSH 语言显示中文或英文指引。旧版仍显示原页面，请先从 StudyHub 自己的「设置 › 备份导入与更新 › 关于与更新」升级，或按[中文指南手动更新](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.zh-CN.md#更新-studyhub)。未验证：DSH 原生桌面窗口。

@@ -1,1 +1,0 @@
-- **Saving a task now stops when its manifest has the wrong shape.** A JSON array could be rewritten and reported as a successful save even though the task was missing on reopen. StudyHub now leaves those files untouched. Not verified: recovery of already damaged libraries.

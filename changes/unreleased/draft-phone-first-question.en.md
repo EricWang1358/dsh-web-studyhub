@@ -1,1 +1,0 @@
-- **The first question has more room on narrow draft pages.** The review action now sits beside the title when both fit, keeping more of the question above the publish bar. Not verified: large system fonts and physical phones.
