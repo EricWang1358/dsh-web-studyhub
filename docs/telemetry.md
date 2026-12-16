@@ -107,6 +107,25 @@ On 2026-12-10 local time, six runs of `node scripts/qa/trace-store-perf.mjs 320`
 
 The store write clock starts after span sanitization. The descriptor probes measure file IO in isolation. The shared monthly archive also needs lease acquisition, path and descriptor validation, and tail recovery. The lease alone exceeded 1 ms p95 in all six runs.
 
+### Timed generation recorder and verified writes
+
+Run `node scripts/qa/trace-store-perf.mjs 320` once per process. The probe writes synthetic events to disposable libraries. It makes no model calls. On 2026-12-16 six Windows x64 runs with Node 24.15.0 on the monthly writer from `38e5cff63` produced the following medians of run-level percentiles in milliseconds.
+
+| Measurement | p50 | p95 | Range of run p95s |
+| --- | ---: | ---: | ---: |
+| Direct store after sanitization, `writeMs` | 4.037 | 4.887 | 4.469–6.185 |
+| Direct store from call to resolution, `callerMs` | 4.054 | 4.917 | 4.508–6.214 |
+| Generation recorder submission, `managedEnqueueMs` | 0.006 | 0.014 | 0.011–0.015 |
+| Generation recorder through sink completion, `managedCompletionMs` | 3.709 | 4.636 | 4.182–5.256 |
+| Trace lease alone, `traceLockMs` | 1.955 | 2.627 | 2.083–2.786 |
+| Wall time per span in a 20-span burst, `burstAmortizedMsPerSpan` | 0.222 | 0.260 | 0.230–0.315 |
+
+The recorder probe uses `generationTraceFactory` with a synthetic repair event, four token buckets and a course. Its clock starts immediately before `record()`. Submission ends when that method returns. The completion clock runs until the attempt's pending writes settle via `flush()`. The generation job itself remains asynchronous. The direct-store and recorder workloads run in different phases with different payloads. Their timings cannot be subtracted to estimate a speedup.
+
+The first recorder write in a fresh library includes creation of the course key, the archive and the first retention pass. Its six times were 16.172, 16.348, 17.249, 14.166, 18.071 and 13.059 ms. The process had already loaded the store dependencies. Each run reports this first write as `managed.warmup` and excludes it from the next 320 isolated samples in `managed.samples`. Each write completes before submission of the next. No model think time or competing host is simulated.
+
+Readback is outside both clocks. All 1,926 spans including the first writes were present. Each run checks the ordered IDs, repair-to-patch mapping, course key, attempt, usage and damaged-line count before printing JSON. A sink failure can leave generation successful, so a settled promise alone cannot validate a benchmark. The probe measures append completion using the current writer's normal close behavior. It makes no power-loss durability claim. Every isolated completion p95 and every lease p95 exceeded 1 ms. The burst row measures throughput.
+
 ### Per-writer journal experiment
 
 On 2026-12-10, Windows x64 with Node 22.22.3, `node scripts/qa/trace-journal-perf.mjs 320 6` ran six alternating pairs on fresh temporary libraries. Both arms timed the caller from validation through completed write. The monthly arm uses its existing append contract. The journal arm opens an exclusive UTC-day file for each writer and calls `datasync()` before it resolves a write. The first write is recorded separately. Output JSON contains every sample and the recovery check. A separate repetition of all six pairs measured median run p95s of 3.848 ms for the monthly store and 0.653 ms for the warm journal.
