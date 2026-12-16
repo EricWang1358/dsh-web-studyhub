@@ -385,34 +385,28 @@ test('the home’s first-stage card with nothing yet names no main chat on the d
   assert.match(renderToStaticMarkup(inApp(m, card(), { host: DSH_HOST })), /还没有资料 · 导入，或请主会话起草/);
 });
 
-/* The stage card's 「也可以」 on the home: a finished day of a course whose stage offers AI 带学. Whether it is offered is the same on both hosts; only its words differ. */
-const explainData = () => ({
+/* The stage card's 「也可以」 on the home: a finished day of a course whose stage offers AI 带学. Hosts without a main chat skip that activity. */
+const explainData = (alternatives = ['explain']) => ({
   root: 'lib', sources: [{ id: 's1', title: 'Notes', courses: ['Algorithms'], text: 'Heaps.', chars: 6 }], drafts: [], jobs: [], runs: [], attempts: [], modelReady: true,
   decks: [{ id: 'd1', title: 'DP', course: 'Algorithms', topics: [], cards: [{ id: 'k1', topic: 'DP' }] }],
-  courses: [{ id: 'c1', name: 'Algorithms', method: { version: 1, name: 'm', stageIndex: 0, stages: [{ name: '课后消化', activity: 'practice', alternatives: ['explain'] }] } }],
+  courses: [{ id: 'c1', name: 'Algorithms', method: { version: 1, name: 'm', stageIndex: 0, stages: [{ name: '课后消化', activity: 'practice', alternatives }] } }],
   focus: { mode: 'class', course: 'Algorithms', courses: ['Algorithms'], fresh: [] },
   today: { course: 'Algorithms', size: 1, due: 0, weak: 0, new: 1, ahead: true, scope: [{ deckId: 'd1' }] },
 });
 const CHAT_EXPLAIN = '把这一阶段的资料交给主会话一步步讲清楚、边讲边问，不懂的地方当场追问。';
-const DESKTOP_EXPLAIN = '把这一阶段的资料一步步讲清楚、边讲边问，不懂的地方当场追问。';
-const explainPlan = (host) => {
-  const data = explainData();
+const explainPlan = (host, alternatives) => {
+  const data = explainData(alternatives);
   return m.buildHomePlan({ data, today: data.today, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true, host,
     actions: { start: noop, resume: noop, openDraft: noop, addSource: noop } }).plan;
 };
 
-test('the stage card’s 「也可以」 on the desktop reads the desktop words, and is offered on both hosts as before', () => {
-  const desktop = explainPlan(DESKTOP_HOST).methodAlt, dsh = explainPlan(DSH_HOST).methodAlt;
-  assert.equal(desktop?.activity, 'explain');
-  assert.equal(dsh?.activity, 'explain');
-  assert.equal(desktop.detail, DESKTOP_EXPLAIN);
-  assert.equal(dsh.detail, CHAT_EXPLAIN);
-  assert.equal(desktop.title, dsh.title);
-  for (const language of ['zh', 'en']) {
-    const { methodAlt } = inLanguage(language, () => explainPlan(DESKTOP_HOST));
-    clean(`${methodAlt.title} ${methodAlt.detail}`, language, 'home 也可以');
-    if (language === 'en') assert.doesNotMatch(methodAlt.detail, /[㐀-鿿]/);
-  }
+test('home skips chat-only activities and picks the next eligible one in order (#1943)', () => {
+  const both = ['explain', 'check'];
+  assert.equal(explainPlan(DESKTOP_HOST).methodAlt, null);
+  assert.equal(explainPlan({ capabilities: { chat: false } }, both).methodAlt?.entryId, 'oral-exam');
+  assert.equal(explainPlan(DSH_HOST, both).methodAlt?.detail, CHAT_EXPLAIN);
+  assert.equal(explainPlan(undefined, both).methodAlt?.activity, 'explain');
+  assert.equal(explainPlan(DSH_HOST, ['check', 'explain']).methodAlt?.activity, 'check');
 });
 
 /** Run with the 下一步 card already put off for today, which is when the home draws the 「也可以」 line (kept by the app's own dismissToday). */
@@ -425,15 +419,17 @@ function withNextCardPutOff(run) {
   }
 }
 
-test('the home page tells its plan which host it is on: the hover beside 「也可以」 is the host’s own', () => withNextCardPutOff(() => {
-  const home = (host) => inApp(m, h(m.StudyMap, { data: explainData() }), { host, data: explainData() });
+test('the rendered home omits an empty 「也可以」 and shows the next activity on desktop (#1943)', () => withNextCardPutOff(() => {
+  const home = (host, data = explainData()) => inApp(m, h(m.StudyMap, { data }), { host, data });
   for (const language of ['zh', 'en']) {
-    const html = render(home(DESKTOP_HOST), language);
-    assert.match(html, /today-method-alt/, `${language}: the line is drawn`);
+    assert.doesNotMatch(render(home(DESKTOP_HOST), language), /today-method-alt/);
+    const html = render(home(DESKTOP_HOST, explainData(['explain', 'check'])), language);
+    assert.match(html, /today-method-alt/);
     const line = html.slice(html.indexOf('today-method-alt'), html.indexOf('</p>', html.indexOf('today-method-alt')));
     clean(line, language, 'StudyMap today-method-alt');
+    assert.match(line, language === 'zh' ? /口头面试/ : /oral/i);
+    assert.match(render(home(DSH_HOST), language), /today-method-alt/);
   }
-  assert.ok(render(home(DESKTOP_HOST)).includes(DESKTOP_EXPLAIN));
   assert.ok(render(home(DSH_HOST)).includes(CHAT_EXPLAIN));
 }));
 

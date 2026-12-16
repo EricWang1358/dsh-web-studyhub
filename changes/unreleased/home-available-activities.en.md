@@ -1,0 +1,1 @@
+- **The home card now suggests activities you can open.** When there is no main chat, the card skips guided study and suggests the next available activity. If none is available, the extra line stays hidden. Not verified: packaged desktop installers.
