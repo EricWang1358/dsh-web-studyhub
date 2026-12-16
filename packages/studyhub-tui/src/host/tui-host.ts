@@ -70,7 +70,7 @@ export interface CreateTuiHostOptions {
   runner?: ProcessRunner;
   fetch?: typeof fetch;
   platform?: NodeJS.Platform;
-  /** UI language for desktop.* messages and model errors. */
+  /** UI language for host requests and model errors. */
   language?: UiLanguage;
   /** Coalescing window for library change events (ms, default 150). */
   eventDebounceMs?: number;
@@ -370,11 +370,13 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   let allowedLibraryRoots = (): string[] => (env.STUDYHUB_LIBRARY ? [env.STUDYHUB_LIBRARY] : []);
   /** Companion pages opened from their link live in the learner's authorized external folders (#1447). */
   let trustedCompanionRoots: string[] = [];
+  const requestArgs = (args: Record<string, unknown>) => language === 'en' && !('uiLanguage' in args)
+    ? { ...args, uiLanguage: 'en' } : args;
   let desktopCall: ((action: string, args?: Record<string, unknown>) => Promise<unknown>) | null = null;
   const refreshTrustedCompanionRoots = async () => {
     if (!desktopCall) return;
     try {
-      const answer = (await desktopCall('companion.roots.get', {})) as
+      const answer = (await desktopCall('companion.roots.get', requestArgs({}))) as
         | { ok?: boolean; value?: { roots?: unknown } }
         | null
         | undefined;
@@ -400,12 +402,8 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     }
     if (!url) {
       throw Object.assign(
-        new Error(
-          language === 'en'
-            ? 'Only valid http://, https:// URLs or local HTML files inside the library / trusted companion directory are allowed'
-            : '仅允许打开有效的 http://、https:// 链接，或学习库 / 已授权伴学目录内的本地 HTML 文件',
-        ),
-        { code: 'link-refused' },
+        new Error('仅允许打开有效的 http://、https:// 链接，或学习库 / 已授权伴学目录内的本地 HTML 文件'),
+        { code: 'link-refused', allowsLocalHtml: true },
       );
     }
     let opened = false;
@@ -532,7 +530,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     const localized = deps.localizeProviders(providers, language);
     const effective = injectedComplete
       ? { ready: true, label: 'TUI · Stub Model', reason: 'ok', provider: 'desktop-stub', model: 'stub', maxConcurrency: null, defaultConcurrency: null }
-      : deps.resolveEffectiveModel(config, localized);
+      : deps.resolveEffectiveModel(config, localized, language);
     const value: TuiConfigSnapshot = {
       ...deps.redactDesktopConfig(config),
       libraryRoot: root,
@@ -555,9 +553,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   async function call<T = any>(action: string, args: Record<string, unknown> = {}): Promise<HostCallResult<T>> {
     if (disposed) return errorResult<T>('StudyHub host has been disposed', 'host-disposed');
     const safeArgs = args && typeof args === 'object' ? args : {};
-    const translatedArgs = typeof action === 'string' && action.startsWith('desktop.') && language === 'en' && !('uiLanguage' in safeArgs)
-      ? { ...safeArgs, uiLanguage: 'en' }
-      : safeArgs;
+    const translatedArgs = requestArgs(safeArgs);
 
     const finalArgs = action === 'desktop.openai.models'
       ? {
@@ -618,7 +614,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
       if (fresh && !isUnconfiguredDesktopConfig(fresh.config)) return { outcome: 'configured', providers: infos };
       const model = pickAgyModel(agy.models);
       const saved = normalizeCallAnswer(
-        await desktop.call('desktop.config.save', { mode: 'agy', agy: { executablePath: agy.executablePath, model } }),
+        await desktop.call('desktop.config.save', requestArgs({ mode: 'agy', agy: { executablePath: agy.executablePath, model } })),
       );
       syncCustomPaths();
       if (!saved.ok) return { outcome: 'error', reason: saved.error?.message, providers: infos };
