@@ -420,4 +420,22 @@ The v2 projection derives required, required-but-nullable and optional fields fr
 
 For a negative control, temporarily assign `call.observation.requestCount = "one"` in the calls loop in `lib/jobs/validate.js`. The strict check reports TS2322. Removing that line restores the clean check. Other probes rejected an omitted nullable key, an invalid physical status, a misspelled step field, a nested function in plain data, and a v2 field typo through an untyped input. The four runtime fixtures cover queued, running, checkpoint-paused and retried records.
 
-This adds the public readers. Lifecycle execution, persistence and the rest of the Jobs graph still need separate checks.
+This batch covered the public readers. Persistence is covered in the next batch.
+
+### Jobs persistence and history
+
+With the Jobs readers in place (`dff343eb2`), adding `lib/jobs/durability.js` takes the graph from 29 to 30 roots and from 54 to 59 repository JavaScript files. This adds the entry, `lib/jobs/store.js`, `lib/jobs/compaction.js`, `lib/jobs/limits.js` and `lib/runtime/diagnostic-log.js`. No root was removed. The standalone durability check fell from 115 diagnostics to zero.
+
+The manifest holds a v1 envelope around a v2 runtime contract. The existing Schemastery fields supply the envelope types. Only the runtime validator establishes the contract inside it. A checkpoint key must exist even when its value is null. A request intent can omit the remote operation ID. The live record adds accounting and retention fields used during recovery. A caller saving a record still has to supply the revision read from disk, or null for the first save.
+
+    npm run typecheck:core
+    npm run typecheck
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/jobs/durability.js
+    node --test --test-concurrency=4 tests/unified-runtime-*.test.mjs tests/job-contract.test.mjs tests/job-archive*.test.mjs tests/type-weight-ratchet.test.mjs tests/runtime-lazy-boot.test.mjs tests/architecture-boundaries.test.mjs tests/prod-log-strip-and-error-context.test.mjs tests/audio-error-redaction.test.mjs tests/desktop-error-observability-redaction.test.mjs tests/diagnostic-text.test.mjs
+
+For a negative control, temporarily replace the first `metadata.revision = revision` in `lib/jobs/durability.js` with `metadata.revision = "next"`. Running `npm run typecheck:core` reports TS2322. Restoring the assignment gives a clean check. A separate consumer probe rejected 22 invalid uses across the store, compaction and recovery interfaces.
+
+To repeat the compatibility comparison, use the four records in [the runtime fixtures](../../tests/fixtures/unified-runtime-contract.mjs). Load each release's store and its relative dependencies from that checkout. Start with the same legacy manifest, save with expected revision null, reopen with the other reader and save with expected revision 1. Reverse the order on a fresh copy. The final bytes matched for each record with v5.8.0. Both readers and writers rejected a stored schema version of 9 without modifying those files.
+
+This batch covers the persistence boundary. Lifecycle execution and the rest of the Jobs graph still need separate checks.

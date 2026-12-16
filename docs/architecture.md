@@ -128,6 +128,7 @@ The strict project currently checks:
 - [lib/runtime/store-manifest.js](../lib/runtime/store-manifest.js) for library header checks and the collection definitions used when opening, writing or restoring shards.
 - [lib/jobs/registry.js](../lib/jobs/registry.js) for registered job definitions, scope and kind lookup, lazy loading and removal, with capability values from `lib/jobs/constants.js`.
 - [lib/jobs/contract.js](../lib/jobs/contract.js) for the versioned job readers and inspection schemas. The strict graph includes `contract-schema.js`, `validate.js`, `validate-shape.js` and `validate-primitives.js` in the same directory.
+- [lib/jobs/durability.js](../lib/jobs/durability.js) for saving and resuming jobs. This includes `store.js`, `compaction.js` and `limits.js` in the same directory and [lib/runtime/diagnostic-log.js](../lib/runtime/diagnostic-log.js).
 - [lib/runtime/atomic-file.js](../lib/runtime/atomic-file.js) for Store and JSON sidecar file replacement, including temp-write hooks, fsync and rename retry.
 - [lib/store-lock.js](../lib/store-lock.js) for the in-process writer queue, per-library re-entry checks and the cross-process lease.
 
