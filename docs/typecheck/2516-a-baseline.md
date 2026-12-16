@@ -466,3 +466,17 @@ The checks follow a job from a pause, retry or cancellation request through leas
 Run the type and runtime commands under [Jobs views and records](#jobs-views-and-records). As a negative control, changing the cancelling status to `'stopped'` in the compiler input produced TS2322. A separate strict consumer probe rejected 30 invalid inputs and writes, including an unknown retry action, a string timeout, a non-boolean delivery flag, missing outcome fields and a lease without a callable release method.
 
 For the behavior comparison, load the four modules with their own dependencies from `584c65033`, v5.9.0 and v5.8.0. Use the same [contract fixtures](../../tests/fixtures/unified-runtime-contract.mjs) with no sink, transient delivery and durable delivery with and without waiting. Compare returned values and errors, the updated record, observer and job maps, cancellation flags and the order of callbacks. Normalize generated times and durations. Each baseline matched on 11 policy checks, 20 notification pairings, 112 stops, 120 control calls, 48 logical settlements and 256 attempt completions. The last group includes failed saves, delivery errors, rejected commits, aborted attempts and failures during presentation, close and lease release.
+
+### Jobs executors and commit tracking
+
+At `991faa81e`, adding `lib/jobs/executor.js` to strict core pulled in `lib/runtime/commit-log.js`. This raised the program from 36 to 37 roots and from 66 to 68 repository JavaScript files. The first run produced 33 diagnostics. They covered missing parameter and handle types, the unknown process error and a possibly exhausted iterator. Both modules now compile without diagnostics.
+
+The executors use the stored attempt reference and process witness, plus the lifecycle's outcome statuses. Only a job that opted into local execution can fall back to the in-process host. If the DSH jobs service vanishes after the readiness check, a model job receives `executor-unavailable` before execution. A failure after entering the native runner must never start a second copy. A job's background writes remain outside the initiating request's commit list.
+
+Run the [runtime commands](#jobs-views-and-records) and the focused tests below.
+
+    node --test tests/unified-runtime-nonmodel-kernel.test.mjs tests/library-quiet-write*.test.mjs
+
+With a jobs service returned only on the first lookup, the new test failed on the previous executor because the exception lacked the expected code. The updated executor returned the code, skipped the model runner and ran the opted-in local fallback once. Changing a host entry's stopping status to `'lost'` in memory produced TS2322. The consumer probe rejected 25 invalid references, witnesses, outcomes, handles, service arguments and commit records.
+
+For the unchanged paths, load the two modules with their own dependencies from v5.8.0, v5.9.0 and the previous strict batch. The baseline files match `991faa81e`. Compare execution, cancellation, output cursors, error codes, inspection reasons and the order of callbacks. All 24 local runs, 84 DSH admission and execution cases, 24 lookup results and three commit sequences matched each baseline. The sequences distinguish nested, detached and late writes from commits collected before the request returns.

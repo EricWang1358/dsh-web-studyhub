@@ -131,6 +131,7 @@ The strict project currently checks:
 - [lib/jobs/durability.js](../lib/jobs/durability.js) for saving and resuming jobs. This includes `store.js`, `compaction.js` and `limits.js` in the same directory and [lib/runtime/diagnostic-log.js](../lib/runtime/diagnostic-log.js).
 - [lib/jobs/lifecycle/view.js](../lib/jobs/lifecycle/view.js) and [job-record.js](../lib/jobs/lifecycle/job-record.js) for action availability, validated snapshots and legacy record getters. Both use [shared.js](../lib/jobs/lifecycle/shared.js).
 - [lib/jobs/lifecycle/control.js](../lib/jobs/lifecycle/control.js) for pause, settings and retry admission. [settlement.js](../lib/jobs/lifecycle/settlement.js) and [finalize.js](../lib/jobs/lifecycle/finalize.js) cover cancellation, outcome persistence and delivery. [notices.js](../lib/jobs/notices.js) checks that durable and transient notification channels agree.
+- [lib/jobs/executor.js](../lib/jobs/executor.js) for DSH and local admission, cancellation, output and liveness checks. [lib/runtime/commit-log.js](../lib/runtime/commit-log.js) separates writes by background jobs from the commits of their initiating requests.
 - [lib/runtime/atomic-file.js](../lib/runtime/atomic-file.js) for Store and JSON sidecar file replacement, including temp-write hooks, fsync and rename retry.
 - [lib/store-lock.js](../lib/store-lock.js) for the in-process writer queue, per-library re-entry checks and the cross-process lease.
 
