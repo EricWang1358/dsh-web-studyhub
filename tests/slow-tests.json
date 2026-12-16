@@ -158,6 +158,7 @@
     "tests/practice-entry-browser.test.mjs",
     "tests/practice-header-stable-browser.test.mjs",
     "tests/practice-round-controls-browser.test.mjs",
+    "tests/progress-sync-browser.test.mjs",
     "tests/qa-harness-dist-isolation.test.mjs",
     "tests/qa-journey-context.test.mjs",
     "tests/qa-stop-tree.test.mjs",

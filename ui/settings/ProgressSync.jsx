@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Button, Checkbox, InlineMessage, Select } from '../components/index.js';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
+import { formatDateTime } from '../format.js';
 import { downloadText } from '../book/download.js';
 import { useStudy } from '../study-context.jsx';
 
@@ -74,14 +75,14 @@ function Preview({ file, locked, apply, cancel, back }) {
       <p>{uiFormat('将保存 {0} 项配对。跳过排期冲突仍会保存配对。', [file.bindings.length])}</p>
       <Button lock={locked} onClick={back}>{ui('修改配对')}</Button>
     </div>}
-    <p>{uiFormat('导出时间 {0} · 共 {1} 张卡片', [new Date(file.data.exportedAt).toLocaleString(), file.rows.length])}</p>
+    <p>{uiFormat('导出时间 {0} · 共 {1} 张卡片', [formatDateTime(file.data.exportedAt), file.rows.length])}</p>
     {[...groups].map(([title, rows]) => <details key={title}>
       <summary>{title} · {Object.entries(labels).map(([key, label]) => {
         const count = rows.filter(r => r.status === key).length;
         return count ? label + ' ' + count : null;
       }).filter(Boolean).join(' · ')}</summary>
       {rows.map((r, i) => <p key={i}>{labels[r.status]} · {r.prompt || r.syncId || '—'}
-        {r.status === 'conflict' && <small> {uiFormat('本机 {0} / 文件 {1}', [r.localAt || '—', r.remoteAt || '—'])}</small>}</p>)}
+        {r.status === 'conflict' && <small> {uiFormat('本机 {0} / 文件 {1}', [formatDateTime(r.localAt) || '—', formatDateTime(r.remoteAt) || '—'])}</small>}</p>)}
     </details>)}
     {conflicts > 0 && <Select aria-label={ui('冲突处理')} value={policy} onChange={setPolicy} disabled={locked}
       options={[{ value: 'skip', label: ui('跳过冲突卡片') }, { value: 'local', label: ui('保留本机排期，补充作答摘要') },
