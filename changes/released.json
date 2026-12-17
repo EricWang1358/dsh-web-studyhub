@@ -1,7 +1,7 @@
 {
   "about": "Written by npm run changelog:release. A pull request adds a fragment to changes/unreleased instead of editing a changelog (changes/README.md).",
   "files": {
-    "CHANGELOG.md": "sha256:77fefe267d2df530a9b104dc4e2eb7b002454ae5b8a31f419d4eb41352fb43f4",
-    "CHANGELOG.zh-CN.md": "sha256:2f0a4f2113d4a6531588f5b35c04ae2b86c713fe2ee77d1b300b50856391ab02"
+    "CHANGELOG.md": "sha256:aaa1428b586bc412ae2a0be2f46c055cc3ae90e2d99c9f1a7fb5ff239b48def4",
+    "CHANGELOG.zh-CN.md": "sha256:e5eec137ee8401dbbba326b379deb9e192af02863d7d967ec287ce632399d604"
   }
 }

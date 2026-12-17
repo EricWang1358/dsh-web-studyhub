@@ -2,6 +2,10 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.9.2 — 2026-12-17
+
+- **StudyHub works with DSH 0.3.0-rc.4.** The installation guide now gives the exact command for this version. Not verified: the native DSH desktop app or a paid model.
+
 ## 5.9.1 — 2026-12-16
 
 - **A job at the largest supported revision keeps its last readable state.** Further saves fail before replacing the file. Previously a save at this boundary could succeed and leave a record that would not reopen. Not verified: a real study library reaching this limit through normal use.
