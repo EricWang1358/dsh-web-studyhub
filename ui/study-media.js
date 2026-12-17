@@ -1,4 +1,4 @@
-import { formulaAt, safeRasterDataUri, unescapeModelText } from '../lib/contracts/markdown-contract.js';
+import { formulaAt, safeStudyImage, unescapeModelText } from '../lib/contracts/markdown-contract.js';
 
 export const STUDY_IMAGE_PATTERN = /!\[([^\]\n]*)\]\((?:<([^>\n]+)>|([^\s)]+))(?:\s+"[^"\n]*")?\)/;
 
@@ -109,13 +109,4 @@ export function splitStudyMath(source) {
   return pieces;
 }
 
-/** Embedded raster content is portable; ambient filesystem/browser paths remain refused. */
-export function safeStudyImage(src) {
-  if (typeof src !== 'string' || !src) return null;
-  if (src.startsWith('data:')) return safeRasterDataUri(src);
-  if (/[\s\u0000-\u001f\u007f]/.test(src)) return null;
-  try {
-    const url = new URL(src);
-    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
-  } catch { return null; }
-}
+export { safeStudyImage };
