@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { createLazyRetrievalPort } from '../lib/runtime/host-lazy-deps.js';
 import { retrievalPort } from '../lib/retrieval-host.js';
 import { retrieveFromPort } from '../lib/retrieval.js';
 import { readRetrievalSettings, retrievalSettingsPath, saveRetrievalSettings } from '../lib/retrieval-settings.js';
@@ -36,6 +37,26 @@ test('the port lists only what DSH exposes, executes a tool through ctx.tools an
   assert.ok(executed[0].signal instanceof AbortSignal);
   assert.match(String(executed[0].callId), /^study-retrieval-/);
   await assert.rejects(port.call('mcp__rag__fail', {}), /index is empty/);
+});
+
+test('both retrieval ports read the scoped DSH getAll registry as schemas, without leaking tool implementations', () => {
+  const agent = {};
+  const parameters = { type: 'object', properties: { query: { type: 'string' } } };
+  const schema = { name: 'mcp__studyhub__query_documents', description: 'search', parameters };
+  for (const makePort of [retrievalPort, createLazyRetrievalPort]) {
+    const calls = [];
+    let entries = [];
+    const tools = { getAll(scope) { calls.push([this, scope]); return entries; } };
+    const port = makePort({ get: name => name === 'tools' ? tools : undefined }, { agent });
+    assert.deepEqual(port.tools(), []);
+    entries = [{ ...schema, execute() {} }];
+    assert.deepEqual(port.tools(), [schema]);
+    assert.deepEqual(calls, [[tools, agent], [tools, agent]]);
+    assert.deepEqual(makePort({ tools }).tools(), [schema]);
+    assert.equal(calls.at(-1)[1], undefined);
+    assert.deepEqual(makePort({ tools: { ...tools, schemas: () => [] } }).tools(), [], 'respect an empty scoped schema list');
+    assert.deepEqual(makePort({ tools: { getAll() { throw new Error('registry unavailable'); } } }).tools(), []);
+  }
 });
 
 test('a host without tools or services gives an empty, harmless port', async () => {
