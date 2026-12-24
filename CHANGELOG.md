@@ -4,7 +4,7 @@ English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
 ## 5.9.3 — 2026-12-24
 
-- **StudyHub and the optional search extension now support DSH 0.4.0-alpha.1.** Study mode now loads even when the host omits its workflow tools. Update both packages to 5.9.3 if you use the extension. Earlier supported hosts remain compatible. Not verified: the native DSH desktop app or a paid model.
+- **StudyHub and the optional search extension now support DSH 0.4.0-alpha.1.** Study mode now loads even when the host omits its workflow tools. Update both packages to 5.9.3 if you use the extension. StudyHub now detects the running search extension on newer hosts. Earlier supported hosts remain compatible. Testing did not cover the native DSH desktop app, paid models or a full day with a personal library.
 
 ## 5.9.2 — 2026-12-17
 
