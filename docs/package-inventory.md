@@ -31,10 +31,10 @@ Both answers arrived within 30 seconds. Each reader identified the inventory lin
 
 ## Retrieval compatibility evidence
 
-The published plugin and DSH companion declare this range. It admits selected prereleases including 0.3.0 starting at alpha.1 and excludes stable 0.3.0. In isolated Windows profiles, DSH 0.3.0-rc.3 loaded StudyHub 5.9.0 from both the [exact npm version](https://www.npmjs.com/package/@ericwang1358/dsh-daily-flashcard/v/5.9.0) and the [full GitHub archive](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.0/ericwang1358-dsh-daily-flashcard-5.9.0.tgz). The tarballs were byte-identical. DSH also offered an in-place update from an inactive npm 4.13.0 installation. After restarting, the plugin opened and its details page exposed **Check for updates**. These host checks used the DSH web interface with Node 24.22.3.
+The published plugin and DSH companion declare this range. It admits selected 0.2 releases, 0.3.0 prereleases from alpha.1 and exactly 0.4.0-alpha.1. Stable 0.3.0 and 0.4.0 are excluded. In isolated Windows profiles, DSH 0.3.0-rc.3 loaded StudyHub 5.9.0 from both the [exact npm version](https://www.npmjs.com/package/@ericwang1358/dsh-daily-flashcard/v/5.9.0) and the [full GitHub archive](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.0/ericwang1358-dsh-daily-flashcard-5.9.0.tgz). The tarballs were byte-identical. DSH also offered an in-place update from an inactive npm 4.13.0 installation. After restarting, the plugin opened and its details page exposed **Check for updates**. These host checks used the DSH web interface with Node 24.22.3.
 
 ```text
->=0.2.0-rc.2 <0.2.1 || >=0.2.1-rc.2 <0.2.2 || >=0.2.2-rc.1 <0.2.3 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-alpha.1 <0.3.0
+>=0.2.0-rc.2 <0.2.1 || >=0.2.1-rc.2 <0.2.2 || >=0.2.2-rc.1 <0.2.3 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-alpha.1 <0.3.0 || 0.4.0-alpha.1
 ```
 
 | Host or provider | Release pairing or fallback | Evidence |
