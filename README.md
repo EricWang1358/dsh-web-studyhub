@@ -24,6 +24,8 @@ The demo runs in your browser with sample questions, playable **Interactive Comp
   </picture>
 </p>
 
+**Want a worked example before the quiz?** [Anything2HandoutBook](https://github.com/EricWang1358/Anything2HandoutBook/blob/main/README.en.md) is a separate AI skill that turns slides and notes into a self-study guide. Import the resulting Markdown or PDF with **Add source**, then choose **Generate from sources** to practise in StudyHub. [See a 12-page sample in Chinese](https://github.com/EricWang1358/Anything2HandoutBook/releases/latest/download/bookshop-zh.pdf).
+
 ## Interface & workflow showcase
 
 | | |

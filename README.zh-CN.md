@@ -24,6 +24,8 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
   </picture>
 </p>
 
+**想先看懂例题再刷题？** 用独立的 AI 技能 [Anything2HandoutBook](https://github.com/EricWang1358/Anything2HandoutBook) 把课件和笔记整理成自学讲义。在 StudyHub 点「添加资料」，导入生成的 Markdown 或 PDF，再选「用资料出题」开始练习。[看 12 页中文样章](https://github.com/EricWang1358/Anything2HandoutBook/releases/latest/download/bookshop-zh.pdf)
+
 ## 界面与使用样例
 
 | | |
