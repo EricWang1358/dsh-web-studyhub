@@ -119,8 +119,8 @@ test('the plugin bundle ships the study preset next to its component patch', () 
   assert.ok(manifest.files.includes('presets'), 'the preset must be published with the package');
 });
 
-test('DSH peer packages cover the supported host range (0.2 line, 0.3 prereleases and exactly 0.4.0-alpha.1)', async () => {
-  const supported = '>=0.2.0-rc.2 <0.2.1 || >=0.2.1-rc.2 <0.2.2 || >=0.2.2-rc.1 <0.2.3 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-alpha.1 <0.3.0 || 0.4.0-alpha.1';
+test('DSH peer packages cover the supported host range (0.2 line, 0.3 prereleases and only the tested 0.4 alphas)', async () => {
+  const supported = '>=0.2.0-rc.2 <0.2.1 || >=0.2.1-rc.2 <0.2.2 || >=0.2.2-rc.1 <0.2.3 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-alpha.1 <0.3.0 || 0.4.0-alpha.1 || 0.4.0-alpha.2';
   for (const name of ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-tools'])
     assert.equal(manifest.peerDependencies[name], supported, name);
   assert.equal(manifest.engines.dsh, supported, 'the Host gate has the same bounded support');
