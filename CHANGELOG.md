@@ -2,6 +2,10 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.9.5 — 2026-12-27
+
+- **StudyHub and its optional retrieval extension now support DSH 0.4.0-rc.1.** Earlier supported hosts remain compatible. If you use the extension, update both packages to 5.9.5 from GitHub Releases. Not verified: the native DSH desktop client, paid models or all-day use with a personal library.
+
 ## 5.9.4 — 2026-12-26
 
 - **StudyHub and its optional retrieval extension now support DSH 0.4.0-alpha.2.** If you use the extension, update both packages to 5.9.4. Previously supported DSH versions still work. Not verified: the native DSH desktop client, paid models or all-day use with a personal library.
