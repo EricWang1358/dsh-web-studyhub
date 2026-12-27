@@ -225,7 +225,7 @@ See [audio import](docs/audio-import.md) and [live class](docs/live-class.md).
 
 DSH plugins do not update themselves, and restarting DSH alone keeps the old version.
 
-Open **Plugins › StudyHub** in DSH settings. Select **Check for updates** next to **Uninstall**, then review and confirm the upgrade.
+In DSH, open **Plugins › StudyHub**. Select **Check for updates** at the top of the page, then review and confirm the upgrade.
 
 **No button?** Older installations still show their original description. Open StudyHub’s own **Settings › Backup, import and updates › About & updates › Check for updates**. If that option is missing or StudyHub won’t open, follow the manual steps below.
 

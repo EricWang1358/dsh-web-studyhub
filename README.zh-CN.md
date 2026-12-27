@@ -225,7 +225,7 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 
 DSH 插件不会自动更新，只重启 DSH 也不会换成新版本。
 
-在 DSH 设置中打开 **插件 › StudyHub**，点「卸载」旁的 **检查更新**。看到新版后，点「一键升级到 x.y.z」并确认。
+在 DSH 中打开 **插件 › StudyHub**，在页面顶部点 **检查更新**。看到新版后，点「一键升级到 x.y.z」并确认。
 
 **没有这个按钮？** 已安装的旧包仍显示原来的说明。先打开 StudyHub 自己的 **设置 › 备份导入与更新 › 关于与更新 › 检查更新**。如果也没有这个入口，或 StudyHub 打不开，请按下方步骤手动更新。
 
