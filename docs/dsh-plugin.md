@@ -1,8 +1,8 @@
 ## Update StudyHub
 
-At the top of this page, select **Check for updates** beside **Uninstall** to check [GitHub Releases](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest). If a newer release is available, review it, select **Upgrade**, then **Upgrade now**. Checking alone installs nothing.
+At the top of this page, select **Check for updates** to check [GitHub Releases](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest). If a newer release is available, review it, select **Upgrade**, then **Upgrade now**. Checking alone installs nothing.
 
-**Only see Uninstall and a switch?** Make sure StudyHub is enabled. You can also open StudyHub and go to **Settings › Backup, import and updates › About & updates › Check for updates**. Updating DSH leaves the plugin version unchanged.
+**Can’t find Check for updates?** Make sure StudyHub is enabled. You can also open StudyHub and go to **Settings › Backup, import and updates › About & updates › Check for updates**. Updating DSH leaves the plugin version unchanged.
 
 ### Update an older copy
 

@@ -1,8 +1,8 @@
 ## 更新 StudyHub
 
-回到页面顶部，点「卸载」旁的 **检查更新**，查找 [GitHub 最新版](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest)。有新版时，先看版本号和说明，再点 **一键升级** 和 **确认升级**。检查不会自动安装。
+回到页面顶部，点 **检查更新**，查找 [GitHub 最新版](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest)。有新版时，先看版本号和说明，再点 **一键升级** 和 **确认升级**。检查不会自动安装。
 
-**只看到「卸载」和开关？** 先确认 StudyHub 已启用。也可以打开 StudyHub，在 **设置 › 备份导入与更新 › 关于与更新** 点 **检查更新**。升级 DSH 本身不会更新 StudyHub。
+**找不到「检查更新」？** 先确认 StudyHub 已启用。也可以打开 StudyHub，在 **设置 › 备份导入与更新 › 关于与更新** 点 **检查更新**。升级 DSH 本身不会更新 StudyHub。
 
 ### 旧版怎么更新
 
