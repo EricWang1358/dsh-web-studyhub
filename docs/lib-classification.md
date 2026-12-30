@@ -104,7 +104,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/mastery.js`: contexts coach, courses, generation, library, study; 45 other lib files
 - `lib/material-mastery.js`: contexts library, study; 3 other lib files
 - `lib/material-source-versions.js`: contexts bank, generation, library, materials; 5 other lib files
-- `lib/mineru-history.js`: contexts audio, jobs, materials; 1 other lib file
+- `lib/mineru-history.js`: contexts audio, jobs, materials
 - `lib/mineru-job.js`: contexts audio, jobs; 2 other lib files
 - `lib/model-effort.js`: contexts audio, generation; 10 other lib files
 - `lib/model-retry.js`: contexts coach, generation; 9 other lib files
@@ -267,7 +267,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/part-plan.js`: context generation; 3 other lib files
 - `lib/pdf-chunker.js`: context audio; 1 other lib file
 - `lib/pdf-text.js`: context materials; 1 other lib file
-- `lib/plain-reason.js`: context audio; 4 other lib files
+- `lib/plain-reason.js`: context audio; 5 other lib files
 - `lib/plan-record.js`: context generation; 3 other lib files
 - `lib/plan-targets.js`: context generation; 2 other lib files
 - `lib/question-references.js`: context generation; 7 other lib files
