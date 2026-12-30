@@ -12,7 +12,7 @@ StudyHub is a plugin for [DeepSeek Harness (DSH)](https://www.deepseek.com/en/ha
 
 The terminal client and Spring are [experimental clients](#experimental-clients).
 
-[Try the demo](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [Install guide](docs/install.md) · [Release 5.9.6](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.9.6) · [Changelog](CHANGELOG.md)
+[Try the demo](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [Install guide](docs/install.md) · [Release 5.9.7](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.9.7) · [Changelog](CHANGELOG.md)
 
 The demo runs in your browser with sample questions, playable **Interactive Companions**, and prepared AI replies. It needs no install and no key, and your progress there stays in that browser.
 
@@ -47,7 +47,7 @@ The demo runs in your browser with sample questions, playable **Interactive Comp
 - **Cost:** StudyHub is free and open source (MIT). Browsing sources, answering questions and review scheduling are free, with no model calls. Generating questions and AI help are billed by your model provider. StudyHub shows the estimated tokens before a generation run and the actual tokens after it, and **Statistics** totals the last 7 or 30 days.
 - **Network and cost:** supported regions, free allowances and pricing depend on each provider’s current terms. If installing from the GitHub address fails, see the notes under [Quick start](#quick-start).
 - **Computers:** the install links below cover Windows x64 and macOS on Apple silicon. For other systems, check current DSH support or use the web version with Node.js 22.19 or later.
-- **Main clients:** StudyHub 5.9.6 supports DSH 0.4.0-rc.2, 0.4.0-rc.1, 0.4.0-alpha.2 and 0.4.0-alpha.1, DSH 0.2 releases from 0.2.0-rc.2 and DSH 0.3 prereleases from 0.3.0-alpha.1; stable DSH 0.3.0 is not in the compatibility range. StudyHub Desktop runs as a standalone Windows x64 app.
+- **Main clients:** StudyHub 5.9.7 supports DSH 0.4.0-rc.2, 0.4.0-rc.1, 0.4.0-alpha.2 and 0.4.0-alpha.1, DSH 0.2 releases from 0.2.0-rc.2 and DSH 0.3 prereleases from 0.3.0-alpha.1; stable DSH 0.3.0 is not in the compatibility range. StudyHub Desktop runs as a standalone Windows x64 app.
 - **Your data:** the library is a folder on your computer. [Data and privacy](#data-and-privacy) lists what is sent where.
 
 ### Experimental clients
@@ -83,10 +83,10 @@ The optional search extension follows the release of the main client that instal
 2. **Install StudyHub.** In DSH, open **Plugins**, click **Add plugin**, paste this address and click **Enable**:
 
    ```text
-   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.6/ericwang1358-dsh-daily-flashcard-5.9.6.tgz
+   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.7/ericwang1358-dsh-daily-flashcard-5.9.7.tgz
    ```
 
-   Check that the package is `@ericwang1358/dsh-daily-flashcard`, version **5.9.6**. The [release page](https://github.com/EricWang1358/dsh-web-studyhub/releases) is the newest channel: npm's `latest` tag can lag behind it, so install the `.tgz` from the release page. StudyHub then opens by itself. Later, open it from **StudyHub** in DSH's left sidebar (the session tab and the right sidebar also work); you do not need to send a chat message first.
+   Check that the package is `@ericwang1358/dsh-daily-flashcard`, version **5.9.7**. The [release page](https://github.com/EricWang1358/dsh-web-studyhub/releases) is the newest channel: npm's `latest` tag can lag behind it, so install the `.tgz` from the release page. StudyHub then opens by itself. Later, open it from **StudyHub** in DSH's left sidebar (the session tab and the right sidebar also work); you do not need to send a chat message first.
 3. **Take the tour (optional, a minute or two).** On the welcome page, click **Load the sample and start the tour**. The 7-step tour follows the first-run line's order (where the model is set up, add a source, make questions, check the draft, practise), pointing at the real controls, and ends on the line's step 2. A full tour of every page, Jobs included, is offered at its end. The sample makes no model calls and can be removed with one click.
 4. **Add a model.** Paste a key in DSH **Settings › Models** and choose a model in your session. Until then, StudyHub says so wherever a step needs a model, with a **Go to settings** link, instead of letting the step fail later; **Settings › Library & model** shows **Model connected** or **Model not connected** and the steps.
 5. **Start with your own material.** Click **Add source** and drop several PDFs, slides or notes at once. Then use **Generate from sources**, review the draft, publish it and practise.
@@ -94,9 +94,9 @@ The optional search extension follows the release of the main client that instal
 Notes on installing:
 
 - **Already use DSH?** Install only the plugin. Keep your current desktop app or web server, profile, model settings and workspace.
-- **GitHub address fails, or says `unable to get local issuer certificate`?** Use your browser to [download the complete 5.9.6 package](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.6/ericwang1358-dsh-daily-flashcard-5.9.6.tgz). **Keep the original `.tgz` file; do not extract it.** In **Add plugin**, enter the absolute path to the file itself, for example `C:\Users\your-name\Downloads\ericwang1358-dsh-daily-flashcard-5.9.6.tgz`, replacing it with your actual saved path. The file must be on the computer or server that runs DSH. See the [local-file install steps](docs/install.md#if-dsh-cannot-download-from-github).
+- **GitHub address fails, or says `unable to get local issuer certificate`?** Use your browser to [download the complete 5.9.7 package](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.7/ericwang1358-dsh-daily-flashcard-5.9.7.tgz). **Keep the original `.tgz` file; do not extract it.** In **Add plugin**, enter the absolute path to the file itself, for example `C:\Users\your-name\Downloads\ericwang1358-dsh-daily-flashcard-5.9.7.tgz`, replacing it with your actual saved path. The file must be on the computer or server that runs DSH. See the [local-file install steps](docs/install.md#if-dsh-cannot-download-from-github).
 - **Which file on the release page?** A standard install needs only that complete package. It includes the main entry and six components, seven entries in total; there is no need to download, extract or merge the separate component packages. StudyHub installs the optional search extension when you click **Install the search extension**. The checksum list and two setup guides are there for reference.
-- More options, including the command line: [installation and model setup guide](docs/install.md). Setup guides you can open in a browser: [English](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.6/StudyHub-5.9.6-Setup.html) · [Chinese](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.6/StudyHub-5.9.6-Setup.zh-CN.html). DSH itself comes only from the official sources in step 1.
+- More options, including the command line: [installation and model setup guide](docs/install.md). Setup guides you can open in a browser: [English](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.7/StudyHub-5.9.7-Setup.html) · [Chinese](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.9.7/StudyHub-5.9.7-Setup.zh-CN.html). DSH itself comes only from the official sources in step 1.
 
 ## Use StudyHub
 
@@ -229,7 +229,7 @@ In DSH, open **Plugins › StudyHub**. Select **Check for updates** at the top o
 
 **No button?** Older installations still show their original description. Open StudyHub’s own **Settings › Backup, import and updates › About & updates › Check for updates**. If that option is missing or StudyHub won’t open, follow the manual steps below.
 
-**StudyHub missing from the sidebar after an npm or dsh-market install?** Open `@ericwang1358/dsh-daily-flashcard` in DSH’s **Plugins** list. Even if it says **Not running** or reports a version conflict, let DSH finish checking. If you see **Update to 5.9.6** or a later version in the upper right, let background tasks finish, select it and confirm with **Update**. Only reinstall manually if no compatible update appears or the update fails.
+**StudyHub missing from the sidebar after an npm or dsh-market install?** Open `@ericwang1358/dsh-daily-flashcard` in DSH’s **Plugins** list. Even if it says **Not running** or reports a version conflict, let DSH finish checking. If you see **Update to 5.9.7** or a later version in the upper right, let background tasks finish, select it and confirm with **Update**. Only reinstall manually if no compatible update appears or the update fails.
 
 A package name alone can resolve to an older release. For npm, enter the name and exact version in **Package name or address**, for example `@ericwang1358/dsh-daily-flashcard@VERSION`. Replace VERSION with a version published on npm. For DSH 0.4.0-rc.2, use the full GitHub package above.
 

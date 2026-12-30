@@ -2,6 +2,13 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.9.7 — 2026-12-30
+
+- **Review now links each finding to the exact question and check.** A factual error or answer leak still blocks the question when the reviewer phrases it politely. Wording suggestions stay optional. Not verified: accuracy on real courses across multiple models.
+- **Two libraries can start indexing at the same time.** When one creates the shared folder, the other can continue without reporting a read error. The same fix applies to task archives and Companion progress. Not verified: libraries on network drives.
+
+**Updating from 5.9.6.** In DSH, open Plugins → StudyHub → Check for updates. Keep your existing library and retrieval extension. This patch also removes five circular dependencies. AI review can still miss a wrong answer, so check important answers against the source. We have not verified all-day use with a personal library or the native DSH Desktop window.
+
 ## 5.9.6 — 2026-12-30
 
 - **StudyHub and its optional retrieval extension now support DSH 0.4.0-rc.2.** Get the full 5.9.6 package from GitHub Releases and update the extension too if you use it. Earlier supported hosts remain compatible. Not verified: native DSH Desktop and all-day use with a personal library.
