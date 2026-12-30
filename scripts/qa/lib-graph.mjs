@@ -1,6 +1,6 @@
 /* The import graph of ui/ and lib/ (#902), read from the code with the bundler the way tests/architecture-boundaries.test.mjs does:
    comments and strings never count, static and dynamic imports both do, and only git-tracked files are looked at (lib/client*.js is build
-   output, ignored by git, and must not count). Three things stand on it: the ui -> lib allow-list (tests/fixtures/ui-lib-allow-list.txt),
+   output, ignored by git, and must not count). It checks static import cycles, the ui -> lib allow-list (tests/fixtures/ui-lib-allow-list.txt),
    the ceiling on top-level lib files (tests/lib-top-level.test.mjs) and the classification report (docs/lib-classification.md).
    Rebuild both committed files with one command:  npm run lib-graph          (check only: node scripts/qa/lib-graph.mjs --check) */
 import { execFileSync } from 'node:child_process';
@@ -82,6 +82,44 @@ export async function importEdges(files = trackedFiles(), root = ROOT) {
     }
   }
   return edges;
+}
+
+/** Static cycles are strongly connected components, counted once even when
+ * several return paths overlap. A deferred view can import its caller lazily. */
+export function staticImportCycles(edges) {
+  const graph = new Map();
+  for (const { from, to, kind } of edges) {
+    if (kind !== 'static') continue;
+    if (!graph.has(from)) graph.set(from, new Set());
+    graph.get(from).add(to);
+  }
+
+  const index = new Map(), low = new Map(), active = new Set(), stack = [], groups = [];
+  function visit(file) {
+    index.set(file, index.size);
+    low.set(file, index.get(file));
+    stack.push(file);
+    active.add(file);
+    for (const dependency of graph.get(file) ?? []) {
+      if (!index.has(dependency)) {
+        visit(dependency);
+        low.set(file, Math.min(low.get(file), low.get(dependency)));
+      } else if (active.has(dependency)) {
+        low.set(file, Math.min(low.get(file), index.get(dependency)));
+      }
+    }
+    if (low.get(file) !== index.get(file)) return;
+    const group = [];
+    let member;
+    do {
+      member = stack.pop();
+      active.delete(member);
+      group.push(member);
+    } while (member !== file);
+    if (group.length > 1 || graph.get(file)?.has(file)) groups.push(group.sort());
+  }
+  for (const file of graph.keys()) if (!index.has(file)) visit(file);
+  return groups.sort(([a], [b]) => a.localeCompare(b));
 }
 
 /** The lib modules ui/ imports, with who imports them: Map(target -> [{ from, kind }]), sorted by target. */
@@ -216,6 +254,7 @@ async function main() {
   const reasons = new Map(entries);
   if (reasons.size !== entries.length) throw new Error(`${ALLOW_LIST_PATH} contains duplicate paths. Select one reason per path before refreshing it.`);
   const problems = [...allowListProblems(imports, targets, opaqueUiImports(edges)), ...allowListPolicyProblems(targets, reasons)];
+  for (const group of staticImportCycles(edges)) problems.push(`Circular static imports: ${group.join(", ")}`);
   if (problems.length) throw new Error(problems.join('\n'));
   const outputs = [[ALLOW_LIST_FILE, allowListText(targets, reasons)], [REPORT_FILE, reportText(files, edges)]];
   let stale = 0;
