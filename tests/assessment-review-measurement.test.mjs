@@ -43,14 +43,12 @@ test('the same frozen cases join separate model receipts with all true blockers 
   assert.deepEqual(report.groups.map(row => [row.model, row.planned, row.truthBlockers]), [
     ['test/model-a@v1', 9, 7], ['test/model-b@v2', 9, 7],
   ]);
-  assert.deepEqual(a.outcomes, { blocker: 1, pass: 2, suggestion: 2, format: 1, invalid: 2, unavailable: 1 });
-  assert.deepEqual([a.downgraded, a.downgradeRate, a.missedWithoutFinding], [3, 3 / 7, 1]);
+  assert.deepEqual(a.outcomes, { blocker: 3, pass: 2, suggestion: 0, format: 1, invalid: 2, unavailable: 1 });
+  assert.deepEqual([a.downgraded, a.downgradeRate, a.missedWithoutFinding], [1, 1 / 7, 1]);
   assert.deepEqual([a.assessedTruthBlockers, a.invalidTruthBlockers, a.unavailableTruthBlockers], [4, 2, 1]);
   assert.deepEqual([a.truthNonBlockers, a.assessedTruthNonBlockers, a.falseBlockers, a.unlabelled], [1, 1, 1, 1]);
   assert.deepEqual(a.downgradeReasons, {
-    'downgraded-dimension:answerLeak': 1,
     'downgraded-dimension:sourceSupport': 1,
-    'issue-read-as-suggestion': 2,
     'verified-citation-format': 1,
   });
   assert.deepEqual(a.falseBlockerReasons, { 'blocking-dimension:sourceSupport': 1, 'blocking-prose-or-check': 1 });
@@ -58,6 +56,19 @@ test('the same frozen cases join separate model receipts with all true blockers 
   assert.equal(a.languages.zh.truthBlockers, 3);
   assert.doesNotMatch(JSON.stringify(report), /PRIVATE_REVIEW_MARKER|review-direct|The proposed answer/);
   for (const row of input().cases) assert.ok(!JSON.stringify(report).includes(row.id));
+});
+
+test('downgrade reasons still distinguish issue prose from failed dimensions on a mistaken review', async () => {
+  // A model that overlooks the wrong answer and only comments on writing style.
+  const row = sample('polite-wrong-answer', 'en');
+  const model = 'test/style-only@v1';
+  const report = await measureReceipts({
+    schemaVersion: 1, evidence: 'synthetic', models: [model], cases: [row],
+    receipts: [{ caseId: row.id, model, response: JSON.stringify(sample('optional-with-fail', 'en').review) }],
+  });
+  const [group] = report.groups;
+  assert.deepEqual([group.truthBlockers, group.downgraded, group.downgradeRate], [1, 1, 1]);
+  assert.deepEqual(group.downgradeReasons, { 'downgraded-dimension:answerLeak': 1, 'issue-read-as-suggestion': 1 });
 });
 
 test('duplicate pairs and mismatched specimens fail before replay, and the label provenance survives', async () => {

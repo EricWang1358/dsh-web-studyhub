@@ -29,7 +29,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 - `lib/answer-card.js`: contexts bank, generation; 6 other lib files
 - `lib/ask-prompt.js`: contexts generation, materials; 1 other lib file
-- `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
+- `lib/assessment-quality.js`: contexts authoring, generation; 8 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 38 other lib files
 - `lib/audio-messages.js`: contexts audio, jobs; 4 other lib files
 - `lib/audio-pool.js`: contexts audio, generation; 7 other lib files
