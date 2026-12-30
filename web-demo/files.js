@@ -9,6 +9,8 @@ export async function lstat(path){
   for(const k of Object.keys(store||{}))if(k.startsWith(dirPrefix))return {isFile:()=>false,isDirectory:()=>true,isSymbolicLink:()=>false};
   throw Object.assign(new Error('Missing demo file'),{code:'ENOENT'});
 }
+// Demo storage has no symbolic links, so both lookups have identical results.
+export { lstat as stat };
 export async function readdir(path,options){
   const dirPrefix=`${prefix}${normalize(path)}/`;
   const seen=new Map();
