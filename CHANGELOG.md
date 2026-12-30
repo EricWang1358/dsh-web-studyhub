@@ -2,6 +2,10 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.9.8 — 2026-12-30
+
+- **StudyHub and the optional retrieval extension now support DSH 0.4.1-alpha.1.** Install the full 5.9.8 package from GitHub Releases. If you use the retrieval extension, update it too. In a new session, open Agent Mode and choose StudyHub · Study Mode. Study mode retains Computer Use when the host provides it. Background study tasks still have no tools. Not verified: native DSH Desktop, paid models or all-day use with a personal library.
+
 ## 5.9.7 — 2026-12-30
 
 - **Review now links each finding to the exact question and check.** A factual error or answer leak still blocks the question when the reviewer phrases it politely. Wording suggestions stay optional. Not verified: accuracy on real courses across multiple models.

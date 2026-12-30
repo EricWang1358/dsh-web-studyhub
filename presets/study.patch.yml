@@ -1,6 +1,6 @@
 # StudyHub agent preset "study" (学习模式). The plugin bundle ships it, so the
 # DSH plugin edition gets one more entry in the preset picker (the registry
-# default stays `standard`); the 3.0 standalone profile only sets
+# default stays with the host); the 3.0 standalone profile only sets
 # `agent-preset-registry: { config: { default: study } }`.
 #
 # The same composition as the official DSH `standard` preset
@@ -150,6 +150,13 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
+          # DSH 0.4.1 moved Computer Use from the native provider to each preset.
+          # Match standard where the host supplies it. The provider still controls availability.
+          - id: tool-cua
+            name: '@deepseek-ai/dsh-tool-cua'
+            disabled: !!js "(() => { try { process.getBuiltinModule('node:module').createRequire(new URL('.', baseUrl)).resolve('@deepseek-ai/dsh-tool-cua'); return false } catch { return true } })()"
+            config:
+              exposedTool: cua_run_code
           - id: tool-schedule
             name: '@deepseek-ai/dsh-tool-schedule'
             # Exception (see the header): enabled only where the host resolves the package, the way the

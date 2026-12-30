@@ -86,7 +86,7 @@ const HOSTS = {
   '0.2.1-rc.2': { listAgents: true, schedule: true, office: false },
   '0.2.2-rc.5': { listAgents: false, schedule: true, office: true },
 };
-async function fakeHost(t, { listAgents, schedule, office, cordis, document, workflow = true, workflowTool = true, subagentControl = true, agentPreset = true }) {
+async function fakeHost(t, { listAgents, schedule, office, cordis, document, cua = false, workflow = true, workflowTool = true, subagentControl = true, agentPreset = true }) {
   const root = await mkdtemp(join(tmpdir(), 'studyhub-host-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const add = async (name, manifestFields = {}, files = []) => {
@@ -102,6 +102,7 @@ async function fakeHost(t, { listAgents, schedule, office, cordis, document, wor
   if (agentPreset) await mkdir(join(await add('@deepseek-ai/dsh-agent-preset', { exports: { '.': './lib/index.js', './package.json': './package.json' } }, ['lib/index.js']), 'skills', 'dsh-doc'), { recursive: true });
   if (workflow) await add('@deepseek-ai/dsh-workflow-ptc', {}, ['index.js']);
   if (workflowTool) await add('@deepseek-ai/dsh-tool-workflow', {}, ['index.js']);
+  if (cua) await add('@deepseek-ai/dsh-tool-cua', {}, ['index.js']);
   if (schedule) await add('@deepseek-ai/dsh-tool-schedule');
   if (cordis) await add('@deepseek-ai/dsh-tool-cordis');
   if (document) await add('@deepseek-ai/dsh-tool-document');
@@ -120,7 +121,7 @@ test('the plugin bundle ships the study preset next to its component patch', () 
 });
 
 test('DSH peer packages cover the supported host range (0.2 line, 0.3 prereleases and only the tested 0.4 prereleases)', async () => {
-  const supported = '>=0.2.0-rc.2 <0.2.1 || >=0.2.1-rc.2 <0.2.2 || >=0.2.2-rc.1 <0.2.3 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-alpha.1 <0.3.0 || 0.4.0-alpha.1 || 0.4.0-alpha.2 || 0.4.0-rc.1 || 0.4.0-rc.2';
+  const supported = '>=0.2.0-rc.2 <0.2.1 || >=0.2.1-rc.2 <0.2.2 || >=0.2.2-rc.1 <0.2.3 || >=0.2.3-alpha.4 <0.3.0 || >=0.3.0-alpha.1 <0.3.0 || 0.4.0-alpha.1 || 0.4.0-alpha.2 || 0.4.0-rc.1 || 0.4.0-rc.2 || 0.4.1-alpha.1';
   for (const name of ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-tools'])
     assert.equal(manifest.peerDependencies[name], supported, name);
   assert.equal(manifest.engines.dsh, supported, 'the Host gate has the same bounded support');
@@ -169,6 +170,7 @@ for (const version of ['0.2.0-rc.2', '0.2.1-rc.2'])
       const expected = [];
       for (const row of effective(await standardRows('0.2.1-rc.2'), scope)) {
         if (CONTINUABLE.has(row.id)) row.config = { ...row.config, backgroundMode: 'continuable' };
+        if (row.id === SCHEDULE) expected.push({ id: 'tool-cua', parent: null, name: '@deepseek-ai/dsh-tool-cua', group: false, isolate: null, disabled: true, config: { exposedTool: 'cua_run_code' } });
         if (row.id === SCHEDULE) row.disabled = version === '0.2.0-rc.2';
         if (row.id === 'present') expected.push({ id: 'tool-cordis', parent: null, name: '@deepseek-ai/dsh-tool-cordis', group: false, isolate: null, disabled: true, config: undefined });
         expected.push(row);
@@ -184,6 +186,7 @@ for (const version of ['0.2.0-rc.2', '0.2.1-rc.2'])
 /* (b) DSH 0.2.2-rc.5: the same effective composition as that release's standard preset, evaluated the same way on the
    same host, apart from these remaining differences. A new difference fails this test; so does one that went away. */
 const REMAINING_022 = {
+  'tool-cua': { extra: { disabled: true } },
   'tool-cordis': { extra: { disabled: true } },
   'tool-document': { extra: { disabled: true } },
   // kept for 0.2.0-rc.2 (literal, so 0.2.0/0.2.1 keep it); 0.2.2's @deepseek-ai/dsh-tool-subagent reads no such option
@@ -270,7 +273,7 @@ test('without a usable baseUrl no expression throws and every release-keyed row 
     for (const [where, source] of all) assert.doesNotThrow(() => evaluate(scope, source), `${label}: ${where}`);
     const composition = effective((await preset()).config.plugins, scope);
     assert.deepEqual(releaseOf(composition), Object.keys(VERSION_KEYED).map(id => [id, 'old']), label);
-    for (const id of [LIST_AGENTS, SCHEDULE, OFFICE, 'workflow-ptc', 'tool-workflow']) assert.equal(composition.find(row => row.id === id).disabled, true, `${label}: ${id}`);
+    for (const id of [LIST_AGENTS, SCHEDULE, OFFICE, 'tool-cua', 'workflow-ptc', 'tool-workflow']) assert.equal(composition.find(row => row.id === id).disabled, true, `${label}: ${id}`);
   }
 });
 
@@ -286,7 +289,7 @@ test('every release-keyed row reads the same detection target, so a host gets al
   // every package an expression names: nothing else from the subagent-control package, and no other package decides the release
   const targets = new Set(expressions(study).flatMap(([, source]) => [...source.matchAll(/'(@deepseek-ai\/[^']+)'/g)].map(match => match[1])));
   assert.deepEqual([...targets].sort(), [VERSION_TARGET, VERSION_PACKAGE, '@deepseek-ai/dsh-agent-preset/package.json',
-    '@deepseek-ai/dsh-tool-cordis/package.json', '@deepseek-ai/dsh-tool-document/package.json', '@deepseek-ai/dsh-tool-office/package.json', '@deepseek-ai/dsh-tool-schedule/package.json',
+    '@deepseek-ai/dsh-tool-cua', '@deepseek-ai/dsh-tool-cordis/package.json', '@deepseek-ai/dsh-tool-document/package.json', '@deepseek-ai/dsh-tool-office/package.json', '@deepseek-ai/dsh-tool-schedule/package.json',
     '@deepseek-ai/dsh-tool-workflow', '@deepseek-ai/dsh-workflow-ptc'].sort());
   const hosts = {
     '0.2.0-rc.2': [HOSTS['0.2.0-rc.2'], 'old'],
@@ -322,6 +325,20 @@ test('older DSH installs the Cordis package without enabling it in the standard 
     assert.ok(!enabled.includes('@deepseek-ai/dsh-tool-cordis'), version);
     assert.equal(enabled.includes('@deepseek-ai/dsh-tool-office'), host.office, version);
   }
+});
+
+test('DSH 0.4.1 exposes Computer Use only in Study mode when the host supplies its tool', async t => {
+  const plugins = (await preset()).config.plugins;
+  for (const cua of [false, true]) {
+    const root = await fakeHost(t, { cua });
+    for (const file of [false, true]) {
+      const row = effective(plugins, scopeOf(root, { file })).find(item => item.id === 'tool-cua');
+      assert.equal(row?.name, '@deepseek-ai/dsh-tool-cua');
+      assert.equal(row.disabled, !cua);
+      assert.deepEqual(row.config, { exposedTool: 'cua_run_code' });
+    }
+  }
+  assert.doesNotMatch(await read('presets/study-worker.patch.yml'), /dsh-tool-cua/);
 });
 
 test('DSH 0.4.0-alpha.1 omits workflows, and a partial install must not break Study mode', async t => {
@@ -376,7 +393,7 @@ test('rows the DSH 0.2.0-rc.2 host does not ship are never enabled there', async
   const study = rows((await preset()).config.plugins), old = new Set(rows(await standardRows('0.2.0-rc.2')).map(row => row.name));
   // dsh-time-context ships in 0.2.0-rc.2 (only its standard preset does not compose it); the other packages do not exist there
   const added = study.filter(row => !old.has(row.name)).map(row => [row.id, row.disabled === true ? 'disabled' : row.disabled?.__jsExpr ? 'guarded' : 'enabled']);
-  assert.deepEqual(added, [['time-context', 'enabled'], [SCHEDULE, 'guarded'], ['tool-cordis', 'guarded'], ['tool-document', 'guarded'], [OFFICE, 'guarded'], ['tool-plugin-market', 'disabled']]);
+  assert.deepEqual(added, [['time-context', 'enabled'], ['tool-cua', 'guarded'], [SCHEDULE, 'guarded'], ['tool-cordis', 'guarded'], ['tool-document', 'guarded'], [OFFICE, 'guarded'], ['tool-plugin-market', 'disabled']]);
 });
 
 /* DSH registers only `provider` and `model` (packages/core/agent-loop/src/index.ts) and interpolates strictly:
