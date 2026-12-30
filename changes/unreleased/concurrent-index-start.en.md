@@ -1,0 +1,1 @@
+- **Two libraries can start indexing at the same time.** When one creates the shared folder, the other can continue without reporting a read error. The same fix applies to task archives and Companion progress. Not verified: libraries on network drives.
