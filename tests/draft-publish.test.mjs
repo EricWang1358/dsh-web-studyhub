@@ -33,8 +33,7 @@ async function library(t, model) {
 const stateOf = async service => service.call('export');
 const noticesOf = notices => notices.filter(notice => /发布任务|publication task/.test(notice.text));
 
-test('review-only publication keeps unchecked cards at the write boundary when the reviewer is offline', async t => {
-  const { service, args } = await library(t, { complete: async () => { throw new Error('Offline'); } });
+async function planBeforeWrite(service, args) {
   const invoke = service.runtime.invoke.bind(service.runtime);
   let decision;
   service.runtime.invoke = async (api, action, payload, services) => {
@@ -45,11 +44,17 @@ test('review-only publication keeps unchecked cards at the write boundary when t
     }
     return invoke(api, action, payload, services);
   };
-  await assert.rejects(service.call('draft.publish.start', { ...args, requireReviewed: 'true' }), /requireReviewed/);
   const started = await service.call('draft.publish.start', { ...args, requireReviewed: true });
   const done = await settleJob(service, started.jobId);
   assert.equal(done.status, 'failed');
   assert.match(done.stage, /Stopped before writing/);
+  return decision;
+}
+
+test('review-only publication keeps unchecked cards at the write boundary when the reviewer is offline', async t => {
+  const { service, args } = await library(t, { complete: async () => { throw new Error('Offline'); } });
+  await assert.rejects(service.call('draft.publish.start', { ...args, requireReviewed: 'true' }), /requireReviewed/);
+  const decision = await planBeforeWrite(service, args);
   assert.deepEqual(decision.acceptedIds, []);
   assert.deepEqual(decision.uncheckedIds, ['a', 'b']);
   assert.deepEqual(Object.keys(decision.rejectedIssues), ['a', 'b']);
@@ -85,4 +90,38 @@ test('a draft that changed since it was opened is refused before anything is que
   const first = await service.call('draft.publish.start', args);
   await assert.rejects(service.call('draft.publish.start', args), /这份草稿已有后台任务|草稿已更新|not found|Draft/);
   assert.equal((await settleJob(service, first.jobId)).status, 'complete');
+});
+
+test('structured publication follows IDs, verifies punctuation locally and isolates factual blockers', async t => {
+  let calls = 0;
+  const { service, args } = await library(t, { complete: async (_system, prompt) => {
+    calls++;
+    const { checks } = qualityReview(requestData(prompt).candidate);
+    for (const check of checks) check.sourceSupport = 'fail';
+    return JSON.stringify({
+      schemaVersion: 2, checks: checks.reverse(), summary: 'Reviewed',
+      findings: [
+        { cardId: 'a', code: 'QUOTE_FORMAT', dimension: 'sourceSupport', severity: 'blocker', text: 'Check final punctuation.' },
+        { cardId: 'b', code: 'FACT_ERROR', dimension: 'sourceSupport', severity: 'blocker', text: 'Compare with a. Consider rewriting.' },
+      ],
+    });
+  } });
+  const done = await settleJob(service, (await service.call('draft.publish.start', { ...args, requireReviewed: true })).jobId);
+  assert.equal(done.status, 'complete', done.stage);
+  assert.equal(calls, 1);
+  assert.deepEqual([done.accepted, done.rejected], [1, 1]);
+  assert.deepEqual((await stateOf(service)).decks.find(d => d.id === 't').cards.map(c => c.id), ['old', 'a']);
+});
+
+test('an invalid structured batch stays unchecked and does not fan out into paid per-card re-asks', async t => {
+  let calls = 0;
+  const { service, args } = await library(t, { complete: async (_system, prompt) => {
+    calls++;
+    const { checks } = qualityReview(requestData(prompt).candidate);
+    return JSON.stringify({ schemaVersion: 2, checks, findings: [{ severity: 'maybe' }], summary: 'Malformed' });
+  } });
+  const decision = await planBeforeWrite(service, args);
+  assert.deepEqual(decision.uncheckedIds, ['a', 'b']);
+  assert.deepEqual(decision.acceptedIds, []);
+  assert.equal(calls, 2);
 });
