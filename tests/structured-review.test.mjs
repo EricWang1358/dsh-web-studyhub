@@ -23,7 +23,11 @@ function reply(candidate, ...findings) {
 test('the editor requests versioned findings with exact IDs and one verdict per dimension', () => {
   const { system } = reviewPrompts(request);
   assert.equal(REVIEW_SHAPE.schemaVersion, 2);
-  assert.ok(system.includes(JSON.stringify(REVIEW_SHAPE)));
+  const sample = JSON.parse(system.split('\n').find(line => line.startsWith('{"schemaVersion":')));
+  assert.equal(sample.schemaVersion, REVIEW_SHAPE.schemaVersion);
+  assert.deepEqual(Object.keys(sample.checks[0]).sort(), Object.keys(REVIEW_SHAPE.checks[0]).sort());
+  assert.deepEqual(sample.findings, []);
+  assert.match(system, /independently|[Ss]olve each question/);
   for (const code of ['FACT_ERROR', 'ANSWER_LEAK', 'QUOTE_FORMAT', 'WORDING']) assert.ok(system.includes(code));
 });
 

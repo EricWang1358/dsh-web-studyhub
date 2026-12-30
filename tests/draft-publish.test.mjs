@@ -125,3 +125,25 @@ test('an invalid structured batch stays unchecked and does not fan out into paid
   assert.deepEqual(decision.acceptedIds, []);
   assert.equal(calls, 2);
 });
+
+test('a hint copied from the Chinese answer is held back before the model can approve it', async t => {
+  let calls = 0;
+  const { service } = await openLibrary(t, { prefix: 'study-leak-', model: async (_system, prompt) => {
+    calls++;
+    const { checks } = qualityReview(requestData(prompt).candidate);
+    return JSON.stringify({ schemaVersion: 2, checks, findings: [], summary: 'All pass' });
+  } });
+  const fact = '先进先出队列按照元素进入的顺序依次取出元素。';
+  await service.call('source.add', { id: 's', title: '数据结构', text: fact });
+  const leaked = {
+    ...card('q1', 's', fact), kind: 'open', topic: '队列', objective: '应用先进先出的规则',
+    prompt: '空队列先放入红球再放入蓝球，先取出什么颜色的球？为什么？',
+    hint: '先取出红球。', answer: '先取出红球。', rubric: '指出颜色并说明入队顺序的作用。',
+    explanation: '红球比蓝球先进入队列，按先进先出的规则先离开。', misconception: '把队列当成栈。',
+  };
+  const saved = await service.call('draft.save', { deck: { id: 'd', title: '队列', cards: [leaked] } });
+  const decision = await planBeforeWrite(service, { id: 'd', draftVersion: saved.draftVersion });
+  assert.deepEqual(decision.acceptedIds, []);
+  assert.deepEqual(decision.rejectedIssues.q1, ['Card 1: hint reveals the answer']);
+  assert.equal(calls, 0);
+});
