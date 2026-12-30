@@ -133,7 +133,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/source-query.js`: contexts bank, library
 - `lib/store-lock.js`: contexts generation, library, materials, study, system; 9 other lib files
 - `lib/study-image-markdown.js`: contexts authoring, notes; 4 other lib files
-- `lib/study-state.js`: contexts authoring, library, recording, study; 3 other lib files
+- `lib/study-state.js`: contexts authoring, library, recording, study; 1 other lib file
 - `lib/teaching.js`: contexts library, study; 1 other lib file
 - `lib/token-estimate.js`: contexts generation, library, materials; 5 other lib files
 - `lib/token-usage.js`: contexts audio, generation, jobs, materials, study; 15 other lib files
