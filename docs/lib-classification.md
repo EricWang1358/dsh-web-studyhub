@@ -293,7 +293,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/stem-similarity.js`: context authoring; 3 other lib files
 - `lib/stored-version.js`: context audio; 3 other lib files
 - `lib/study-branch.js`: context study
-- `lib/study-progress.js`: context study; 5 other lib files
+- `lib/study-progress.js`: context study; 4 other lib files
 - `lib/study-resume.js`: context study; 1 other lib file
 - `lib/study-scene.js`: context study
 - `lib/study-session.js`: context study; 4 other lib files
