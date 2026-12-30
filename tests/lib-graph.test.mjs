@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   ALLOW_LIST_FILE, ALLOW_LIST_PATH, REFRESH_COMMAND, REPORT_FILE, allowListPolicyProblems, allowListProblems, allowListText, classify, importEdges, opaqueUiImports, parseAllowList, reachesLibOpaquely, reportText,
-  trackedFiles, uiLibImports,
+  staticImportCycles, trackedFiles, uiLibImports,
 } from '../scripts/qa/lib-graph.mjs';
 
 /* #902 S1 and S3. ui/ may import only the lib modules on tests/fixtures/ui-lib-allow-list.txt, and docs/lib-classification.md is what the code says now
@@ -217,4 +217,20 @@ test('a file that imports a module twice counts once in the report', () => {
   const edge = (from, to) => ({ from, to, kind: 'static' });
   const [row] = classify(['lib/x.js'], [edge('ui/A.jsx', 'lib/x.js'), edge('ui/A.jsx', 'lib/x.js'), edge('ui/B.jsx', 'lib/x.js'), edge('lib/y.js', 'lib/x.js'), edge('lib/y.js', 'lib/x.js')]);
   assert.deepEqual([row.ui, row.lib], [2, 1]);
+});
+
+test('the tracked library and UI have no static circular imports', () => {
+  assert.deepEqual(staticImportCycles(edges), []);
+});
+
+test('cycle detection groups overlapping paths, includes self-imports and ignores deferred edges', () => {
+  const edge = (from, to, kind = 'static') => ({ from, to, kind });
+  const graph = [
+    edge('a', 'b'), edge('b', 'c'), edge('c', 'a'), edge('c', 'b'), edge('a', 'b'),
+    edge('d', 'd'), edge('e', 'f'), edge('f', 'e'), edge('f', 'a'),
+    edge('other', 'd'), edge('a', 'f', 'dynamic'), edge('b', 'other', 'opaque'),
+  ];
+  const expected = [['a', 'b', 'c'], ['d'], ['e', 'f']];
+  assert.deepEqual(staticImportCycles(graph), expected);
+  assert.deepEqual(staticImportCycles(graph.reverse()), expected);
 });
