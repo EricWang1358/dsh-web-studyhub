@@ -60,6 +60,8 @@ On baseline `b7c60e580` with Node 22.22.3 on Windows, this synthetic replay obse
 
 In both languages, the parser downgraded 20 blockers written as polite corrections with all dimensions marked pass and 20 leaked answers presented with a concession. It blocked 20 optional improvements without a recognized suggestion cue. It treated 20 verified punctuation differences as format findings. The same complaints with a false quote, no source, or too short a quote blocked all 60 cases. These constructed rates measure replay behavior on named cases and give no estimate of model or production error rates.
 
+In 5.9.6, a polite opening alone no longer lowers the severity of an issue. Only clear editing requests qualify. A conceded hint still blocks when the card itself reveals the answer. Each failed check needs its own evidence, so a punctuation note cannot clear a separate finding. The review format and retry policy are unchanged. Replaying the same 280 examples on Windows with Node 26.15.1 downgraded 0 of 140 blockers, blocked 0 of 100 valid non-blockers and accepted 0 of 40 invalid replies. The holdout reuses the development wording patterns. This is a regression check only. Real-model false positives and false negatives still need independent labels.
+
 To measure supplied review receipts offline, run `node evals/assessment-quality/measure.mjs <receipts.json>` from a checkout with project dependencies installed. Use data already authorized and anonymized for evaluation. The manifest defines the evidence, targets and available responses.
 
 - `schemaVersion` is `1`. Set `evidence` to `synthetic` for constructed labels or `human-labeled` for independently adjudicated labels.

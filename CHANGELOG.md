@@ -2,6 +2,11 @@
 
 English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 
+## 5.9.6 — 2026-12-30
+
+- **StudyHub and its optional retrieval extension now support DSH 0.4.0-rc.2.** Get the full 5.9.6 package from GitHub Releases and update the extension too if you use it. Earlier supported hosts remain compatible. Not verified: native DSH Desktop and all-day use with a personal library.
+- **A politely worded correction can still stop a wrong answer.** Review now checks for answers copied into hints before accepting a suggestion. A punctuation comment cannot clear a separate source problem. Pure wording suggestions remain optional. Not verified: paid models or error rates on real courses.
+
 ## 5.9.5 — 2026-12-27
 
 - **StudyHub and its optional retrieval extension now support DSH 0.4.0-rc.1.** Earlier supported hosts remain compatible. If you use the extension, update both packages to 5.9.5 from GitHub Releases. Not verified: the native DSH desktop client, paid models or all-day use with a personal library.
