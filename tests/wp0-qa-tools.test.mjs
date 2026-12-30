@@ -192,6 +192,16 @@ test("the fake model reads past the host's own trailing turns, and only past tho
   assert.doesNotMatch(picture.content, /earlier question/);
 });
 
+test("DSH 0.4.1 test profile keeps Agent as default and exposes Chat and Legacy for comparison", () => {
+  const modes = dshVersion => dshPatch({ dshVersion, documentsDirectory: "qa", fakeModelUrl: "http://127.0.0.1:3191/v1" })
+    .filter(row => ["agent-preset-registry", "ui-agent-preset"].includes(row.id));
+  assert.deepEqual(modes("0.4.0-rc.2"), []);
+  assert.deepEqual(modes("0.4.1-alpha.1"), [
+    { id: "agent-preset-registry", config: { default: "ptc", legacyEnabled: true } },
+    { id: "ui-agent-preset", config: { chatEnabled: true } },
+  ]);
+});
+
 test("the DSH e2e patch routes the default model to the local fake and keeps documents inside output/qa", () => {
   const documents = resolve(repo, "output/qa/dsh-documents");
   const patch = dshPatch({ fakeModelUrl: "http://127.0.0.1:3191/v1", documentsDirectory: documents, keyEnv: "STUDYHUB_QA_FAKE_KEY" });
