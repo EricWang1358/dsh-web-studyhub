@@ -34,6 +34,23 @@ Rules that hold across these stages:
 - If you turned on the experimental Jev review replacement (off by default), Jev may judge some candidates in place of the model review, and the draft records which ones. See [Jev](jev-experimental.md).
 
 
+### Structured review replies (version 2)
+
+The independent question editor now requests `schemaVersion: 2`, a short `summary`, one entry per requested card in `checks`, and a `findings` array. Each check keeps the six existing dimensions and an explanation. A pass needs no finding. Only option quality for a card without options can use `na`. Each failed or suggested dimension needs at least one finding with a matching card ID, dimension, severity, code and nonempty text.
+
+| Severity | Check status | Code and dimension |
+| --- | --- | --- |
+| blocker | fail | FACT_ERROR or QUOTE_FORMAT for sourceSupport, ANSWER_LEAK for answerLeak, MISSING_CONTEXT for selfContained, BAD_OPTION for optionQuality, LOW_VALUE for learningValue, EXPLANATION for explanationQuality |
+| suggestion | suggest | WORDING for the dimension to improve |
+
+Only a group consisting entirely of QUOTE_FORMAT findings for one card's sourceSupport can be softened, and only if every citation is locally verified. A missing source or concurrent factual error keeps the block. Changing the tone or mentioning another card in the text cannot move a finding to it.
+
+The reader rejects unknown versions, mixed formats, incomplete checks, duplicate card IDs and contradictory statuses. A malformed versioned reply can use one correction inside the existing retry budget. If it still fails, generation keeps the authored candidates for retry and a reviewed publication keeps the batch unchecked. Old unversioned replies still use the compatible reader and may salvage complete checks after truncation. The stored audit stays at version 3. To roll back the producer, request the original unversioned checks, issues and suggestions in the independent editor and its re-ask. No library migration is required.
+
+The bilingual legacy replay below covers the unversioned reader. `node --test tests/structured-review.test.mjs tests/draft-publish.test.mjs tests/draft-publish.runtime.test.mjs` exercises the structured reader with a deterministic model, including a mixed legacy/structured recovery. Model-specific behavior and independent human agreement remain unmeasured.
+
+In a small local Qwen3 4B Instruct 2507 Q4_K_M exercise (temperature 0), a concrete reply example improved initial schema acceptance from 0/6 to 4/6. All six replies decoded within the correction budget. The final prompt caught both reversed answers and the English hint leak but the model missed the Chinese hint leak. Both publication implementations rejected the copied hint before making a model call. The six cases are two language versions of three synthetic FIFO questions used during tuning, without independent adjudication. The example lengthens a review prompt by 792 characters in the recorded generation fixtures. The foreground publication fixture still makes one call, with 575 simulated cache-read tokens instead of 395.
+
 ### Review severity replay
 
 The [fixed fixture](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/evals/assessment-quality/cases.mjs) for [#2517](https://github.com/EricWang1358/dsh-web-studyhub/issues/2517) exercises the current [review parser](../lib/assessment-quality.js) without model calls. It uses 14 hand-labeled review patterns against 10 [synthetic source topics](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/evals/assessment-quality/topics.mjs) in English and Chinese. These combinations produce 280 records. The labels describe the evidence in the source, question and review, independent of the parser's answer. The patterns draw on the existing [review severity tests](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/tests/generation-review-severity.test.mjs) and the [review rubric](../lib/prompt-order.js). The text is original synthetic material with no learner records, model logs or personal data.

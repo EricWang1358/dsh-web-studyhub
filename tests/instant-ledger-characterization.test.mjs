@@ -33,7 +33,7 @@ const PINNED = {
   "materials.translation.translate (immediate passage)": {"other":[2,430,2,302,0]}, // was [2,728,2,0,0]: retryNote moved from system to prompt JSON, turning retry call into a 302-token cache hit (#1261)
   "materials.selection.ask": {"coach":[1,254,21,0,0]},
   "card.grade": {"case":[1,901,191,0,0]},
-  "draft.publish (foreground review)": {"repair":[1,1951,83,395,0]}, // was [1,1940,83,395,0]: reviewPrompts uses canonical sharedBefore key order for cross-stage prefix caching (#1261)
+  "draft.publish (foreground review)": {"repair":[1,1951,83,575,0]}, // v2 adds the versioned review example and code map to the cached input.
 };
 
 const rows = async root => (await usageLedger(root).summary({ days: 1 })).byFeature;

@@ -1,0 +1,1 @@
+- **Review now links each finding to the exact question and check.** A factual error or answer leak still blocks the question when the reviewer phrases it politely. Wording suggestions stay optional. Not verified: accuracy on real courses across multiple models.

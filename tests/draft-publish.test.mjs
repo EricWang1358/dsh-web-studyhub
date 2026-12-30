@@ -33,8 +33,7 @@ async function library(t, model) {
 const stateOf = async service => service.call('export');
 const noticesOf = notices => notices.filter(notice => /发布任务|publication task/.test(notice.text));
 
-test('review-only publication keeps unchecked cards at the write boundary when the reviewer is offline', async t => {
-  const { service, args } = await library(t, { complete: async () => { throw new Error('Offline'); } });
+async function planBeforeWrite(service, args) {
   const invoke = service.runtime.invoke.bind(service.runtime);
   let decision;
   service.runtime.invoke = async (api, action, payload, services) => {
@@ -45,11 +44,17 @@ test('review-only publication keeps unchecked cards at the write boundary when t
     }
     return invoke(api, action, payload, services);
   };
-  await assert.rejects(service.call('draft.publish.start', { ...args, requireReviewed: 'true' }), /requireReviewed/);
   const started = await service.call('draft.publish.start', { ...args, requireReviewed: true });
   const done = await settleJob(service, started.jobId);
   assert.equal(done.status, 'failed');
   assert.match(done.stage, /Stopped before writing/);
+  return decision;
+}
+
+test('review-only publication keeps unchecked cards at the write boundary when the reviewer is offline', async t => {
+  const { service, args } = await library(t, { complete: async () => { throw new Error('Offline'); } });
+  await assert.rejects(service.call('draft.publish.start', { ...args, requireReviewed: 'true' }), /requireReviewed/);
+  const decision = await planBeforeWrite(service, args);
   assert.deepEqual(decision.acceptedIds, []);
   assert.deepEqual(decision.uncheckedIds, ['a', 'b']);
   assert.deepEqual(Object.keys(decision.rejectedIssues), ['a', 'b']);
@@ -85,4 +90,60 @@ test('a draft that changed since it was opened is refused before anything is que
   const first = await service.call('draft.publish.start', args);
   await assert.rejects(service.call('draft.publish.start', args), /这份草稿已有后台任务|草稿已更新|not found|Draft/);
   assert.equal((await settleJob(service, first.jobId)).status, 'complete');
+});
+
+test('structured publication follows IDs, verifies punctuation locally and isolates factual blockers', async t => {
+  let calls = 0;
+  const { service, args } = await library(t, { complete: async (_system, prompt) => {
+    calls++;
+    const { checks } = qualityReview(requestData(prompt).candidate);
+    for (const check of checks) check.sourceSupport = 'fail';
+    return JSON.stringify({
+      schemaVersion: 2, checks: checks.reverse(), summary: 'Reviewed',
+      findings: [
+        { cardId: 'a', code: 'QUOTE_FORMAT', dimension: 'sourceSupport', severity: 'blocker', text: 'Check final punctuation.' },
+        { cardId: 'b', code: 'FACT_ERROR', dimension: 'sourceSupport', severity: 'blocker', text: 'Compare with a. Consider rewriting.' },
+      ],
+    });
+  } });
+  const done = await settleJob(service, (await service.call('draft.publish.start', { ...args, requireReviewed: true })).jobId);
+  assert.equal(done.status, 'complete', done.stage);
+  assert.equal(calls, 1);
+  assert.deepEqual([done.accepted, done.rejected], [1, 1]);
+  assert.deepEqual((await stateOf(service)).decks.find(d => d.id === 't').cards.map(c => c.id), ['old', 'a']);
+});
+
+test('an invalid structured batch stays unchecked and does not fan out into paid per-card re-asks', async t => {
+  let calls = 0;
+  const { service, args } = await library(t, { complete: async (_system, prompt) => {
+    calls++;
+    const { checks } = qualityReview(requestData(prompt).candidate);
+    return JSON.stringify({ schemaVersion: 2, checks, findings: [{ severity: 'maybe' }], summary: 'Malformed' });
+  } });
+  const decision = await planBeforeWrite(service, args);
+  assert.deepEqual(decision.uncheckedIds, ['a', 'b']);
+  assert.deepEqual(decision.acceptedIds, []);
+  assert.equal(calls, 2);
+});
+
+test('a hint copied from the Chinese answer is held back before the model can approve it', async t => {
+  let calls = 0;
+  const { service } = await openLibrary(t, { prefix: 'study-leak-', model: async (_system, prompt) => {
+    calls++;
+    const { checks } = qualityReview(requestData(prompt).candidate);
+    return JSON.stringify({ schemaVersion: 2, checks, findings: [], summary: 'All pass' });
+  } });
+  const fact = '先进先出队列按照元素进入的顺序依次取出元素。';
+  await service.call('source.add', { id: 's', title: '数据结构', text: fact });
+  const leaked = {
+    ...card('q1', 's', fact), kind: 'open', topic: '队列', objective: '应用先进先出的规则',
+    prompt: '空队列先放入红球再放入蓝球，先取出什么颜色的球？为什么？',
+    hint: '先取出红球。', answer: '先取出红球。', rubric: '指出颜色并说明入队顺序的作用。',
+    explanation: '红球比蓝球先进入队列，按先进先出的规则先离开。', misconception: '把队列当成栈。',
+  };
+  const saved = await service.call('draft.save', { deck: { id: 'd', title: '队列', cards: [leaked] } });
+  const decision = await planBeforeWrite(service, { id: 'd', draftVersion: saved.draftVersion });
+  assert.deepEqual(decision.acceptedIds, []);
+  assert.deepEqual(decision.rejectedIssues.q1, ['Card 1: hint reveals the answer']);
+  assert.equal(calls, 0);
 });
