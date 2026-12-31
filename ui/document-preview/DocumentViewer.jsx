@@ -92,19 +92,18 @@ const START_PX = 80;
 
 const READER_HTML_CACHE_LIMIT = 16;
 const readerHtmlCache = new Map();
-function cachedMarkdownHtml(content, markdownImages) {
+function cachedMarkdownHtml(content) {
   const text = String(content || '');
   if (!text) return '';
-  const key = `${markdownImages ? '1' : '0'}:${text}`;
-  if (readerHtmlCache.has(key)) {
-    const hit = readerHtmlCache.get(key);
-    readerHtmlCache.delete(key);
-    readerHtmlCache.set(key, hit);
+  if (readerHtmlCache.has(text)) {
+    const hit = readerHtmlCache.get(text);
+    readerHtmlCache.delete(text);
+    readerHtmlCache.set(text, hit);
     return hit;
   }
-  const rendered = safeDocumentHtml(renderReaderMarkdown(text), { markdownImages });
+  const rendered = safeDocumentHtml(renderReaderMarkdown(text), { markdownImages: true });
   if (readerHtmlCache.size >= READER_HTML_CACHE_LIMIT) readerHtmlCache.delete(readerHtmlCache.keys().next().value);
-  readerHtmlCache.set(key, rendered);
+  readerHtmlCache.set(text, rendered);
   return rendered;
 }
 
@@ -118,6 +117,11 @@ function cachedGroupSources(sources) {
 }
 
 export { safeDocumentHtml };
+
+/** Rendered reading HTML for Markdown and HTML materials: Markdown images are pre-filtered by safeStudyImage, raw HTML stays image-free. */
+export const readerDocumentHtml = ({ reading = true, format, content } = {}) => (!reading ? ''
+  : format === 'md' ? cachedMarkdownHtml(content)
+  : format === 'html' ? safeDocumentHtml(content) : '');
 
 /**
  * The text style for a source in the 原文 view. Only PDF page text keeps its layout
@@ -344,8 +348,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   // In 原始 PDF the reading panel shows only its 补题 job cards (it holds and polls them, once), above the page panel; the rest of it waits for 阅读.
   const learningPanels = [{ scope: 'selection', hidden: false, props: { capture, annotation, jobsOnly: view === 'original' } },
     ...(pagePanel && pageScope ? [{ scope: 'page', hidden: view !== 'original', props: { capture: null, scope: pageScope, pageTotal: totalPages, onPage: goToPage, onRange: askThrough, pageImages } }] : [])];
-  const html = useMemo(() => !reading ? '' : format === 'md' ? cachedMarkdownHtml(content, localMode)
-    : format === 'html' ? safeDocumentHtml(content) : '', [content, format, reading, localMode]);
+  const html = useMemo(() => readerDocumentHtml({ reading, format, content }), [content, format, reading]);
   const allSections = useMemo(() => (reading && !html) || paged ? readingSections({ paged, sources, text: sources[0]?.text || content, sourceId: sources[0]?.id }) : [],
     [reading, html, paged, sources, content]);
   // One chapter at a time (reader/chapters.js): the document's own chapters, the 「查看 N 章」 list of its 资料 row (groupSourcesByDocument), else blocks of pages.

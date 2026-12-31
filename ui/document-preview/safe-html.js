@@ -41,7 +41,7 @@ export function safeDiagramSvg(svg) {
   return root.outerHTML;
 }
 
-/** HTML is inert reading content. Only Markdown already filtered by renderNoteMarkdown may keep its safe images. */
+/** HTML is inert reading content. Only Markdown already filtered by renderNoteMarkdown or renderReaderMarkdown may keep its safe images. */
 export function safeDocumentHtml(text, { markdownImages = false } = {}) {
   return DOMPurify.sanitize(String(text || ''), {
     USE_PROFILES: { html: true, mathMl: true },
