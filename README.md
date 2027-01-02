@@ -1,10 +1,12 @@
 # StudyHub
 
-English · [简体中文](README.zh-CN.md)
+Turn lecture slides into practice questions. Each question links back to its source page, and spaced review helps you decide what to revisit next.
+
+[Quick start](#quick-start) · [Data and privacy](#data-and-privacy)
+
+[Case study](https://ericwang-portfolio.netlify.app/projects/studyhub/) · [中文案例](https://ericwang-portfolio.netlify.app/zh/projects/studyhub/) · [Replay a failed write](https://ericwang-portfolio.netlify.app/projects/studyhub/#example) · [中文说明](README.zh-CN.md)
 
 **Already have StudyHub?** [Update an older copy](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.md#update-studyhub) · [中文更新指南](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.zh-CN.md#更新-studyhub)
-
-Turn your lecture slides into questions that each link back to their page; finish a round and see yourself getting it.
 
 Free and open source, your sources stay on your computer; pick your own model and pay for what you use.
 

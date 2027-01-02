@@ -1,10 +1,12 @@
-# StudyHub（DSH 学习插件）
+# StudyHub
 
-[English](README.md) · 中文
+把课件变成练习题。每道题都能回到对应的原页，做完一轮后，再按间隔复习计划巩固容易忘的内容。
+
+[快速上手](#快速上手) · [数据与隐私](#数据与隐私)
+
+[中文案例](https://ericwang-portfolio.netlify.app/zh/projects/studyhub/) · [English case study](https://ericwang-portfolio.netlify.app/projects/studyhub/) · [模拟发布恢复](https://ericwang-portfolio.netlify.app/zh/projects/studyhub/#example) · [English README](README.md)
 
 **已装旧版，找不到更新入口？** [查看中文升级步骤](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/install.zh-CN.md#更新-studyhub) · [下载最新版插件](https://github.com/EricWang1358/dsh-web-studyhub/releases/latest)
-
-把老师的课件变成题，每道题都点得回原页；做完一轮，看得见自己变熟。
 
 开源免费，资料存在你电脑上；模型自己选，按用量付费。
 
